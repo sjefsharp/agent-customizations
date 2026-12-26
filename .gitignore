@@ -1,0 +1,12 @@
+# Local runtime and development artifacts
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/skills/archimate/scripts/cache/
+*.log
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
