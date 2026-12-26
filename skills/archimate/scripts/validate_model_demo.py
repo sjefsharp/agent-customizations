@@ -20,7 +20,7 @@ import os, sys, subprocess, tempfile, shutil, json
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 VALIDATOR = os.path.join(HERE, "validate_model.py")
-FIXTURE_VALID = "/home/sjefsharp/.hermes/profiles/architect/skills/archi/scripts/make-fixture-valid.py"
+FIXTURE_VALID = os.path.join(os.path.dirname(SKILL), "archi", "scripts", "make-fixture-valid.py")
 
 XSI = 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 NS = 'xmlns:archimate="http://www.archimatetool.com/archimate"'

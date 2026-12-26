@@ -25,7 +25,7 @@ import re
 import importlib.util
 from pathlib import Path
 
-REF = Path("/home/sjefsharp/.hermes/profiles/architect/skills/archimate/references")
+REF = Path(__file__).resolve().parents[1] / "references"
 HERE = Path(__file__).resolve().parent
 
 # Load the production validator as the engine under test for B.4 restrictions.
