@@ -192,6 +192,20 @@ def elem_name(elements, eid):
     return e["type"] if e else None
 
 
+def concept_name(elements, relationship_ids, eid):
+    """Resolve an endpoint to its ArchiMate type.
+
+    Relationship IDs are concepts of type "Relationship" (the matrix permits
+    element-to-Relationship associations), so they must not be reported as
+    dangling merely because they are not in the element-only dictionary.
+    """
+    if eid in elements:
+        return elements[eid]["type"]
+    if eid in relationship_ids:
+        return "Relationship"
+    return None
+
+
 def domain_of(type_name):
     if type_name in MOTIVATION_TYPES:
         return "Motivation"
@@ -285,31 +299,55 @@ def b4_issues(ds_type, dt_type, code, chain_start_type, chain_middle_type, chain
     return issues
 
 
+def chain_for(r1, r2, rule):
+    """Return the original three-element chain (start, middle, end) for a rule.
+
+    In-line rules traverse r1 then r2 (a -> b -> c). Opposing-rule patterns
+    share the middle element b but traverse the second relationship in the
+    opposite direction, so using r2.target as the end would collapse the chain
+    to a single element and hide B.4 R15/R16. Each pattern is resolved
+    explicitly so provenance and B.4 domain checks use the real chain.
+    """
+    if rule in {"DR1", "DR2", "DR3", "DR5", "DR7", "DR8",
+                "PDR1", "PDR3", "PDR6", "PDR7", "PDR8", "PDR9", "PDR10"}:
+        return r1["source"], r1["target"], r2["target"]
+    if rule in {"DR4", "DR6", "PDR2", "PDR11"}:
+        # r1 = a->b, r2 = c->b; the chain is a->b->c (r2 traversed backwards).
+        return r1["source"], r1["target"], r2["source"]
+    if rule in {"PDR4", "PDR5"}:
+        # r1 = a->b, r2 = c->a; the chain is c->a->b.
+        return r2["source"], r1["source"], r1["target"]
+    raise ValueError(f"unknown derivation rule: {rule}")
+
+
 def derive_pair(r1, r2, elements, matrix, meta):
     """Apply the B.2-B.3 rule patterns to one ordered pair (r1 then r2).
 
     r1 = a->b, r2 = b->c for in-line rules; the opposing rules use
     r2 = c->b or q(a,c) patterns exactly as recorded in derivation.json.
+    `elements` is the concept map: model elements plus relationship concepts
+    (type "Relationship") so relationship-to-relationship endpoints resolve
+    instead of raising KeyError.
     Returns a list of candidate derivation dicts (usually 0 or 1).
     """
     c1, c2 = r1["code"], r2["code"]
     if c1 is None or c2 is None:
         return []
     a, b, c = r1["source"], r1["target"], r2["target"]
-    chain_start_type = elements[a]["type"]
-    chain_mid_type = elements[b]["type"]
-    chain_end_type = elements[c]["type"]
     matches = []
 
-    def emit(ds, dt, code, rule, certainty, extra=None):
+    def emit(rule, ds, dt, code, certainty, extra=None):
+        # Resolve the original three-element chain for this orientation before
+        # applying B.4; provenance must record the chain, not the derived edge.
+        cs, cm, ce = chain_for(r1, r2, rule)
         issues = b4_issues(
             elements[ds]["type"], elements[dt]["type"], code,
-            chain_start_type, chain_mid_type, chain_end_type,
+            elements[cs]["type"], elements[cm]["type"], elements[ce]["type"],
         )
         d = {
             "source": ds, "target": dt, "derived": code, "rule": rule,
             "certainty": certainty, "via": [r1["id"], r2["id"]],
-            "start": a, "middle": b, "end": c,
+            "start": cs, "middle": cm, "end": ce,
             "b4_restrictions": issues,
             "status": "prohibited" if issues else certainty,
         }
@@ -319,68 +357,68 @@ def derive_pair(r1, r2, elements, matrix, meta):
 
     # DR1: specialization transitivity.
     if c1 == "s" and c2 == "s" and r2["source"] == r1["target"]:
-        emit(a, c, "s", "DR1", "valid")
+        emit("DR1", a, c, "s", "valid")
     # DR2: structural then structural -> weakest.
     if c1 in STRUCT and c2 in STRUCT and r2["source"] == r1["target"]:
-        emit(a, c, weakest([c1, c2], STRUCT_ORDER), "DR2", "valid")
+        emit("DR2", a, c, weakest([c1, c2], STRUCT_ORDER), "valid")
     # DR3: structural then dependency (in line).
     if c1 in STRUCT and c2 in DEP and r2["source"] == r1["target"]:
-        emit(a, c, c2, "DR3", "valid")
+        emit("DR3", a, c, c2, "valid")
     # DR4: structural then opposing dependency (both target b) -> c->a.
     if (c1 in STRUCT and c2 in DEP and r2["target"] == r1["target"]
             and r2["source"] != r1["source"]):
-        emit(r2["source"], r1["source"], c2, "DR4", "valid")
+        emit("DR4", r2["source"], r1["source"], c2, "valid")
     # DR5: structural then dynamic (in line).
     if c1 in STRUCT and c2 in DYNAMIC and r2["source"] == r1["target"]:
-        emit(a, c, c2, "DR5", "valid")
+        emit("DR5", a, c, c2, "valid")
     # DR6: structural then opposing flow (both target b) -> c->a flow.
     if (c1 in STRUCT and c2 == "f" and r2["target"] == r1["target"]
             and r2["source"] != r1["source"]):
-        emit(r2["source"], r1["source"], "f", "DR6", "valid")
+        emit("DR6", r2["source"], r1["source"], "f", "valid")
     # DR7: triggering then structural (in line) -> triggering a->c.
     if c1 == "t" and c2 in STRUCT and r2["source"] == r1["target"]:
-        emit(a, c, "t", "DR7", "valid")
+        emit("DR7", a, c, "t", "valid")
     # DR8: triggering then triggering (in line).
     if c1 == "t" and c2 == "t" and r2["source"] == r1["target"]:
-        emit(a, c, "t", "DR8", "valid")
+        emit("DR8", a, c, "t", "valid")
 
     # PDR1: specialization then anything (in line).
     if c1 == "s" and c2 in ANY_NON_SPEC and r2["source"] == r1["target"]:
-        emit(a, c, c2, "PDR1", "potential")
+        emit("PDR1", a, c, c2, "potential")
     # PDR2: specialization then opposing dependency/dynamic (both target b).
     if (c1 == "s" and c2 in ANY_NON_SPEC and r2["target"] == r1["target"]
             and r2["source"] != r1["source"]):
-        emit(r2["source"], r1["source"], c2, "PDR2", "potential")
+        emit("PDR2", r2["source"], r1["source"], c2, "potential")
     # PDR3: specialization then anything sharing the source a -> b->c.
     if c1 == "s" and c2 in ANY_NON_SPEC and r2["source"] == r1["source"]:
-        emit(r1["target"], r2["target"], c2, "PDR3", "potential")
+        emit("PDR3", r1["target"], r2["target"], c2, "potential")
     # PDR4: specialization then anything opposing at a (q targets a) -> c->b.
     if (c1 == "s" and c2 in ANY_NON_SPEC and r2["target"] == r1["source"]
             and r2["source"] != r1["target"]):
-        emit(r2["source"], r1["target"], c2, "PDR4", "potential")
+        emit("PDR4", r2["source"], r1["target"], c2, "potential")
     # PDR5: structural then dependency opposing at a (q targets a) -> c->b.
     if (c1 in STRUCT and c2 in DEP and r2["target"] == r1["source"]
             and r2["source"] != r1["target"]):
-        emit(r2["source"], r1["target"], c2, "PDR5", "potential")
+        emit("PDR5", r2["source"], r1["target"], c2, "potential")
     # PDR6: structural then dependency sharing the source a -> b->c.
     if c1 in STRUCT and c2 in DEP and r2["source"] == r1["source"]:
-        emit(r1["target"], r2["target"], c2, "PDR6", "potential")
+        emit("PDR6", r1["target"], r2["target"], c2, "potential")
     # PDR7: dependency then dependency (in line) -> weakest.
     if c1 in DEP and c2 in DEP and r2["source"] == r1["target"]:
-        emit(a, c, weakest([c1, c2], DEP_ORDER), "PDR7", "potential")
+        emit("PDR7", a, c, weakest([c1, c2], DEP_ORDER), "potential")
     # PDR8: flow then structural (in line) -> flow a->c.
     if c1 == "f" and c2 in STRUCT and r2["source"] == r1["target"]:
-        emit(a, c, "f", "PDR8", "potential")
+        emit("PDR8", a, c, "f", "potential")
     # PDR9: structural then dynamic sharing the source a -> b->c.
     if c1 in STRUCT and c2 in DYNAMIC and r2["source"] == r1["source"]:
-        emit(r1["target"], r2["target"], c2, "PDR9", "potential")
+        emit("PDR9", r1["target"], r2["target"], c2, "potential")
     # PDR10: flow then flow (in line).
     if c1 == "f" and c2 == "f" and r2["source"] == r1["target"]:
-        emit(a, c, "f", "PDR10", "potential")
+        emit("PDR10", a, c, "f", "potential")
     # PDR11: triggering then opposing structural (both target b) -> a->c triggering.
     if (c1 == "t" and c2 in STRUCT and r2["target"] == r1["target"]
             and r2["source"] != r1["source"]):
-        emit(r1["source"], r2["source"], "t", "PDR11", "potential")
+        emit("PDR11", r1["source"], r2["source"], "t", "potential")
     return matches
 
 
@@ -422,6 +460,14 @@ def derive_grouping_pdrs(elements, relationships, matrix):
 
 
 def derive_all(relationships, elements, matrix, meta):
+    # Relationship endpoints are concepts too: resolve them as "Relationship"
+    # so derivation does not assume every endpoint is a model element.
+    concepts = dict(elements)
+    for r in relationships:
+        concepts.setdefault(r["id"], {
+            "id": r["id"], "type": "Relationship", "name": r["name"],
+            "documentation": "", "props": {},
+        })
     candidates = []
     for r1 in relationships:
         if r1["code"] is None:
@@ -429,8 +475,8 @@ def derive_all(relationships, elements, matrix, meta):
         for r2 in relationships:
             if r2["id"] == r1["id"] or r2["code"] is None:
                 continue
-            candidates.extend(derive_pair(r1, r2, elements, matrix, meta))
-    candidates.extend(derive_grouping_pdrs(elements, relationships, matrix))
+            candidates.extend(derive_pair(r1, r2, concepts, matrix, meta))
+    candidates.extend(derive_grouping_pdrs(concepts, relationships, matrix))
 
     # Deduplicate by derived endpoint/type/rule; prefer valid over potential
     # over prohibited, then the lower rule id.
@@ -536,6 +582,7 @@ def main():
     valid_rules, potential_rules, deriv_meta = load_deriv()
 
     elements, relationships = parse_model(args.model)
+    relationship_ids = {r["id"] for r in relationships}
 
     direct_violations = []
     not_in_matrix = []
@@ -544,8 +591,8 @@ def main():
             not_in_matrix.append({"id": r["id"], "name": r["name"], "type": r["type"],
                                  "note": "unknown/unmapped relationship type"})
             continue
-        src = elem_name(elements, r["source"])
-        tgt = elem_name(elements, r["target"])
+        src = concept_name(elements, relationship_ids, r["source"])
+        tgt = concept_name(elements, relationship_ids, r["target"])
         if src is None or tgt is None:
             not_in_matrix.append({"id": r["id"], "name": r["name"], "note": "dangling source/target"})
             continue

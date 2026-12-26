@@ -81,7 +81,7 @@ These are operational gaps that `archi` (via jArchi) or the `archimate` skill (s
 
 ## jArchi 1.12 reconciliation
 
-jArchi 1.12 is **installed** (`~/.archi/dropins/com.archimatetool.script*.jar`, built from pinned source, MIT) and **verified T01–T11** (combined with native via `verify-all.sh`: native 33/33 + jArchi 11/11 + inspect_models 10/10, twice clean, headless under Xvfb). It is a scripting extension over the native CLI, not a separate authority.
+jArchi 1.12 is **installed** (`~/.archi/dropins/com.archimatetool.script*.jar`, built from pinned source, MIT) and **verified T01–T11** (combined with native via `verify-all.sh`: native 33/33 + jArchi 11/11 + inspect_models 14/14, twice clean, headless under Xvfb). It is a scripting extension over the native CLI, not a separate authority.
 
 It closes several native-CLI gaps via `script.runScript`:
 - **Create:** `model.createElement` / `model.createRelationship` (T03) — element/relationship creation with stable `id-*` IDs

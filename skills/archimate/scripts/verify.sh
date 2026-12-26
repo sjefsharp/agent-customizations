@@ -11,6 +11,11 @@ SUITE="$SCRIPT_DIR/verify_suite.py"
 RUN1="$SCRIPT_DIR/cache/verify_run1.json"   # inside the skill
 RUN2="$SCRIPT_DIR/cache/verify_run2.json"
 
+# The manifest is optional and explicit. Without ARCHIMATE_MANIFEST, the
+# production suite runs the 7 synthetic checks and reports 15 fixture checks
+# as SKIPPED; it never falls back to a machine-local path.
+mkdir -p "$SCRIPT_DIR/cache"
+
 echo "== ArchiMate semantic verification suite =="
 echo "Suite: $SUITE"
 
@@ -73,14 +78,28 @@ fi
 
 echo "== Production validator / fixture coherence regression =="
 set +e
-python3 "$SCRIPT_DIR/verify_production.py" > "$SCRIPT_DIR/cache/prod_run1.txt" 2>&1; P1=$?
-python3 "$SCRIPT_DIR/verify_production.py" > "$SCRIPT_DIR/cache/prod_run2.txt" 2>&1; P2=$?
+if [ -n "${ARCHIMATE_MANIFEST:-}" ]; then
+    python3 "$SCRIPT_DIR/verify_production.py" --manifest "$ARCHIMATE_MANIFEST" \
+        > "$SCRIPT_DIR/cache/prod_run1.txt" 2>&1; P1=$?
+    python3 "$SCRIPT_DIR/verify_production.py" --manifest "$ARCHIMATE_MANIFEST" \
+        > "$SCRIPT_DIR/cache/prod_run2.txt" 2>&1; P2=$?
+else
+    python3 "$SCRIPT_DIR/verify_production.py" \
+        > "$SCRIPT_DIR/cache/prod_run1.txt" 2>&1; P1=$?
+    python3 "$SCRIPT_DIR/verify_production.py" \
+        > "$SCRIPT_DIR/cache/prod_run2.txt" 2>&1; P2=$?
+fi
 set -e
 echo "Production regression run1 exit: $P1 | run2 exit: $P2"
 if diff -q "$SCRIPT_DIR/cache/prod_run1.txt" "$SCRIPT_DIR/cache/prod_run2.txt" > /dev/null 2>&1 \
    && [ "$P1" -eq 0 ] && [ "$P2" -eq 0 ]; then
-    echo "Production/coherence: ALL PASS and reproducible (run1==run2)."
-    grep -E '\[PASS\]|\[FINDING\]|\[INFO\]|===' "$SCRIPT_DIR/cache/prod_run1.txt" | sed 's/^/    /'
+    if [ -n "${ARCHIMATE_MANIFEST:-}" ]; then
+        echo "Production/coherence: ALL PASS (22 checks incl. 15 fixture checks) and reproducible (run1==run2)."
+    else
+        echo "Production/coherence: synthetic 7/7 PASS; 15 fixture checks SKIPPED (manifest not configured); reproducible."
+    echo "  [CI] For the full 22-check gate, set ARCHIMATE_MANIFEST to the approved manifest; verify_production.py --require-manifest fails when it is absent."
+    fi
+    grep -E '\[PASS\]|\[FINDING\]|\[INFO\]|\[SKIP\]|===' "$SCRIPT_DIR/cache/prod_run1.txt" | sed 's/^/    /'
 else
     echo "ERROR: production/coherence regression failed or not reproducible."
     diff "$SCRIPT_DIR/cache/prod_run1.txt" "$SCRIPT_DIR/cache/prod_run2.txt" || true

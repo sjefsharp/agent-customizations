@@ -3,7 +3,7 @@
 # verify-all.sh — complete verification: the official native Archi CLI suite
 # (verify-archi-cli.sh, T01–T33) PLUS the jArchi functional suite
 # (verify-jarchi-cli.sh, T01–T11) PLUS the native view/inspection production
-# regression (verify_inspect_models.py, 10 checks), executed TWICE from
+# regression (verify_inspect_models.py, 14 checks), executed TWICE from
 # equivalent clean initial states, with results aggregated.
 #
 # Clean initial state per run: rebuild jArchi from the pinned official source,
@@ -15,7 +15,7 @@
 # skill's responsibility and is not asserted here.
 #
 # Exit: 0 iff BOTH runs pass fully (native 33/33, jArchi 11/11 and
-#       inspect_models 10/10 each time).
+#       inspect_models 14/14 each time; 58/run × 2 clean runs = 116/116).
 #
 set -u
 
@@ -32,9 +32,20 @@ TOTAL_PASS=0; TOTAL_FAIL=0; OVERALL=0
 # --- provision the pinned jArchi source once (verify-all builds from $REPO,
 #     so an empty $REPO must not silently produce a build failure) ---
 PIN="9d9fe22f203561a7d24732fd90ea8fb71ee0328b"
-if [ ! -d "$REPO/.git" ] || [ ! -f "$REPO/com.archimatetool.script/src" ]; then
+if [ -d "$REPO/.git" ] && [ -d "$REPO/com.archimatetool.script/src" ]; then
+  echo "[source] reusing existing jArchi checkout at $REPO"
+else
   echo "[source] provisioning pinned jArchi source @ $PIN into $REPO"
-  rm -rf "$REPO"
+  if [ -e "$REPO" ]; then
+    # Never delete an existing directory: it may be a working checkout with
+    # uncommitted changes or a user-owned path. Provision a fresh clone beside
+    # it and leave the original untouched.
+    ORIG_REPO="$REPO"
+    FRESH_ROOT=$(mktemp -d "${BASE}/provision.XXXXXX")
+    REPO="$FRESH_ROOT/repo"
+    echo "[source] WARNING: $ORIG_REPO exists but is not a usable jArchi checkout;"
+    echo "[source] preserving it and provisioning $REPO instead"
+  fi
   git clone --quiet https://github.com/archimatetool/archi-scripting-plugin "$REPO" || {
     echo "[SOURCE FAIL] could not clone jArchi source"; OVERALL=1; }
 fi
@@ -90,7 +101,7 @@ done
 echo "======================================================================"
 echo " FINAL: over $RUNS runs — ${TOTAL_PASS} passed, ${TOTAL_FAIL} failed"
 if [ "$OVERALL" -eq 0 ] && [ "$TOTAL_FAIL" -eq 0 ]; then
-  echo " ACCEPTANCE: PASS — native 33/33, jArchi 11/11 and inspect_models 10/10 in both clean runs"
+  echo " ACCEPTANCE: PASS — native 33/33, jArchi 11/11 and inspect_models 14/14 in both clean runs (58/run × 2 = 116/116)"
   exit 0
 else
   echo " ACCEPTANCE: FAIL"

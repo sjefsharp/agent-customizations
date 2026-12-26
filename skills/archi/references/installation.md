@@ -89,9 +89,9 @@ All 10 native providers and the jArchi `script.runScript` provider require a dis
 
 ## 7. Build reproducibility (functional vs byte-identical)
 
-- **Functionally reproducible:** same version/behaviour; the full suite passes (native 33/33, jArchi 11/11, inspect_models 10/10, combined 54/54 per run and 108/108 clean 2/2).
+- **Functionally reproducible:** same version/behaviour; the full suite passes (native 33/33, jArchi 11/11, inspect_models 14/14, combined 58/58 per run and 116/116 clean 2/2).
 - **NOT byte-identical:** jar SHA-256 varies by embedded timestamps (observed: main `f9b7ee74…` / `dc9ee17b…`, commandline stable per build but regenerated). Do not claim byte-identical reproducibility unless demonstrated.
-- A later assessment verified Archi 5.12.1 + rebuilt jArchi 1.12.0 with native 33/33, jArchi 11/11, inspect_models 10/10 (twice clean) and a read-only reopen of the authoritative model; the 5.8.0 pinned bootstrap remains valid for the system install.
+- A later assessment verified Archi 5.12.1 + rebuilt jArchi 1.12.0 with native 33/33, jArchi 11/11, inspect_models 14/14 (twice clean) and a read-only reopen of the authoritative model; the 5.8.0 pinned bootstrap remains valid for the system install.
 - Record: Archi version/provenance, full jArchi commit SHA, dependency versions, build commands, build environment, produced artifact checksums, install paths, verification results.
 
 ## 8. Verification results and status matrix
@@ -99,7 +99,7 @@ All 10 native providers and the jArchi `script.runScript` provider require a dis
 Practically verified (prior execution, clean 2/2, exit 0):
 - Native CLI regression: **33/33 PASS**.
 - jArchi capability suite: **11/11 PASS** (T01–T11).
-- Combined `verify-all.sh` (build once + 2 clean passes): **108 passed, 0 failed** (54/run × 2 clean runs), ACCEPTANCE: PASS, exit 0, in both clean runs.
+- Combined `verify-all.sh` (build once + 2 clean passes): **116 passed, 0 failed** (58/run × 2 clean runs), ACCEPTANCE: PASS, exit 0, in both clean runs.
 - Clean no-build twice-run: RUN 1 ALL PASS, RUN 2 ALL PASS, `overall_fail=0`.
 
 Status matrix:
@@ -107,8 +107,8 @@ Status matrix:
 | Item | Documented | Implemented | Practically verified | Unverified | Blocked |
 |---|---|---|---|---|---|
 | Official Archi 5.8.0 present + headless | Yes | Yes | Yes (this env) | — | — |
-| Archi 5.12.1 user-local + rebuilt jArchi 1.12.0 | Yes | Yes | Yes (33/33 native, 11/11 jArchi, 10/10 inspect; model reopen) | — | — |
-| System /opt/archi 5.8.0 replacement | — | — | — | **Blocked (root-owned; sudo requires password)** | User-local isolated fallback used; the system path remains 5.8.0 and must be documented |
+| Archi 5.12.1 at /opt/archi (in place) + rebuilt jArchi 1.12.0 | Yes | Yes | Yes (33/33 native, 11/11 jArchi, 14/14 inspect; model reopen) | — | — |
+| System /opt/archi 5.8.0 rollback preservation | — | Yes (preserved package) | — | — | 5.8.0 tree/dropins preserved as rollback; upgrade done in place to 5.12.1 |
 | jArchi 1.12.0 built from pinned source + installed | Yes | Yes (`build-jarchi.sh`) | Yes (dropins, script.runScript registers) | — | — |
 | Clean-environment INSTALLATION reproduction from a genuinely clean env | — | — | — | **Yes (not demonstrated)** | Clean install needs an isolated env/approval; the working install is preserved (not overwritten to simulate clean) |
 | New bootstrap scripts (`check-prerequisites.sh`, `install-archi.sh`, `install-jarchi.sh`, `bootstrap.sh`) | Yes (contract) | **Yes (written from verified procedure)** | **No (not independently executed in this review)** | Yes (execution) | Execution blocked by tool constraints in this review |
@@ -138,4 +138,4 @@ These limitations do not block the mandatory capabilities (CRUD, navigation, per
 
 ## 11. Isolated upgrade to 5.12.1 (later assessment)
 
-The later assessment upgraded to Archi 5.12.1 (build `202612081119`) in a user-local isolated install and rebuilt jArchi 1.12.0 from the same pinned source against the new platform. Verified results: native 33/33, jArchi 11/11, inspect_models 10/10, twice clean; the authoritative model reopened read-only with counts preserved and its SHA-256 unchanged. `/opt/archi` 5.8.0 remains the system installation; the 5.12.1 tree is separate and must not be described as a system-wide replacement. Rollback = restore the backed-up 5.8.0 tree/dropins and remove the isolated 5.12.1 dropins/areas. Exact commands, checksums, isolated areas, and the root-owned system path constraint are in the assessment evidence; the operational rule is: verify before changing, isolate when system paths are unapproved, rebuild jArchi for the new platform, verify with scratch copies, and restore on failure.
+The later assessment upgraded `/opt/archi` to Archi 5.12.1 (build `202612081119`) in place (the earlier isolated tree remains available for rollback) and rebuilt jArchi 1.12.0 from the same pinned source against the new platform. Verified results: native 33/33, jArchi 11/11, inspect_models 14/14, twice clean; the authoritative model reopened read-only with counts preserved and its SHA-256 unchanged. The 5.12.1 tree is the active system installation; the 5.8.0 tree/dropins are preserved as the rollback package. Rollback = restore the backed-up 5.8.0 tree/dropins and remove the 5.12.1 dropins/areas. Exact commands, checksums, isolated areas, and the root-owned system path constraint are in the assessment evidence; the operational rule is: verify before changing, isolate when system paths are unapproved, rebuild jArchi for the new platform, verify with scratch copies, and restore on failure.

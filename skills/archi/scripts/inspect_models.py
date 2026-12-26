@@ -148,16 +148,35 @@ def signature(path):
                 if t == "ArchimateDiagramModel":
                     objs = []
                     objmap = {}
-                    for ch in local_children(child, "child"):
-                        o = {
-                            "id": ch.get("id"),
-                            "element": ch.get("archimateElement"),
-                            "targetConnections": ch.get("targetConnections"),
-                            "bounds": bounds_tuple(ch),
-                        }
-                        objs.append(o)
-                        if o["id"]:
-                            objmap[o["id"]] = o["element"]
+
+                    def collect_objects(view_el, parent=None, out=None, mapping=None):
+                        """Recursively collect diagram objects, including nested <child> elements.
+
+                        Native views can contain a diagram object inside another
+                        object's <child>. A direct-child-only traversal would omit
+                        the nested object from the signature and from objmap, so
+                        its bounds change would be invisible and its element
+                        reference/connections would not be validated.
+                        """
+                        if out is None:
+                            out = []
+                        if mapping is None:
+                            mapping = {}
+                        for ch in local_children(view_el, "child"):
+                            o = {
+                                "id": ch.get("id"),
+                                "element": ch.get("archimateElement"),
+                                "parent": parent,
+                                "targetConnections": ch.get("targetConnections"),
+                                "bounds": bounds_tuple(ch),
+                            }
+                            out.append(o)
+                            if o["id"]:
+                                mapping[o["id"]] = o["element"]
+                            collect_objects(ch, o["id"], out, mapping)
+                        return out, mapping
+
+                    objs, objmap = collect_objects(child)
 
                     # Report duplicate object IDs and unattached objects with
                     # their own issue types. Otherwise a duplicate id or an

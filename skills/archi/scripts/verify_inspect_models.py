@@ -43,12 +43,16 @@ def model(body):
 
 def view_fixture(order="elements_first", connection=True, dangling_rel=False,
                  reverse=False, no_bounds=False, dangling_element=False,
-                 duplicate_id=False, unattached=False):
+                 duplicate_id=False, unattached=False,
+                 nested=False, nested_dangling=False, nested_reverse=False):
     """Build a small model with one view containing A, B and an access link.
 
     connection/reverse/no_bounds/dangling_element mutate the single view.
     duplicate_id duplicates the second object id and retargets the link;
     unattached adds a diagram object with no archimateElement.
+    nested adds o4 inside o1's <child>; nested_dangling retargets o4 to a
+    missing element; nested_reverse adds a second relationship r2 (d->b) and a
+    reversed connection o2->o4 so nested-object connections are direction-checked.
     order controls whether the view element precedes the model elements.
     """
     rel = "r-dangling" if dangling_rel else "r1"
@@ -72,6 +76,28 @@ def view_fixture(order="elements_first", connection=True, dangling_rel=False,
         f'{bounds2}{conn}</child>'
         '</element>'
     )
+    if nested:
+        # Nest o4 inside o1: a direct-child traversal must not omit it.
+        view = view.replace(
+            f'{bounds1}</child>',
+            f'{bounds1}'
+            '<child xsi:type="archimate:DiagramObject" id="o4" archimateElement="d">'
+            '<bounds x="10" y="10" width="50" height="40"/></child>'
+            '</child>',
+            1,
+        )
+    if nested_dangling:
+        view = view.replace('id="o4" archimateElement="d"',
+                            'id="o4" archimateElement="missing-id"')
+    if nested_reverse:
+        # r2 is d -> b, so the expected connection is o4 -> o2; this one is
+        # o2 -> o4 and must be reported as a direction mismatch.
+        view = view.replace(
+            '</element>',
+            '<sourceConnection xsi:type="archimate:Connection" id="c2" '
+            'source="o2" target="o4" archimateRelationship="r2"/></element>',
+            1,
+        )
     if duplicate_id:
         # Two children share id o1; the link targets the duplicated id, so the
         # duplicate is reported directly instead of a direction_mismatch(None).
@@ -90,6 +116,11 @@ def view_fixture(order="elements_first", connection=True, dangling_rel=False,
         f'<element xsi:type="archimate:AccessRelationship" name="A accesses B" '
         f'id="r1" source="a" target="b"/>'
     )
+    if nested:
+        elements += '<element xsi:type="archimate:BusinessObject" name="D" id="d"/>'
+    if nested_reverse:
+        elements += ('<element xsi:type="archimate:AssociationRelationship" '
+                     'name="D associates B" id="r2" source="d" target="b"/>')
     if order == "view_first":
         return model(view + elements)
     return model(elements + view)
@@ -199,6 +230,46 @@ def main():
         fails += check(rc == 2 and "ERROR: invalid XML" in out
                        and "Traceback" not in out,
                        "malformed XML produces a clean one-line error (exit 2, no traceback)",
+                       out)
+
+        # 11. A nested diagram object must appear in the signature with its
+        # parent preserved, so a bounds change cannot produce an empty diff.
+        nested_ok = w("nested_valid.archimate", view_fixture(nested=True))
+        rc, out = run(nested_ok)
+        try:
+            sig = json.loads(out)
+            objs = sig["views"][0]["objects"]
+            o4 = next(o for o in objs if o["id"] == "o4")
+            ok = len(objs) == 3 and o4["parent"] == "o1" and o4["element"] == "d"
+        except Exception:
+            ok = False
+        checks += 1
+        fails += check(ok,
+                       "nested diagram object is included with parent containment (3 objects, parent=o1)",
+                       out)
+
+        # 12. A nested valid view must still pass --check.
+        rc, out = run(nested_ok, "--check")
+        checks += 1
+        fails += check(rc == 0 and "VIEW CHECK: OK" in out,
+                       "nested valid view passes --check", out)
+
+        # 13. A nested object with a dangling element reference must be detected.
+        bad = w("nested_dangling.archimate",
+                view_fixture(nested=True, nested_dangling=True))
+        rc, out = run(bad, "--check")
+        checks += 1
+        fails += check(rc == 1 and "dangling_element" in out,
+                       "nested object with dangling element reference is detected (exit 1)",
+                       out)
+
+        # 14. A connection involving a nested object must be direction-checked.
+        bad = w("nested_reverse.archimate",
+                view_fixture(nested=True, nested_reverse=True))
+        rc, out = run(bad, "--check")
+        checks += 1
+        fails += check(rc == 1 and "direction_mismatch" in out,
+                       "connection involving a nested object is direction-checked (exit 1)",
                        out)
 
     print(f"\n== inspect_models production regression: {checks - fails}/{checks} checks passed ==")

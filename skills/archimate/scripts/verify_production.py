@@ -40,8 +40,10 @@ from xml.sax.saxutils import escape, quoteattr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VALIDATOR = os.path.join(HERE, "validate_model.py")
-DEFAULT_MANIFEST = ("/home/sjefsharp/.hermes/profiles/architect/cache/scratch/"
-                   "ai-news-bulletin-model/model/manifest.json")
+# The approved manifest is machine-local/possibly sensitive; it is never
+# hardcoded. verify.sh exposes it explicitly via --manifest or
+# ARCHIMATE_MANIFEST. Without one, the synthetic checks still run and the
+# 15 fixture/coherence checks are reported as SKIPPED (not passed).
 
 XSI = 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 NS = 'xmlns:archimate="http://www.archimatetool.com/archimate"'
@@ -129,11 +131,46 @@ def find_derived(j, src, tgt, code, rule=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--manifest", default=DEFAULT_MANIFEST,
-                    help="path to the AI News Bulletin approved manifest JSON")
+    ap.add_argument("--manifest", default=None,
+                    help="path to the AI News Bulletin approved manifest JSON "
+                         "(default: $ARCHIMATE_MANIFEST; omit to skip fixture checks)")
     ap.add_argument("--no-fixture", action="store_true",
-                    help="skip the manifest fixture tests (not used by verify.sh)")
+                    help="skip the manifest fixture tests")
+    ap.add_argument("--require-manifest", action="store_true",
+                    help="fail if no manifest is configured (CI mode)")
     args = ap.parse_args()
+
+    # An explicitly supplied (CLI or env) manifest that is missing is an
+    # error; only omitting both sources legitimately skips the fixture checks.
+    manifest_explicit = (
+        any(a == "--manifest" or a.startswith("--manifest=") for a in sys.argv[1:])
+        or bool(os.environ.get("ARCHIMATE_MANIFEST"))
+    )
+    if args.manifest is None:
+        args.manifest = os.environ.get("ARCHIMATE_MANIFEST")
+
+    if not args.no_fixture:
+        if args.manifest and os.path.isfile(args.manifest):
+            pass
+        elif args.require_manifest or manifest_explicit:
+            print(f"  [FAIL] fixture manifest not found or not configured: "
+                  f"{args.manifest or '(none)'}")
+            print("== PRODUCTION/COHERENCE REGRESSION: FAIL ==")
+            return 1
+        else:
+            print(f"  [SKIP] fixture manifest not found: "
+                  f"{args.manifest or '(none configured)'}")
+            print("  [SKIP] 15 fixture/coherence checks skipped; set "
+                  "ARCHIMATE_MANIFEST or pass --manifest to run them.")
+            # Run the synthetic checks (sections 1-5) in a child process so
+            # the fixture block is skipped explicitly rather than silently.
+            proc = subprocess.run(
+                [sys.executable, os.path.abspath(__file__), "--no-fixture"],
+                capture_output=True, text=True)
+            print(proc.stdout, end="")
+            if proc.stderr:
+                print(proc.stderr, end="")
+            return proc.returncode
 
     fails = 0
     checks = 0

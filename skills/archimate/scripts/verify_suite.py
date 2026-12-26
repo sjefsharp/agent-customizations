@@ -212,9 +212,14 @@ B4_ENGINE = [
      [_el("a", "BusinessActor"), _el("b", "BusinessRole"), _el("w", "WorkPackage")],
      [_rel("r1", "i", "a", "b"), _rel("r2", "r", "b", "w")],
      "a", "w", "r", "R6"),
+    # Opposing DR4 chain: the middle element is Strategy while both derived
+    # endpoints are Core. The original chain (not r2.target) must feed R15.
+    ("DR4 opposing chain: Strategy middle detected by R15",
+     [_el("a", "BusinessActor"), _el("b", "Capability"), _el("c", "BusinessActor")],
+     [_rel("r1", "r", "a", "b"), _rel("r2", "o", "c", "b")],
+     "c", "a", "o", "R15"),
 ]
 
-# Viewpoint inventory completeness check (references/viewpoints.md: Ch.13 mechanism + Appendix C)
 # Expected 25 detailed viewpoints: C.1 (13, by category), C.2 (4), C.3 (5), C.4 (3).
 VIEWPOINTS = {
     "Composition": ["Organization", "Application Structure", "Information Structure", "Technology", "Layered", "Physical"],
@@ -339,6 +344,24 @@ def run():
                  f"prohibited by {observed}" if matches else "no derived candidate",
                  "Production derivation engine on a real 2-step chain; "
                  "asserts the B.4 restriction, not catalogue membership")
+
+    # Relationship endpoints are concepts: a relationship ID must resolve as
+    # "Relationship" instead of raising KeyError (PDR6 b -> r1 association).
+    rel_endpoint_elements = [_el("a", "BusinessActor"), _el("b", "BusinessRole")]
+    rel_endpoint_rels = [_rel("r1", "i", "a", "b"), _rel("r2", "o", "a", "r1")]
+    try:
+        derived = _derive(rel_endpoint_elements, rel_endpoint_rels)
+        ok = any(d["source"] == "b" and d["target"] == "r1"
+                 and d["derived"] == "o" and d["rule"] == "PDR6"
+                 for d in derived)
+        actual = "derived b->r1 via PDR6" if ok else "no expected derivation"
+    except Exception as exc:
+        ok = False
+        actual = f"{type(exc).__name__}: {exc}"
+    add_test("derivation: relationship endpoint resolves (no KeyError, PDR6 b->r1)",
+             "derivation", ok, "derived b --o--> r1 via PDR6", actual,
+             "Relationship endpoints resolve as type 'Relationship'; "
+             "the production engine handles relationship-to-relationship chains")
 
     # Viewpoint inventory completeness (Ch.13 mechanism + Appendix C, all 25 viewpoints)
     for name, passed, expected, actual, reason in add_viewpoint_tests():
