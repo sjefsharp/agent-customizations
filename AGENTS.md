@@ -1,0 +1,6 @@
+# Skill development
+
+- Work from this repository root so Hermes loads these instructions. Confirm authorized scope and the base SHA. Check `git status --short --branch`; fetch the intended remote and compare the required base before changing files. Stop on unrelated edits or conflicting upstream changes; do not clean, reset, overwrite, or commit them.
+- Edit existing skills and create new ones with native Hermes skill management. Use the same Git checks for `/learn` and `/refine`; after autonomous maintenance, inspect any working-tree changes before further skill work. Keep meaningful categories under `skills/` and use native discovery rather than creating duplicate copies. Do not commit credentials, private artifacts, caches, temporary skills, or generated assessment evidence.
+- Review the actual unstaged and staged diff. Verify affected skills, resources, and collaboration contracts before committing coherent changes. A declared skill version is not a content identifier; record the commit SHA and evidence in the task record.
+- Publish only authorized content using the repository's protected-branch and pull-request workflow. Never override protections. Read back the remote SHA and status, and verify the working tree. A local commit, a remote feature branch, and a merged default branch are distinct states.

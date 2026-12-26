@@ -1,0 +1,11 @@
+{
+  "manifest_id": "motivation-model-005",
+  "name": "Invalid: element missing document property",
+  "version": "1.0-draft",
+  "source": "Negative fixture",
+  "elements": [
+    {"id": "e1", "type": "Stakeholder", "name": "Chief Marketing Officer (CMO)",
+     "traceability": "interview"}
+  ],
+  "relationships": []
+}

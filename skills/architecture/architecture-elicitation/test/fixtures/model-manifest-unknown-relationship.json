@@ -1,0 +1,17 @@
+{
+  "manifest_id": "motivation-model-006",
+  "name": "Invalid: unknown relationship type Serving between motivation elements",
+  "version": "1.0-draft",
+  "source": "Negative fixture",
+  "elements": [
+    {"id": "e1", "type": "Stakeholder", "name": "Chief Marketing Officer (CMO)",
+     "document": "docs/elements/stakeholder-cmo.md", "traceability": "interview"},
+    {"id": "e3", "type": "Driver", "name": "Market Share",
+     "document": "docs/elements/driver-market-share.md", "traceability": "interview"}
+  ],
+  "relationships": [
+    {"id": "r1", "type": "Serving", "source": "e1", "target": "e3",
+     "rationale": "Serving is not a permitted motivation-scope relationship here.",
+     "document": "docs/relationships/r1.md"}
+  ]
+}

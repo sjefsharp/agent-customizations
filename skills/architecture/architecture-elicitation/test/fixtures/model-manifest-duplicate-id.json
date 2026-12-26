@@ -1,0 +1,13 @@
+{
+  "manifest_id": "motivation-model-004",
+  "name": "Invalid: duplicate element id e1",
+  "version": "1.0-draft",
+  "source": "Negative fixture",
+  "elements": [
+    {"id": "e1", "type": "Stakeholder", "name": "Chief Marketing Officer (CMO)",
+     "document": "docs/elements/stakeholder-cmo.md", "traceability": "interview"},
+    {"id": "e1", "type": "Driver", "name": "Duplicate Id Driver",
+     "document": "docs/elements/driver-dup.md", "traceability": "interview"}
+  ],
+  "relationships": []
+}

@@ -1,0 +1,13 @@
+{
+  "manifest_id": "motivation-model-002",
+  "name": "Invalid: element type Mission (not a native ArchiMate motivation element)",
+  "version": "1.0-draft",
+  "source": "Negative fixture",
+  "elements": [
+    {"id": "e1", "type": "Mission", "name": "Our Mission",
+     "documentation": "Mission is not a native ArchiMate 3.1 element type.",
+     "document": "docs/elements/mission.md",
+     "traceability": "Interview answer"}
+  ],
+  "relationships": []
+}

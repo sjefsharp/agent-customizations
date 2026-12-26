@@ -1,0 +1,17 @@
+{
+  "manifest_id": "motivation-model-003",
+  "name": "Invalid: relationship direction (Outcome Realizes Goal is not permitted; Goal -> Outcome)",
+  "version": "1.0-draft",
+  "source": "Negative fixture",
+  "elements": [
+    {"id": "e10", "type": "Goal", "name": "Restore Profitability",
+     "document": "docs/elements/goal.md", "traceability": "synthesis"},
+    {"id": "e13", "type": "Outcome", "name": "Profit Restored by 10% in Next Fiscal Year",
+     "document": "docs/elements/outcome.md", "traceability": "synthesis"}
+  ],
+  "relationships": [
+    {"id": "r1", "type": "Realization", "source": "e10", "target": "e13",
+     "rationale": "Goal -> Outcome direction is not permitted under the realiser->realised convention.",
+     "document": "docs/relationships/r1.md"}
+  ]
+}
