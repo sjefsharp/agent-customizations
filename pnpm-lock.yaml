@@ -34,11 +34,11 @@ importers:
         specifier: ^0.50.1
         version: 0.50.1
       prettier:
-        specifier: ^3.10.1
-        version: 3.10.1
+        specifier: ^3.10.3
+        version: 3.10.3
       prettier-plugin-toml:
         specifier: ^4.1.0
-        version: 4.1.0(prettier@3.10.1)
+        version: 4.1.0(prettier@3.10.3)
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -745,8 +745,8 @@ packages:
     peerDependencies:
       prettier: ^3.0.3
 
-  prettier@3.10.1:
-    resolution: {integrity: sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg==}
+  prettier@3.10.3:
+    resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -1562,12 +1562,12 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  prettier-plugin-toml@4.1.0(prettier@3.10.1):
+  prettier-plugin-toml@4.1.0(prettier@3.10.3):
     dependencies:
-      prettier: 3.10.1
+      prettier: 3.10.3
       tombit: 0.1.7
 
-  prettier@3.10.1: {}
+  prettier@3.10.3: {}
 
   punycode.js@2.3.1: {}
 
