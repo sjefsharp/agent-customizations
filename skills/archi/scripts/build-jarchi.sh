@@ -33,7 +33,30 @@ CMD_MAN="$REPO/com.archimatetool.script.commandline/META-INF/MANIFEST.MF"
 # JARs (model/editor/canvas). Collect ALL jars recursively for the compile classpath.
 PLATFORM=$(find /opt/archi/plugins -name '*.jar' | tr '\n' ':')
 
-rm -rf "$STAGE"; mkdir -p "$STAGE/build"
+# Establish ownership before touching the staging directory. Never delete a
+# non-empty directory that is not owned by a previous build-jarchi run.
+STAGE_MARKER="$STAGE/.build-jarchi.owner"
+if [ -e "$STAGE" ]; then
+  if [ ! -d "$STAGE" ]; then
+    echo "REFUSING: staging path exists and is not a directory: $STAGE" >&2
+    exit 1
+  fi
+  if [ -f "$STAGE_MARKER" ]; then
+    : # owned by a previous build-jarchi run
+  elif [ -z "$(ls -A "$STAGE" 2>/dev/null)" ]; then
+    : # empty; safe to use
+  else
+    echo "REFUSING: staging directory $STAGE is non-empty and not owned by build-jarchi (missing $STAGE_MARKER); refusing to delete user data." >&2
+    exit 1
+  fi
+else
+  mkdir -p "$STAGE" || { echo "ERROR: cannot create staging directory $STAGE" >&2; exit 1; }
+fi
+printf 'build-jarchi.sh\n' > "$STAGE_MARKER" || exit 1
+# Remove only build outputs and our build subdir; never the staging directory itself.
+rm -rf "$STAGE/build"
+rm -f "$STAGE/com.archimatetool.script.jar" "$STAGE/com.archimatetool.script.commandline.jar"
+mkdir -p "$STAGE/build"
 MAIN_LIBS=$(ls "$MAIN_LIB"/*.jar | tr '\n' ':')
 MAIN_CP="${PLATFORM}${MAIN_LIBS}"
 COMMONS_CLI="$SCRIPT_DIR/deps/commons-cli-1.5.0.jar"
