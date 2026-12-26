@@ -12,6 +12,8 @@ metadata:
 
 # Archi Native CLI — Skill
 
+> **Active Omarchy baseline (2026-12-26):** pacman owns Archi **5.12.1-1** (build `202612081119`) at `/opt/archi/Archi` and `/usr/share/applications/archi.desktop`. jArchi **1.12.0** uses the verified pair in `~/.archi/dropins`. The CLI application ID and invocation path are unchanged. `scripts/check-prerequisites.sh` targets this release; serialize it with the shared Archi lock because provider help can refresh runtime caches. The 5.8.0-specific suite and install/build recipes below are historical verification and rollback references, not instructions to reinstall 5.8.0 or tests to claim a current-release pass. Use the issue 1 producer evidence for the targeted 5.12.1 smoke scope. Do not equate the tool upgrade with an ArchiMate language change.
+
 ## Table of contents
 
 - [1. Product identity — read first](#1-product-identity--read-first)

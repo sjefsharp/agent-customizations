@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# check-prerequisites.sh — READ-ONLY deterministic prerequisite detection.
-# No side effects: does not download, build, install, or modify anything.
+# check-prerequisites.sh — deterministic operational prerequisite probe.
+# Does not download, build, install or write models. Provider help can refresh
+# Archi's Eclipse/OSGi runtime cache; use a copy-isolated probe for read-only audits.
 # Prints machine-readable key=value lines + RESULT/exit code.
 # Exit 0 = READY (required set satisfied); non-zero = NEEDS_ATTENTION (with reasons).
 #
-# IMPLEMENTED from the verified procedure in this session; NOT independently
-# executed in the review that added it (no execution tooling). Detection logic
-# uses verified facts: Archi 5.8.0 at /opt/archi/Archi (app id
+# Effective profile baseline: Archi 5.12.1 at /opt/archi/Archi (app id
 # com.archimatetool.commandline.app), jArchi 1.12.0 bundles in ~/.archi/dropins,
 # Xvfb/xvfb-run for headless (SWT/GTK needs a display; xvfb-run -a works with
 # DISPLAY unset), script.runScript provider registration via --help, and the
@@ -23,12 +22,18 @@ fail(){ printf 'PROBLEM: %s\n' "$1"; issues=$((issues+1)); }
 # --- Archi executable + version (no --version option; read installed plugins) ---
 if [ -x "$ARCHI" ]; then
   kv archi_path "$ARCHI"; kv archi_present yes
-  ver=$(ls /opt/archi/plugins 2>/dev/null | grep -oE 'com\.archimatetool\.core_[0-9]+\.[0-9]+\.[0-9]+' | head -1 | sed 's/.*_//')
+  shopt -s nullglob
+  cli_bundles=("${ARCHI%/*}"/plugins/com.archimatetool.commandline_*.jar)
+  shopt -u nullglob
+  ver=
+  if [[ ${#cli_bundles[@]} == 1 && ${cli_bundles[0]##*/} =~ ^com\.archimatetool\.commandline_([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+\.jar$ ]]; then
+    ver=${BASH_REMATCH[1]}
+  fi
   kv archi_version "${ver:-unknown}"
   case "$ver" in
-    5.8.0) kv archi_compatible yes ;;
-    "")   kv archi_compatible unknown ;;
-    *)     kv archi_compatible no; fail "Archi present but version != 5.8.0 (found ${ver:-?})" ;;
+    5.12.1) kv archi_compatible yes ;;
+    "")    kv archi_compatible unknown; fail "Cannot establish Archi version from exactly one native CLI bundle" ;;
+    *)     kv archi_compatible no; fail "Archi present but version != 5.12.1 (found $ver)" ;;
   esac
 else
   kv archi_present no; fail "Archi executable not found at $ARCHI"
