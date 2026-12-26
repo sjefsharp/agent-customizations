@@ -13,7 +13,7 @@ updates:
       - 'dependencies'
       - 'github-actions'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'chore'
       include: 'scope'
     allow:
       - dependency-type: 'direct'
@@ -31,7 +31,7 @@ updates:
       - 'dependencies'
       - 'python'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'chore'
       include: 'scope'
     allow:
       - dependency-type: 'direct'
@@ -48,7 +48,7 @@ updates:
       - 'dependencies'
       - 'npm'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'chore'
       include: 'scope'
     allow:
       - dependency-type: 'direct'
