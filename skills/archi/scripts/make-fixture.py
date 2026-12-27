@@ -97,6 +97,11 @@ def build():
         f'<archimate:model {XSI} {ARCHIMATE_NS} name="Controlled Test Model" id="id-test-model" version="5.0.0">\n'
         + folder("Strategy", "id-folder-strategy", "strategy", strategy_folder())
         + folder("Business", "id-folder-business", "business", business_folder())
+        + folder("Application", "id-folder-application", "application")
+        + folder("Technology &amp; Physical", "id-folder-technology", "technology")
+        + folder("Motivation", "id-folder-motivation", "motivation")
+        + folder("Implementation &amp; Migration", "id-folder-implementation-migration", "implementation_migration")
+        + folder("Other", "id-folder-other", "other")
         + folder("Relations", "id-folder-relations", "relations", relations_folder())
         + folder("Diagrams", "id-folder-diagrams", "diagrams", diagrams_folder())
         + '</archimate:model>\n'

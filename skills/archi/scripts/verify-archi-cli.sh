@@ -96,6 +96,11 @@ if [ "${1:-}" = "--t10-guard-selftest" ]; then
   fi
 fi
 
+if [ "${1:-}" = "--t10b-only" ] && [ "$#" -ne 1 ]; then
+  echo "Usage: verify-archi-cli.sh --t10b-only" >&2
+  exit 2
+fi
+
 [ -x "$ARCHI" ] && [ "$(realpath -e -- "$ARCHI" 2>/dev/null)" = "$ARCHI" ] || {
     echo "ERROR: canonical Archi executable is unavailable: $ARCHI" >&2; exit 2; }
 [ -n "${ARCHI_VERIFY_ROOT:-}" ] && [ -n "${ARCHI_VERIFY_TOKEN:-}" ] || {
@@ -222,6 +227,47 @@ cnt_el() {
   local c; c=$(grep -c '<element' "$1" 2>/dev/null); printf '%s' "${c:-0}"
 }
 
+run_t10b() {
+  local t10b_case t10b_expected t10b_evidence t10b_export t10b_control t10b_flagged
+  local EC_N EC_A OUT_N OUT_A
+  t10b_case="T10b abort-on-exception: downstream-provider suppression"
+  t10b_expected="native XML export exception in both runs; control saves equivalent model; flagged run suppresses save"
+  t10b_evidence="$WORK/t10b_control.out and $WORK/t10b_abort.out"
+  t10b_export="$WORK/t10b-regular-file/failure.xml"
+  t10b_control="$WORK/t10b_control.archimate"
+  t10b_flagged="$WORK/t10b_flagged.archimate"
+  printf 'regular file\n' > "$WORK/t10b-regular-file" || exit 2
+  CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --xmlexchange.export "$t10b_export" --saveModel "$t10b_control"
+  EC_N=$CLI_EXIT
+  OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
+  if [ "$EC_N" != "0" ] || ! native_export_exception "$OUT_N" "$t10b_export" \
+     || ! printf '%s\n' "$OUT_N" | grep -qF 'Saved model to' \
+     || [ ! -s "$t10b_control" ] || ! python3 "$INSPECT" "$BASE" "$t10b_control" > "$WORK/t10b_control_comparison.out" 2>&1; then
+    record "$t10b_case" unverified "$EC_N" "$t10b_expected" "Control did not demonstrate the native exception followed by an equivalent save (exit=$EC_N)." "$t10b_evidence; see also $WORK/t10b_control_comparison.out"
+  else
+    CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --abortOnException --xmlexchange.export "$t10b_export" --saveModel "$t10b_flagged"
+    EC_A=$CLI_EXIT
+    OUT_A=$(cat "$WORK/t10b_abort.out" 2>/dev/null)
+    if t10b_suppressed "$EC_A" "$OUT_A" "$t10b_export" "$t10b_flagged"; then
+      record "$t10b_case" pass "$EC_A" "$t10b_expected" "Native export exception in both runs. Control saved equivalent content. Flag stopped the save (exit=$EC_A)." "$t10b_evidence"
+    elif native_export_exception "$OUT_A" "$t10b_export" \
+         && { [ -e "$t10b_flagged" ] || [ -L "$t10b_flagged" ] || printf '%s\n' "$OUT_A" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('; }; then
+      record "$t10b_case" fail "$EC_A" "$t10b_expected" "The later save provider ran after the native exception (exit=$EC_A)." "$t10b_evidence"
+    else
+      record "$t10b_case" unverified "$EC_A" "$t10b_expected" "Native exception or normal process completion was not established (exit=$EC_A)." "$t10b_evidence"
+    fi
+  fi
+}
+
+if [ "${1:-}" = "--t10b-only" ]; then
+  BASE="$WORK/fixture.archimate"
+  python3 "$FIXTURE_GEN" "$BASE" || exit $?
+  run_t10b
+  printf 'T10b evidence: %s\n' "$WORK"
+  [ "$pass" -eq 1 ]
+  exit $?
+fi
+
 echo "== Archi native CLI verification suite (headless) =="
 echo "executable: $ARCHI  application: $APP  version: $ver ($build)"
 echo "headless:   DISPLAY unset; providers via xvfb-run -a (virtual display)"
@@ -327,33 +373,7 @@ else
   record "T10a invalid load: no save + exception reported" fail "$ec" 'invalid load: no save + exception' "exit=$ec; nosave exists=$([ -e nosave.archivate ] && echo yes || echo no); out=$out" "exit=$ec"
 fi
 
-t10b_case="T10b abort-on-exception: downstream-provider suppression"
-t10b_expected="native XML export exception in both runs; control saves equivalent model; flagged run suppresses save"
-t10b_evidence="$WORK/t10b_control.out and $WORK/t10b_abort.out"
-t10b_export="$WORK/t10b-regular-file/failure.xml"
-t10b_control="$WORK/t10b_control.archimate"
-t10b_flagged="$WORK/t10b_flagged.archimate"
-printf 'regular file\n' > "$WORK/t10b-regular-file" || exit 2
-CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --xmlexchange.export "$t10b_export" --saveModel "$t10b_control"
-EC_N=$CLI_EXIT
-OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
-if [ "$EC_N" != "0" ] || ! native_export_exception "$OUT_N" "$t10b_export" \
-   || ! printf '%s\n' "$OUT_N" | grep -qF 'Saved model to' \
-   || [ ! -s "$t10b_control" ] || ! python3 "$INSPECT" "$BASE" "$t10b_control" > "$WORK/t10b_control_comparison.out" 2>&1; then
-  record "$t10b_case" unverified "$EC_N" "$t10b_expected" "Control did not demonstrate the native exception followed by an equivalent save (exit=$EC_N)." "$t10b_evidence; see also $WORK/t10b_control_comparison.out"
-else
-  CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --abortOnException --xmlexchange.export "$t10b_export" --saveModel "$t10b_flagged"
-  EC_A=$CLI_EXIT
-  OUT_A=$(cat "$WORK/t10b_abort.out" 2>/dev/null)
-  if t10b_suppressed "$EC_A" "$OUT_A" "$t10b_export" "$t10b_flagged"; then
-    record "$t10b_case" pass "$EC_A" "$t10b_expected" "Native export exception in both runs. Control saved equivalent content. Flag stopped the save (exit=$EC_A)." "$t10b_evidence"
-  elif native_export_exception "$OUT_A" "$t10b_export" \
-       && { [ -e "$t10b_flagged" ] || [ -L "$t10b_flagged" ] || printf '%s\n' "$OUT_A" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('; }; then
-    record "$t10b_case" fail "$EC_A" "$t10b_expected" "The later save provider ran after the native exception (exit=$EC_A)." "$t10b_evidence"
-  else
-    record "$t10b_case" unverified "$EC_A" "$t10b_expected" "Native exception or normal process completion was not established (exit=$EC_A)." "$t10b_evidence"
-  fi
-fi
+run_t10b
 
 # ---- T11 CSV export (determinism: two identical exports) ----
 run_cli --loadModel "$BASE" --csv.export csvout; ec=$CLI_EXIT
