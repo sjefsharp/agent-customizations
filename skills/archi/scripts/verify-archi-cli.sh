@@ -44,28 +44,19 @@ t10_guard() {
   printf '%s' "$out" | grep -qE 'Could not load model|SAXParseException|IOException|PolyglotException|Error'
 }
 
-status_unsafe() {
-  local ec="$1"
-  [ "$ec" = "124" ] || [ "$ec" = "125" ] || [ "$ec" = "126" ] || [ "$ec" = "127" ] || [ "$ec" -ge 128 ]
-}
-
-script_proved() {
-  printf '%s' "$1" | grep -q 'T10B_SCRIPT_STARTED' \
-    && printf '%s' "$1" | grep -q 'T10B_MUTATED' \
-    && printf '%s' "$1" | grep -q 'T10B intentional abort probe'
-}
-
-downstream_outputs_absent() {
-  local csv_dir="$1" model_file="$2"
-  # -e misses dangling symlinks; neither provider output path may exist at all.
-  [ ! -e "$csv_dir" ] && [ ! -L "$csv_dir" ] \
-    && [ ! -e "$model_file" ] && [ ! -L "$model_file" ]
+native_export_exception() {
+  local output="$1" destination="$2"
+  printf '%s\n' "$output" | grep -qF 'Loaded model:' \
+    && printf '%s\n' "$output" | grep -F -- "java.io.FileNotFoundException: $destination" | grep -qF 'Not a directory' \
+    && printf '%s\n' "$output" | grep -qF 'ExportXMLProvider.run('
 }
 
 t10b_suppressed() {
-  local ec="$1" out="$2" csv_dir="$3" model_file="$4"
-  ! status_unsafe "$ec" && script_proved "$out" \
-    && downstream_outputs_absent "$csv_dir" "$model_file"
+  local ec="$1" output="$2" destination="$3" saved="$4"
+  case "$ec" in 0|1|2|255) ;; *) return 1 ;; esac
+  native_export_exception "$output" "$destination" \
+    && [ ! -e "$saved" ] && [ ! -L "$saved" ] \
+    && ! printf '%s\n' "$output" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('
 }
 
 # This selftest exercises only guard predicates; it performs no Archi/JVM
@@ -82,16 +73,23 @@ if [ "${1:-}" = "--t10-guard-selftest" ]; then
   if t10_guard 0 "Could not load model" /dev/null; then rc=1; fi
   if t10_guard 1 "no exception text" /nonexistent; then rc=1; fi
   if t10_guard 0 "no exception text" /nonexistent; then rc=1; fi
-  t10b_probe='T10B_SCRIPT_STARTED T10B_MUTATED T10B intentional abort probe'
-  if ! t10b_suppressed 0 "$t10b_probe" /dev/null/archi-t10b-csv /dev/null/archi-t10b-saved-model; then rc=1; fi
-  for ec in 124 125 126 127 137 143; do
-    if t10b_suppressed "$ec" "$t10b_probe" /dev/null/archi-t10b-csv /dev/null/archi-t10b-saved-model; then rc=1; fi
+  t10b_destination=/dev/null/native-export.xml
+  t10b_probe=$(printf '%s\n' "Loaded model: fixture.archimate" \
+    "java.io.FileNotFoundException: $t10b_destination (Not a directory)" \
+    "at com.archimatetool.xmlexchange.commandline.ExportXMLProvider.run(ExportXMLProvider.java:75)")
+  for ec in 0 1 2 255; do
+    t10b_suppressed "$ec" "$t10b_probe" "$t10b_destination" /dev/null/native-saved-model || rc=1
   done
-  if { [ -s "$SCRIPT_DIR/elements.csv" ] && grep -q 'T10B_PARTIAL' "$SCRIPT_DIR/elements.csv"; } \
-     || grep -q 'T10B_PARTIAL' "$SCRIPT_DIR/verify-all.sh"; then rc=1; fi
-  if t10b_suppressed 0 "$t10b_probe" "$SCRIPT_DIR" "$SCRIPT_DIR/verify-all.sh"; then rc=1; fi
+  for ec in 75 124 125 126 127 137 143 254; do
+    if t10b_suppressed "$ec" "$t10b_probe" "$t10b_destination" /dev/null/native-saved-model; then rc=1; fi
+  done
+  if t10b_suppressed 255 "$t10b_probe" "$t10b_destination" /dev/null; then rc=1; fi
+  if t10b_suppressed 255 "$t10b_probe" /another-destination /dev/null/native-saved-model; then rc=1; fi
+  if t10b_suppressed 255 "unrelated exception" "$t10b_destination" /dev/null/native-saved-model; then rc=1; fi
+  if t10b_suppressed 255 "$t10b_probe"$'\nSaved model to saved.archimate' \
+      "$t10b_destination" /dev/null/native-saved-model; then rc=1; fi
   if [ "$rc" -eq 0 ]; then
-    echo "T10 guard selftest PASS: invalid-load and T10b suppression predicates reject timeout/signal and existing unmarked artifacts"
+    echo "T10 guard selftest PASS: invalid load and native abort evidence checks"
     exit 0
   else
     echo "T10 guard selftest FAIL"; exit 1
@@ -219,9 +217,6 @@ run_direct() {
   return "$CLI_EXIT"
 }
 
-# Write an absolute-path .ajs script under this invocation's private work root.
-wscript() { local name="$1"; cat > "$WORK/$name.ajs"; echo "$WORK/$name.ajs"; }
-
 cnt_el() {
   # Count '<element' occurrences; returns "0" (never "00") when none or file missing.
   local c; c=$(grep -c '<element' "$1" 2>/dev/null); printf '%s' "${c:-0}"
@@ -332,44 +327,32 @@ else
   record "T10a invalid load: no save + exception reported" fail "$ec" 'invalid load: no save + exception' "exit=$ec; nosave exists=$([ -e nosave.archivate ] && echo yes || echo no); out=$out" "exit=$ec"
 fi
 
-# ---- T10b abort-on-exception: observable later-provider suppression --------
-# T10a above is invalid-load behavior only. This probe uses a valid model and
-# proves script start + mutation + throw, then compares a no-flag control with a
-# genuinely flagged invocation. Separate logs and child statuses are retained.
-# Suppressed save/CSV providers do NOT prove rollback; rollback is never inferred.
-S10B=$(wscript t10b <<'EOF'
-console.log("T10B_SCRIPT_STARTED");
-var e = model.createElement("business-actor", "T10B_PARTIAL");
-console.log("T10B_MUTATED id=" + e.id + " name=" + e.name);
-throw new Error("T10B intentional abort probe");
-EOF
-)
-CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --script.runScript "$S10B" --csv.export "$WORK/t10b_csv_control" --saveModel "$WORK/t10b_control.archivate"
-EC_N=$CLI_EXIT; OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
-CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --script.runScript "$S10B" --abortOnException --csv.export "$WORK/t10b_csv_abort" --saveModel "$WORK/t10b_abort.archivate"
-EC_A=$CLI_EXIT; OUT_A=$(cat "$WORK/t10b_abort.out" 2>/dev/null)
-has_partial() { grep -q 'T10B_PARTIAL' "$1" 2>/dev/null; }
-csv_has_partial() { [ -s "$1/elements.csv" ] && grep -q 'T10B_PARTIAL' "$1/elements.csv" 2>/dev/null; }
-N_CONTROL=0; A_SUPPRESSED=0; A_CONTINUED=0
-if ! status_unsafe "$EC_N" && script_proved "$OUT_N" \
-   && csv_has_partial "$WORK/t10b_csv_control" && has_partial "$WORK/t10b_control.archivate"; then
-  N_CONTROL=1
-fi
-if t10b_suppressed "$EC_A" "$OUT_A" "$WORK/t10b_csv_abort" "$WORK/t10b_abort.archivate"; then
-  A_SUPPRESSED=1
-fi
-if ! status_unsafe "$EC_A" && script_proved "$OUT_A" \
-   && csv_has_partial "$WORK/t10b_csv_abort" && has_partial "$WORK/t10b_abort.archivate"; then
-  A_CONTINUED=1
-fi
-if status_unsafe "$EC_A" || status_unsafe "$EC_N"; then
-  record "T10b abort-on-exception: downstream-provider suppression" unverified "$EC_A" 'valid model; both scripts execute, mutate, and throw; control runs CSV+save; flagged run suppresses both; no timeout/signal' "exitA=$EC_A exitN=$EC_N; control=$N_CONTROL flagged_suppressed=$A_SUPPRESSED; rollback=NOT_ESTABLISHED" "timeout/launch failure/signal; outputs retained at $WORK/t10b_*.out"
-elif [ "$N_CONTROL" -eq 1 ] && [ "$A_CONTINUED" -eq 1 ]; then
-  record "T10b abort-on-exception: downstream-provider suppression" fail "$EC_A" 'valid control proves downstream CSV+save run; flagged invocation must suppress both providers after the script throws' "exitA=$EC_A exitN=$EC_N; flagged CSV+save both contain T10B_PARTIAL; abortOnException did not suppress downstream providers; saved partial mutation observed; rollback=NOT_ESTABLISHED" "distinct outputs: $WORK/t10b_control.out, $WORK/t10b_abort.out; actual process statuses captured"
-elif [ "$N_CONTROL" -eq 1 ] && [ "$A_SUPPRESSED" -eq 1 ]; then
-  record "T10b abort-on-exception: downstream-provider suppression" pass "$EC_A" 'valid model; both scripts execute, mutate, and throw; control runs CSV+save; flagged run suppresses both; no timeout/signal' "exitA=$EC_A exitN=$EC_N; control CSV+save contain T10B_PARTIAL; flagged CSV+save absent; rollback=NOT_ESTABLISHED; process_status=$EC_A" "distinct outputs: $WORK/t10b_control.out, $WORK/t10b_abort.out"
+t10b_case="T10b abort-on-exception: downstream-provider suppression"
+t10b_expected="native XML export exception in both runs; control saves equivalent model; flagged run suppresses save"
+t10b_evidence="$WORK/t10b_control.out and $WORK/t10b_abort.out"
+t10b_export="$WORK/t10b-regular-file/failure.xml"
+t10b_control="$WORK/t10b_control.archimate"
+t10b_flagged="$WORK/t10b_flagged.archimate"
+printf 'regular file\n' > "$WORK/t10b-regular-file" || exit 2
+CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --xmlexchange.export "$t10b_export" --saveModel "$t10b_control"
+EC_N=$CLI_EXIT
+OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
+if [ "$EC_N" != "0" ] || ! native_export_exception "$OUT_N" "$t10b_export" \
+   || ! printf '%s\n' "$OUT_N" | grep -qF 'Saved model to' \
+   || [ ! -s "$t10b_control" ] || ! python3 "$INSPECT" "$BASE" "$t10b_control" > "$WORK/t10b_control_comparison.out" 2>&1; then
+  record "$t10b_case" unverified "$EC_N" "$t10b_expected" "Control did not demonstrate the native exception followed by an equivalent save (exit=$EC_N)." "$t10b_evidence; see also $WORK/t10b_control_comparison.out"
 else
-  record "T10b abort-on-exception: downstream-provider suppression" unverified "$EC_A" 'valid model; both scripts execute, mutate, and throw; control runs CSV+save; flagged run suppresses both' "exitA=$EC_A exitN=$EC_N; control=$N_CONTROL flagged_suppressed=$A_SUPPRESSED flagged_continued=$A_CONTINUED; rollback=NOT_ESTABLISHED" "required differential not established; outputs retained at $WORK/t10b_*.out"
+  CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --abortOnException --xmlexchange.export "$t10b_export" --saveModel "$t10b_flagged"
+  EC_A=$CLI_EXIT
+  OUT_A=$(cat "$WORK/t10b_abort.out" 2>/dev/null)
+  if t10b_suppressed "$EC_A" "$OUT_A" "$t10b_export" "$t10b_flagged"; then
+    record "$t10b_case" pass "$EC_A" "$t10b_expected" "Native export exception in both runs. Control saved equivalent content. Flag stopped the save (exit=$EC_A)." "$t10b_evidence"
+  elif native_export_exception "$OUT_A" "$t10b_export" \
+       && { [ -e "$t10b_flagged" ] || [ -L "$t10b_flagged" ] || printf '%s\n' "$OUT_A" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('; }; then
+    record "$t10b_case" fail "$EC_A" "$t10b_expected" "The later save provider ran after the native exception (exit=$EC_A)." "$t10b_evidence"
+  else
+    record "$t10b_case" unverified "$EC_A" "$t10b_expected" "Native exception or normal process completion was not established (exit=$EC_A)." "$t10b_evidence"
+  fi
 fi
 
 # ---- T11 CSV export (determinism: two identical exports) ----
