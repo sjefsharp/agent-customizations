@@ -55,7 +55,7 @@ t10b_suppressed() {
   local ec="$1" output="$2" destination="$3" saved="$4"
   case "$ec" in 0|1|2|255) ;; *) return 1 ;; esac
   native_export_exception "$output" "$destination" \
-    && [ ! -e "$saved" ] && [ ! -L "$saved" ] \
+    && [[ ! -e "$saved" && ! -L "$saved" ]] \
     && ! printf '%s\n' "$output" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('
 }
 
@@ -96,7 +96,7 @@ if [ "${1:-}" = "--t10-guard-selftest" ]; then
   fi
 fi
 
-if [ "${1:-}" = "--t10b-only" ] && [ "$#" -ne 1 ]; then
+if [[ "${1:-}" == "--t10b-only" && "$#" -ne 1 ]]; then
   echo "Usage: verify-archi-cli.sh --t10b-only" >&2
   exit 2
 fi
@@ -240,9 +240,9 @@ run_t10b() {
   CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --xmlexchange.export "$t10b_export" --saveModel "$t10b_control"
   EC_N=$CLI_EXIT
   OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
-  if [ "$EC_N" != "0" ] || ! native_export_exception "$OUT_N" "$t10b_export" \
+  if [[ "$EC_N" != "0" ]] || ! native_export_exception "$OUT_N" "$t10b_export" \
      || ! printf '%s\n' "$OUT_N" | grep -qF 'Saved model to' \
-     || [ ! -s "$t10b_control" ] || ! python3 "$INSPECT" "$BASE" "$t10b_control" > "$WORK/t10b_control_comparison.out" 2>&1; then
+     || [[ ! -s "$t10b_control" ]] || ! python3 "$INSPECT" "$BASE" "$t10b_control" > "$WORK/t10b_control_comparison.out" 2>&1; then
     record "$t10b_case" unverified "$EC_N" "$t10b_expected" "Control did not demonstrate the native exception followed by an equivalent save (exit=$EC_N)." "$t10b_evidence; see also $WORK/t10b_control_comparison.out"
   else
     CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --abortOnException --xmlexchange.export "$t10b_export" --saveModel "$t10b_flagged"
@@ -251,7 +251,7 @@ run_t10b() {
     if t10b_suppressed "$EC_A" "$OUT_A" "$t10b_export" "$t10b_flagged"; then
       record "$t10b_case" pass "$EC_A" "$t10b_expected" "Native export exception in both runs. Control saved equivalent content. Flag stopped the save (exit=$EC_A)." "$t10b_evidence"
     elif native_export_exception "$OUT_A" "$t10b_export" \
-         && { [ -e "$t10b_flagged" ] || [ -L "$t10b_flagged" ] || printf '%s\n' "$OUT_A" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('; }; then
+         && { [[ -e "$t10b_flagged" || -L "$t10b_flagged" ]] || printf '%s\n' "$OUT_A" | grep -qE 'Saved model to|Model not set|SaveModelProvider\.run\('; }; then
       record "$t10b_case" fail "$EC_A" "$t10b_expected" "The later save provider ran after the native exception (exit=$EC_A)." "$t10b_evidence"
     else
       record "$t10b_case" unverified "$EC_A" "$t10b_expected" "Native exception or normal process completion was not established (exit=$EC_A)." "$t10b_evidence"
@@ -259,12 +259,12 @@ run_t10b() {
   fi
 }
 
-if [ "${1:-}" = "--t10b-only" ]; then
+if [[ "${1:-}" == "--t10b-only" ]]; then
   BASE="$WORK/fixture.archimate"
   python3 "$FIXTURE_GEN" "$BASE" || exit $?
   run_t10b
   printf 'T10b evidence: %s\n' "$WORK"
-  [ "$pass" -eq 1 ]
+  [[ "$pass" -eq 1 ]]
   exit $?
 fi
 
@@ -553,13 +553,13 @@ fold_check=$(python3 "$INSPECT" "$BASE" rt2.archivate 2>&1); fold_ec=$?
 # content-preserved (see installation.md round-trip claim), but any element,
 # connection, direction, documentation or properties difference is a regression.
 content_preserved=false
-if [ "$fidelc" = "0" ] && [[ "$fid" == IDENTICAL:* ]]; then
+if [[ "$fidelc" == "0" && "$fid" == IDENTICAL:* ]]; then
     content_preserved=true
-elif [ "$fidelc" = "1" ] && [[ "$fid" == DIFFERENCES:* ]] \
+elif [[ "$fidelc" == "1" && "$fid" == DIFFERENCES:* ]] \
      && printf '%s\n' "$fid" | awk 'NR > 1 { seen = 1; if ($0 !~ /^ - DIFF view .* diagram objects\/bounds$/) bad = 1 } END { exit (!seen || bad) }'; then
     content_preserved=true
 fi
-if [ "$ec" = "0" ] && "$content_preserved" && [ "$fold_ec" = "1" ] \
+if [[ "$ec" == "0" && "$fold_ec" == "1" ]] && "$content_preserved" \
    && printf '%s' "$fold_check" | grep -q '^ - MISSING folder '; then
   record "OOXML round-trip fidelity (content preserved, folders regrouped)" pass "$ec" 'exit 0; content (identities, relationship direction, documentation, properties, connections) IDENTICAL ignoring folders; diagram bounds may be normalized by Open Exchange XML import; folder IDs NOT preserved (regrouped into standard layer folders)' "$fid" "exit=$ec"
 else

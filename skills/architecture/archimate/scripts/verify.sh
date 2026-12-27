@@ -43,14 +43,14 @@ FULL_MODE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --manifest)
-      if [ "$#" -lt 2 ] || [[ "$2" == -* ]] || [ -z "$2" ]; then
+      if [[ "$#" -lt 2 || "$2" == -* || -z "$2" ]]; then
         echo "ERROR: --manifest requires a path" >&2
         exit 2
       fi
       MANIFEST="$2"; shift 2;;
     --manifest=*)
       MANIFEST="${1#--manifest=}"
-      if [ -z "$MANIFEST" ]; then
+      if [[ -z "$MANIFEST" ]]; then
         echo "ERROR: --manifest requires a path" >&2
         exit 2
       fi
