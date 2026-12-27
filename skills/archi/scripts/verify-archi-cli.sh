@@ -545,13 +545,19 @@ fi
 run_cli --createEmptyModel --xmlexchange.import "$WORK/out.xml" --saveModel rt2.archivate >/dev/null
 ec=$CLI_EXIT
 fid=$(python3 "$INSPECT" "$BASE" rt2.archivate --ignore-folders 2>&1); fidelc=$?
-fold_check=$(python3 "$INSPECT" "$BASE" rt2.archivate 2>&1)
+fold_check=$(python3 "$INSPECT" "$BASE" rt2.archivate 2>&1); fold_ec=$?
 # Open Exchange XML import normalizes diagram bounds; treat a bounds-only diff as
 # content-preserved (see installation.md round-trip claim), but any element,
 # connection, direction, documentation or properties difference is a regression.
-non_bounds_diff=$(printf '%s' "$fid" | grep -E '^ - DIFF ' | grep -v 'diagram objects/bounds$' | grep -c . || true)
-if [ "$ec" = "0" ] && [ "$non_bounds_diff" = "0" ] \
-   && printf '%s' "$fold_check" | grep -q 'MISSING folder'; then
+content_preserved=false
+if [ "$fidelc" = "0" ] && [[ "$fid" == IDENTICAL:* ]]; then
+    content_preserved=true
+elif [ "$fidelc" = "1" ] && [[ "$fid" == DIFFERENCES:* ]] \
+     && printf '%s\n' "$fid" | awk 'NR > 1 { seen = 1; if ($0 !~ /^ - DIFF view .* diagram objects\/bounds$/) bad = 1 } END { exit (!seen || bad) }'; then
+    content_preserved=true
+fi
+if [ "$ec" = "0" ] && "$content_preserved" && [ "$fold_ec" = "1" ] \
+   && printf '%s' "$fold_check" | grep -q '^ - MISSING folder '; then
   record "OOXML round-trip fidelity (content preserved, folders regrouped)" pass "$ec" 'exit 0; content (identities, relationship direction, documentation, properties, connections) IDENTICAL ignoring folders; diagram bounds may be normalized by Open Exchange XML import; folder IDs NOT preserved (regrouped into standard layer folders)' "$fid" "exit=$ec"
 else
   record "OOXML round-trip fidelity (content preserved, folders regrouped)" fail "$ec" 'exit 0; content IDENTICAL ignoring folders; folders regrouped' "fidelity=$fidelc; $fid; out=$(cat "$WORK/cli.out")" "exit=$ec"

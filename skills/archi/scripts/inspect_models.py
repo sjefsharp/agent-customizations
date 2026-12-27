@@ -233,6 +233,11 @@ def signature(path):
                         if o["bounds"] is None:
                             issues.append({"type": "missing_bounds", "object": o["id"]})
                     for c in conns:
+                        for end in ("source", "target"):
+                            if c[f"{end}_element"] is None:
+                                issues.append({"type": "unresolved_connection_endpoint",
+                                               "connection": c["id"], "end": end,
+                                               "object": c[end]})
                         if not c["relationship"]:
                             issues.append({"type": "missing_relationship",
                                            "connection": c["id"]})

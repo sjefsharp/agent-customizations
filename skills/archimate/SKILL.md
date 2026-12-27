@@ -40,18 +40,16 @@ Do NOT activate for pure Archi application operation (CLI commands, GUI, import/
 ## Prerequisites
 
 - Python 3.9+ with the standard library only; no third-party packages for `scripts/`.
-- Optional for the operational probes: Archi 5.8.0 at `/opt/archi/Archi` plus `xvfb-run`. That work is delegated to `archi`; this skill only consumes its evidence.
+- Optional for the operational probes: the Archi toolchain documented in the `archi` skill and `xvfb-run`. That work is delegated to `archi`; this skill only consumes its evidence.
 - Optional: a manifest path via `--manifest` or `ARCHIMATE_MANIFEST` for full production/coherence coverage. Without one, fixture checks report SKIP, not pass.
 - The authoritative text is The Open Group standard C226 (ArchiMate 3.2). Local PDFs are not redistributable and are not required to run the scripts.
 - No network is needed to verify. Regenerating the matrix requires network plus a pinned commit.
 
 ## How to Run
 
-Invoke through the `terminal` tool.
+Invoke through the `terminal` tool with the `archimate` skill directory in your current worktree as the working directory.
 
 ```bash
-cd /home/sjefsharp/.cache/architect-worktrees/issue1-safety/skills/archimate
-
 bash scripts/verify.sh                              # synthetic 7/7 + 15 SKIP (partial)
 bash scripts/verify.sh --full --manifest <path>      # 22/22 + reproducibility
 python3 scripts/verify_suite.py                      # catalog/engine/derivation/viewpoint cases
@@ -59,7 +57,7 @@ python3 scripts/validate_model.py <model.archimate>  # direct B.5, duplicates, d
 python3 scripts/generate_relationship_matrix.py       # regenerate + set-equal check, exit 0 iff clean
 ```
 
-`verify.sh` exits 0 only under `--full` with a manifest when full coverage and reproducibility both hold. It never prints a bare PASS when material checks are SKIPPED.
+With `--full`, exit 0 requires full coverage and reproducibility. The default synthetic run can also exit 0. Read its coverage status to distinguish `PARTIAL` from full coverage.
 
 ## Quick Reference
 

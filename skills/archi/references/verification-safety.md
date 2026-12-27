@@ -21,11 +21,12 @@ Use this when changing a verification harness, build script, or acceptance gate.
 - The current exact identity contract is 34 native / 11 jArchi / 14 inspect per run: 59/run, 118 for two runs. Missing or extra identity/status, nonzero child exit, timeout, signal, SKIP, UNVERIFIED, or BLOCKED fails the aggregate.
 - Give each suite a bounded timeout (900s with kill-after); treat timeout/signal exits as failures. Do not accept exit 0 alone.
 
-## 5. T10 abort guard
-- `./verify-archi-cli.sh --t10-guard-selftest` is a no-write selftest for the T10a invalid-load guard only. It rejects timeout/launch/signal statuses and requires exception output plus no saved file; it does not demonstrate `--abortOnException` or downstream-provider suppression.
-- T10b is a separate differential: use a valid disposable model and real absolute-path script that proves execution, mutation, and the intended exception. Run the unflagged control and the `--abortOnException` invocation separately, with actual child statuses and separate output/artifact paths.
-- Require the control to prove later-provider output and saved mutation; require the flagged run to suppress the later provider and inspect the saved model independently. Missing output alone is not rollback evidence.
-- Current retained T10b evidence is FAIL: both control and flagged invocation exported CSV and saved the partial mutation after the exception. The pinned jArchi source explains the observed path: `RunScriptProvider.run()` calls `RunArchiScript.run()`, whose default `throwExceptions=false` catches `Throwable` and prints it (`RunArchiScript.java`, `run()` catch block), so the command-line provider returns normally and Archi's abort-on-provider-exception option has no exception to act on. Do not patch upstream Archi or jArchi or claim provider abort/rollback; the mandatory T10 gate remains open pending an authorized supported correction or explicit Architecture Authority disposition of the limitation.
+## 5. Native abort and scripting safety
+
+- `./verify-archi-cli.sh --t10-guard-selftest` checks the invalid-load and artifact-absence guards without launching Archi.
+- For native abort, compare two isolated invocations using the same valid disposable model and the same genuine native export-provider exception. The control must run the subsequent save provider and yield a valid reopenable model. The flagged invocation must show the same exception, terminate without a timeout, launch failure or signal, and leave the downstream save log and artifact absent. Runtime verification is currently blocked.
+- The previous jArchi experiment recorded that the script provider caught the script exception and both invocations persisted partial changes. Use disposable working models, explicit success evidence and model validation before publishing. Keep the authoritative model outside the script's output paths.
+- The current aggregate still contains the historical jArchi differential. Keep that case blocked pending replacement with the native provider contract and its verified runtime evidence.
 
 ## 6. Final isolated aggregate and commit gate
 - Final aggregate evidence requires two independently isolated clean runs with 59/59 passing identities per run (118/118 total), 2/2 equivalent status sequences, valid machine-readable results, verified child statuses, unchanged active-dropins contents/metadata, and preserved caller checkout state.
