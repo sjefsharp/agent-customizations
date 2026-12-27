@@ -344,6 +344,9 @@ def derive_pair(r1, r2, elements, matrix, meta):
         # Resolve the original three-element chain for this orientation before
         # applying B.4; provenance must record the chain, not the derived edge.
         cs, cm, ce = chain_for(r1, r2, rule)
+        if code not in {"r", "n"} and any(
+                elements[node]["type"] == "Grouping" for node in (cs, cm, ce)):
+            return
         issues = b4_issues(
             elements[ds]["type"], elements[dt]["type"], code,
             elements[cs]["type"], elements[cm]["type"], elements[ce]["type"],
@@ -472,6 +475,10 @@ def derive_all(relationships, elements, matrix, meta):
             "id": r["id"], "type": "Relationship", "name": r["name"],
             "documentation": "", "props": {},
         })
+    relationships = [
+        rel for rel in relationships
+        if rel["source"] in concepts and rel["target"] in concepts
+    ]
     candidates = []
     for r1 in relationships:
         if r1["code"] is None:

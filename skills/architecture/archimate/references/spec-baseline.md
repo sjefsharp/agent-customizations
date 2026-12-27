@@ -14,8 +14,8 @@ claim; the tier distinctions are the point.
   **Historical reference only.** Never combined with 3.2 rules.
 - Upstream evidence that Archi 5.x supports 3.2: the Archi 5 release blog
   (2023-03-06) states "Archi 5 has support for ArchiMate version 3.2"; the Archi
-  version history confirms the 5.x lineage. Installed 5.8.0 (Feb 2026); current
-  5.12 (Nov 2026). The installed binary is therefore 3.2-capable.
+  version history confirms the 5.x lineage. Archi 5.8.0 was used for the pinned
+  matrix export. See the `archi` skill for the operational toolchain.
 
 ## Derivation and restriction status
 

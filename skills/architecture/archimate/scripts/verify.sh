@@ -42,8 +42,19 @@ MANIFEST=""
 FULL_MODE=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --manifest) MANIFEST="${2:-}"; shift 2;;
-    --manifest=*) MANIFEST="${1#--manifest=}"; shift;;
+    --manifest)
+      if [[ "$#" -lt 2 || "$2" == -* || -z "$2" ]]; then
+        echo "ERROR: --manifest requires a path" >&2
+        exit 2
+      fi
+      MANIFEST="$2"; shift 2;;
+    --manifest=*)
+      MANIFEST="${1#--manifest=}"
+      if [[ -z "$MANIFEST" ]]; then
+        echo "ERROR: --manifest requires a path" >&2
+        exit 2
+      fi
+      shift;;
     --full|-f) FULL_MODE=1; shift;;
     --require-manifest) FULL_MODE=1; shift;;
     *) echo "ERROR: unknown option $1" >&2; usage >&2; exit 2;;

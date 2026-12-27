@@ -3,10 +3,12 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-/skills/archimate/scripts/cache/
+/skills/architecture/archimate/scripts/cache/
 *.log
 .env
 .env.local
 .env.*.local
 *.key
 *.pem
+
+.worktrees/
