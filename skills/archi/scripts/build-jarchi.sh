@@ -18,54 +18,90 @@
 # and the 208 Archi platform JARs from /opt/archi/plugins (the Archi install, not scratch).
 
 set -euo pipefail
+[ "$#" -eq 2 ] || { echo "usage: build-jarchi.sh <repo-dir> <new-staging-dir>" >&2; exit 2; }
 
-REPO="${1:?usage: build-jarchi.sh <repo-dir> <staging-dir>}"
-STAGE="${2:?}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLATFORM_JARS="/opt/archi/plugins/*.jar"
-MAIN_LIB="$REPO/com.archimatetool.script/lib"
-MAIN_SRC="$REPO/com.archimatetool.script/src"
-CMD_SRC="$REPO/com.archimatetool.script.commandline/src"
-MAIN_MAN="$REPO/com.archimatetool.script/META-INF/MANIFEST.MF"
-CMD_MAN="$REPO/com.archimatetool.script.commandline/META-INF/MANIFEST.MF"
-
-# Archi plugins include BOTH top-level JARs and directory bundles wrapping nested
-# JARs (model/editor/canvas). Collect ALL jars recursively for the compile classpath.
-PLATFORM=$(find /opt/archi/plugins -name '*.jar' | tr '\n' ':')
-
-# Establish ownership before touching the staging directory. Never delete a
-# non-empty directory that is not owned by a previous build-jarchi run.
-# Canonical containment: reject symlinked REPO/STAGE (a symlinked empty stage
-# can be accepted and written through, escaping containment).
-for p in "$REPO" "$STAGE"; do
-  if [ -L "$p" ]; then echo "REFUSING: symlink path $p" >&2; exit 1; fi
-done
-STAGE_MARKER="$STAGE/.build-jarchi.owner"
-if [ -e "$STAGE" ]; then
-  if [ ! -d "$STAGE" ]; then
-    echo "REFUSING: staging path exists and is not a directory: $STAGE" >&2
-    exit 1
-  fi
-  if [ -f "$STAGE_MARKER" ]; then
-    : # owned by a previous build-jarchi run
-  elif [ -z "$(ls -A "$STAGE" 2>/dev/null)" ]; then
-    : # empty; safe to use
-  else
-    echo "REFUSING: staging directory $STAGE is non-empty and not owned by build-jarchi (missing $STAGE_MARKER); refusing to delete user data." >&2
-    exit 1
-  fi
-else
-  mkdir -p "$STAGE" || { echo "ERROR: cannot create staging directory $STAGE" >&2; exit 1; }
-fi
-printf 'build-jarchi.sh\n' > "$STAGE_MARKER" || exit 1
-# Remove only build outputs and our build subdir; never the staging directory itself.
-rm -rf "$STAGE/build"
-rm -f "$STAGE/com.archimatetool.script.jar" "$STAGE/com.archimatetool.script.commandline.jar"
-mkdir -p "$STAGE/build"
-MAIN_LIBS=$(ls "$MAIN_LIB"/*.jar | tr '\n' ':')
-MAIN_CP="${PLATFORM}${MAIN_LIBS}"
+REPO_INPUT="$1"
+STAGE_INPUT="$2"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+PLATFORM_ROOT="/opt/archi/plugins"
+MAIN_LIB="$REPO_INPUT/com.archimatetool.script/lib"
+MAIN_SRC="$REPO_INPUT/com.archimatetool.script/src"
+CMD_SRC="$REPO_INPUT/com.archimatetool.script.commandline/src"
+MAIN_MAN="$REPO_INPUT/com.archimatetool.script/META-INF/MANIFEST.MF"
+CMD_MAN="$REPO_INPUT/com.archimatetool.script.commandline/META-INF/MANIFEST.MF"
 COMMONS_CLI="$SCRIPT_DIR/deps/commons-cli-1.5.0.jar"
+PIN="9d9fe22f203561a7d24732fd90ea8fb71ee0328b"
+
+# Validate canonical paths and every source/build dependency before creating or
+# changing staging. A caller-owned checkout or pre-existing stage is read-only.
+canonical_no_links() {
+  local input="$1" current=/ part
+  [ "$input" = "$(realpath -m -- "$input" 2>/dev/null)" ] || return 1
+  IFS='/' read -r -a components <<< "${input#/}"
+  for part in "${components[@]}"; do
+    [ -n "$part" ] || continue
+    current="${current%/}/$part"
+    [ ! -L "$current" ] || return 1
+  done
+}
+case "$REPO_INPUT" in /*) : ;; *) echo "REFUSING: REPO must be an absolute canonical path" >&2; exit 2;; esac
+canonical_no_links "$REPO_INPUT" || { echo "REFUSING: REPO contains a path alias or symlink: $REPO_INPUT" >&2; exit 2; }
+REPO="$(realpath -e -- "$REPO_INPUT" 2>/dev/null)" || { echo "REFUSING: source checkout does not exist: $REPO_INPUT" >&2; exit 2; }
+[ -d "$REPO" ] || { echo "REFUSING: REPO is not a directory: $REPO" >&2; exit 2; }
+HEAD="$(git -C "$REPO" rev-parse HEAD 2>/dev/null)" || { echo "REFUSING: REPO is not a Git checkout" >&2; exit 2; }
+[ "$HEAD" = "$PIN" ] || { echo "REFUSING: REPO HEAD=$HEAD is not pinned $PIN" >&2; exit 2; }
+[ -z "$(git -C "$REPO" status --porcelain --untracked-files=all 2>/dev/null)" ] || {
+  echo "REFUSING: source checkout is dirty; it will not be modified" >&2; exit 2; }
+case "$STAGE_INPUT" in /*) : ;; *) echo "REFUSING: STAGE must be an absolute new child path" >&2; exit 2;; esac
+canonical_no_links "$STAGE_INPUT" || { echo "REFUSING: STAGE contains a path alias or symlink: $STAGE_INPUT" >&2; exit 2; }
+STAGE_PARENT="$(dirname "$STAGE_INPUT")"
+[ -d "$STAGE_PARENT" ] || { echo "REFUSING: staging parent does not exist: $STAGE_PARENT" >&2; exit 2; }
+[ -w "$STAGE_PARENT" ] || { echo "REFUSING: staging parent is not writable: $STAGE_PARENT" >&2; exit 2; }
+STAGE_PARENT_REAL="$(realpath -e -- "$STAGE_PARENT")" || { echo "REFUSING: cannot canonicalize staging parent" >&2; exit 2; }
+[ "$STAGE_PARENT_REAL" = "$STAGE_PARENT" ] || { echo "REFUSING: staging parent is not canonical: $STAGE_PARENT" >&2; exit 2; }
+[ ! -e "$STAGE_INPUT" ] && [ ! -L "$STAGE_INPUT" ] || {
+  echo "REFUSING: staging destination already exists; caller-owned paths are never adopted or deleted: $STAGE_INPUT" >&2; exit 2; }
+[ -d "$MAIN_SRC" ] && [ -d "$CMD_SRC" ] && [ -d "$MAIN_LIB" ] \
+  && [ -s "$MAIN_MAN" ] && [ -s "$CMD_MAN" ] && [ -s "$COMMONS_CLI" ] || {
+  echo "ERROR: pinned source/resources are incomplete; no staging was created" >&2; exit 2; }
+for path in \
+  "$REPO/com.archimatetool.script/img" \
+  "$REPO/com.archimatetool.script/templates" \
+  "$REPO/com.archimatetool.script/js" \
+  "$REPO/com.archimatetool.script/help"; do
+  [ -d "$path" ] || { echo "ERROR: pinned source directory is missing: $path; no staging was created" >&2; exit 2; }
+done
+for path in \
+  "$REPO/com.archimatetool.script/plugin.xml" \
+  "$REPO/com.archimatetool.script/plugin.properties" \
+  "$REPO/com.archimatetool.script/LICENSE.txt" \
+  "$REPO/com.archimatetool.script.commandline/plugin.xml" \
+  "$REPO/com.archimatetool.script.commandline/LICENSE.txt" \
+  "$CMD_SRC/com/archimatetool/script/commandline/messages.properties"; do
+  [ -s "$path" ] || { echo "ERROR: pinned source file is missing or empty: $path; no staging was created" >&2; exit 2; }
+done
+[ -f "$REPO/com.archimatetool.script.commandline/plugin.properties" ] || {
+  echo "ERROR: pinned source plugin.properties is missing; no staging was created" >&2; exit 2; }
+[ -d "$PLATFORM_ROOT" ] || { echo "ERROR: Archi platform JARs are unavailable at $PLATFORM_ROOT; no staging was created" >&2; exit 2; }
+PLATFORM=$(find "$PLATFORM_ROOT" -type f -name '*.jar' -print | sort | tr '\n' ':')
+[ -n "$PLATFORM" ] || { echo "ERROR: no Archi platform JARs found; no staging was created" >&2; exit 2; }
+MAIN_LIBS=$(find "$MAIN_LIB" -maxdepth 1 -type f -name '*.jar' -print | sort | tr '\n' ':')
+[ -n "$MAIN_LIBS" ] || { echo "ERROR: no jArchi library jars in pinned source; no staging was created" >&2; exit 2; }
+for tool in javac jar find sort tr tail cp grep ls wc realpath stat id git; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: required command not found: $tool; no staging was created" >&2; exit 2; }
+done
+STAGE_PARENT_OWNER=$(stat -c '%u:%a' -- "$STAGE_PARENT") || { echo "ERROR: cannot inspect staging parent; no staging was created" >&2; exit 2; }
+[ "$STAGE_PARENT_OWNER" = "$(id -u):700" ] || {
+  echo "REFUSING: staging parent must be an invocation-owned directory with mode 700 (owner/mode=$STAGE_PARENT_OWNER); no staging was created" >&2; exit 2; }
+
+# STAGE is now an exclusively created invocation-owned output directory.
+mkdir -m 700 -- "$STAGE_INPUT" || { echo "ERROR: cannot exclusively create staging directory" >&2; exit 1; }
+STAGE="$(realpath -e -- "$STAGE_INPUT")" || { echo "ERROR: cannot canonicalize owned staging directory" >&2; exit 1; }
+case "$STAGE" in "$STAGE_PARENT_REAL"/*) : ;; *) echo "ERROR: staging escaped its parent" >&2; exit 2;; esac
+mkdir -m 700 -- "$STAGE/build"
+MAIN_CP="${PLATFORM}${MAIN_LIBS}"
 CMD_CP="${PLATFORM}${MAIN_LIBS}$STAGE/build/main_classes:${COMMONS_CLI}"
+
 
 echo "== Compiling com.archimatetool.script (main, 95 sources) =="
 javac --release 21 -d "$STAGE/build/main_classes" -cp "$MAIN_CP" $(find "$MAIN_SRC" -name '*.java') 2>&1 | tail -20

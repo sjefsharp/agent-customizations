@@ -26,36 +26,90 @@ unset DISPLAY   # headless: providers must use the virtual display from xvfb-run
 
 ARCHI="/opt/archi/Archi"
 APP="com.archimatetool.commandline.app"
-# Template plugin is a versioned directory in the Archi installation.
-TEMPLATE_DIR=$(ls -d /opt/archi/plugins/com.archimatetool.templates_* 2>/dev/null | head -1)
-if [ -n "$TEMPLATE_DIR" ] && [ -f "$TEMPLATE_DIR/templates/customizable-report.architemplate" ]; then
-    TPL="$TEMPLATE_DIR/templates/customizable-report.architemplate"
-else
-    TPL=""
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+for tool in realpath stat id sed tail mkdir mktemp timeout flock python3 xvfb-run dirname ls head basename tr cut file grep wc diff find sort cmp cat; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: required command not found before writes: $tool" >&2; exit 2; }
+done
+
+t10_guard() {
+  local ec="$1" out="$2" nosave="$3"
+  # Reject timeout/harness exits. 124 is the timeout code; 125-127 are
+  # timeout/usage/launch failures; >=128 are signals. A completed exit 0 is
+  # allowed: the CLI exit code is unreliable under headless, and the abort is
+  # evidenced by the absent save + exception output. 124 must never pass.
+  if [ "$ec" = "124" ] || [ "$ec" = "125" ] || [ "$ec" = "126" ] || [ "$ec" = "127" ] || [ "$ec" -ge 128 ]; then
+    return 1
+  fi
+  [ ! -e "$nosave" ] || return 1
+  printf '%s' "$out" | grep -qE 'Could not load model|SAXParseException|IOException|PolyglotException|Error'
+}
+
+# This selftest exercises only the guard predicate; it performs no Archi/JVM
+# launch and creates no files, so it is safe to invoke without suite isolation.
+if [ "${1:-}" = "--t10-guard-selftest" ]; then
+  [ "$#" -eq 1 ] || { echo "Usage: verify-archi-cli.sh --t10-guard-selftest" >&2; exit 2; }
+  rc=0
+  t10_guard 0 "SAXParseException: bad" /nonexistent || rc=1
+  t10_guard 1 "Could not load model" /nonexistent || rc=1
+  t10_guard 2 "IOException" /nonexistent || rc=1
+  for ec in 124 125 126 127 137 143; do
+    if t10_guard "$ec" "Could not load model" /nonexistent; then rc=1; fi
+  done
+  if t10_guard 0 "Could not load model" /dev/null; then rc=1; fi
+  if t10_guard 1 "no exception text" /nonexistent; then rc=1; fi
+  if t10_guard 0 "no exception text" /nonexistent; then rc=1; fi
+  if [ "$rc" -eq 0 ]; then
+    echo "T10a invalid-load guard selftest PASS: completed exit 0/1/2 with exception/no-save accepted; timeout, launch/signal, save-present, or missing-exception cases rejected"
+    exit 0
+  else
+    echo "T10 guard selftest FAIL"; exit 1
+  fi
 fi
-# Detected installed CLI provider version/build (never hardcoded).
-cmds_jar=$(ls /opt/archi/plugins/com.archimatetool.commandline_*.jar 2>/dev/null | head -1)
-if [ -n "$cmds_jar" ]; then
-    cmds_base=$(basename "$cmds_jar")
-    ver_build=${cmds_base#com.archimatetool.commandline_}
-    ver_build=${ver_build%.jar}
-    build=${ver_build##*.}
-    ver=${ver_build%.*}
-else
-    ver="unknown"
-    build="unknown"
-fi
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+[ -x "$ARCHI" ] && [ "$(realpath -e -- "$ARCHI" 2>/dev/null)" = "$ARCHI" ] || {
+    echo "ERROR: canonical Archi executable is unavailable: $ARCHI" >&2; exit 2; }
+[ -n "${ARCHI_VERIFY_ROOT:-}" ] && [ -n "${ARCHI_VERIFY_TOKEN:-}" ] || {
+    echo "ISOLATION BLOCKED: run this suite through verify-all.sh with its fresh-root token" >&2; exit 2; }
+RESULTS_DIR="${RESULTS_DIR:-$ARCHI_VERIFY_ROOT/results/native}"
+case "$RESULTS_DIR" in
+    "$ARCHI_VERIFY_ROOT"/results/*) : ;;
+    *) echo "ISOLATION BLOCKED: RESULTS_DIR must be a child of the private results directory" >&2; exit 2;;
+esac
+[ "$(dirname "$RESULTS_DIR")" = "$ARCHI_VERIFY_ROOT/results" ] || {
+    echo "ISOLATION BLOCKED: RESULTS_DIR must be one fresh direct child" >&2; exit 2; }
+[ "$RESULTS_DIR" = "$(realpath -m -- "$RESULTS_DIR" 2>/dev/null)" ] \
+  && [ "$ARCHI_VERIFY_ROOT" = "$(realpath -m -- "$ARCHI_VERIFY_ROOT" 2>/dev/null)" ] || {
+    echo "ISOLATION BLOCKED: RESULTS_DIR or root contains an alias or symlink" >&2; exit 2; }
+[ ! -e "$RESULTS_DIR" ] && [ ! -L "$RESULTS_DIR" ] || {
+    echo "ISOLATION BLOCKED: refusing to overwrite existing RESULTS_DIR: $RESULTS_DIR" >&2; exit 2; }
+
+# Validate every suite input and installed capability before creating a result,
+# fixture, lock, work or cache directory.
 FIXTURE_GEN="$SCRIPT_DIR/make-fixture.py"
 EXTEND_GEN="$SCRIPT_DIR/make-extended-fixtures.py"
 INSPECT="$SCRIPT_DIR/inspect_models.py"
+[ -x "$FIXTURE_GEN" ] && [ -x "$EXTEND_GEN" ] && [ -f "$INSPECT" ] \
+  || { echo "ERROR: native suite inputs are missing or not executable" >&2; exit 2; }
+TEMPLATE_DIR=$(ls -d /opt/archi/plugins/com.archimatetool.templates_* 2>/dev/null | head -1)
+TPL="${TEMPLATE_DIR:+$TEMPLATE_DIR/templates/customizable-report.architemplate}"
+[ -s "$TPL" ] || { echo "ERROR: required Archi template is missing or empty" >&2; exit 2; }
+cmds_jar=$(ls /opt/archi/plugins/com.archimatetool.commandline_*.jar 2>/dev/null | head -1)
+[ -s "$cmds_jar" ] || { echo "ERROR: installed native command-line provider JAR is missing" >&2; exit 2; }
+cmds_base=$(basename "$cmds_jar")
+ver_build=${cmds_base#com.archimatetool.commandline_}
+ver_build=${ver_build%.jar}
+build=${ver_build##*.}
+ver=${ver_build%.*}
 
-XVFB_RUN="$(command -v xvfb-run)" || { echo "ERROR: xvfb-run not found" >&2; exit 2; }
-
-RESULTS_DIR="${RESULTS_DIR:-$(mktemp -d)}"
+source "$SCRIPT_DIR/verify-isolation.sh"
+archi_verify_prepare || exit $?
+ARCHI_LOCK="$ARCHI_VERIFY_ROOT/lock/archi.lock"
+export ARCHI_LOCK
+mkdir -m 700 -- "$RESULTS_DIR" || { echo "ISOLATION BLOCKED: cannot exclusively create results" >&2; exit 2; }
 TESTS_DIR="$RESULTS_DIR/tests"
-mkdir -p "$TESTS_DIR"
-WORK="$(mktemp -d)"
+mkdir -m 700 -- "$TESTS_DIR" || { echo "ISOLATION BLOCKED: cannot create test-results directory" >&2; exit 2; }
+WORK="$(mktemp -d -- "$TMPDIR/native-work.XXXXXX")" || {
+    echo "ISOLATION BLOCKED: cannot create private native work directory" >&2; exit 2; }
 
 pass=0; fail=0; info=0; unverified=0; t=0
 
@@ -72,23 +126,26 @@ record() {
   local n="$1" s="$2" e="${3:-0}" xp="${4:-}" ac="${5:-}" ev="${6:-}"
   t=$((t + 1))
   local f; f=$(printf '%s' "$n" | tr '[:space:]/&' '___' | cut -c1-50)
-  local je ja jv
+  local je ja jv jn jw jr jarchi japp jver jbuild
   je=$(json_string "$xp"); ja=$(json_string "$ac"); jv=$(json_string "$ev")
+  jn=$(json_string "$n"); jw=$(json_string "$WORK"); jr=$(json_string "$RESULTS_DIR")
+  jarchi=$(json_string "$ARCHI"); japp=$(json_string "$APP")
+  jver=$(json_string "$ver"); jbuild=$(json_string "$build")
   cat > "$TESTS_DIR/${t}_$f.json" <<JSON
 {
   "test": $t,
-  "name": "$n",
+  "name": $jn,
   "status": "$s",
   "exit_code": $e,
   "expected": $je,
   "actual": $ja,
   "evidence": $jv,
-  "work_dir": "$WORK",
-  "results_dir": "$RESULTS_DIR",
-  "archi_executable": "$ARCHI",
-  "application_id": "$APP",
-  "archi_version": "$ver",
-  "archi_build": "$build",
+  "work_dir": $jw,
+  "results_dir": $jr,
+  "archi_executable": $jarchi,
+  "application_id": $japp,
+  "archi_version": $jver,
+  "archi_build": $jbuild,
   "headless_mode": "DISPLAY unset; providers via xvfb-run -a (virtual display, not :0.0)"
 }
 JSON
@@ -103,69 +160,40 @@ JSON
 # Serialize Archi operations sharing ~/.archi with an exclusive flock (shared
 # with the jArchi suite), covering every native entry point. Bounded acquisition
 # (60s) and execution (120s) timeouts with explicit failure reporting; no retry.
-ARCHI_LOCK="${ARCHI_LOCK:-/tmp/archi-cli.lock}"
+ARCHI_LOCK="$ARCHI_VERIFY_ROOT/lock/archi.lock"
 _acquire() { exec 9>>"$ARCHI_LOCK" || { echo "ERROR: cannot open lock $ARCHI_LOCK" >&2; return 1; }; flock -w 60 9 || { echo "LOCK_TIMEOUT: could not acquire Archi lock $ARCHI_LOCK within 60s (another Archi process holds it)" >&2; exec 9>&-; return 75; }; }
 _release() { flock -u 9; exec 9>&-; }
 
-# Provider run: headless via xvfb-run -a (fresh virtual display). Sets CLI_EXIT,
-# writes combined output to $WORK/cli.out.
+# Provider run: headless via xvfb-run -a. CLI_EXIT is captured immediately from
+# the child; CLI_OUT selects a private per-invocation output path when needed.
 run_cli() {
-  _acquire || { CLI_EXIT=75; return; }
-  timeout 120 xvfb-run -a "$ARCHI" -application "$APP" -consoleLog -nosplash "$@" > "$WORK/cli.out" 2>&1
+  local log="${CLI_OUT:-$WORK/cli.out}"
+  _acquire || { CLI_EXIT=75; return 75; }
+  timeout 120 xvfb-run -a "$ARCHI" -application "$APP" -consoleLog -nosplash "$@" > "$log" 2>&1
   CLI_EXIT=$?; _release
+  printf '[CHILD] rc=%s operation=native-provider\n' "$CLI_EXIT" >&2
   [ "$CLI_EXIT" -eq 124 ] && echo "ERROR: Archi execution timed out after 120s ($*)" >&2
-  return 0
+  return "$CLI_EXIT"
 }
 
 # Direct (no xvfb) invocation for --help / file checks; DISPLAY already unset.
 run_direct() {
-  _acquire || { CLI_EXIT=75; return; }
-  timeout 120 "$ARCHI" -application "$APP" -consoleLog -nosplash "$@" > "$WORK/cli.out" 2>&1
+  local log="${CLI_OUT:-$WORK/cli.out}"
+  _acquire || { CLI_EXIT=75; return 75; }
+  timeout 120 "$ARCHI" -application "$APP" -consoleLog -nosplash "$@" > "$log" 2>&1
   CLI_EXIT=$?; _release
+  printf '[CHILD] rc=%s operation=direct-provider\n' "$CLI_EXIT" >&2
   [ "$CLI_EXIT" -eq 124 ] && echo "ERROR: Archi execution timed out after 120s ($*)" >&2
-  return 0
+  return "$CLI_EXIT"
 }
+
+# Write an absolute-path .ajs script under this invocation's private work root.
+wscript() { local name="$1"; cat > "$WORK/$name.ajs"; echo "$WORK/$name.ajs"; }
 
 cnt_el() {
   # Count '<element' occurrences; returns "0" (never "00") when none or file missing.
   local c; c=$(grep -c '<element' "$1" 2>/dev/null); printf '%s' "${c:-0}"
 }
-
-# T10 guard: a genuine nonzero abort passes; a timeout/signal exit (>=128)
-# or a zero exit must fail, so a hung process can never masquerade as an abort.
-t10_guard() {
-  local ec="$1" out="$2" nosave="$3"
-  # Reject timeout/harness exits. 124 is the timeout code; 125-127 are
-  # timeout/usage/launch failures; >=128 are signals. A completed exit 0 is
-  # allowed: the CLI exit code is unreliable under headless, and the abort is
-  # evidenced by the absent save + exception output. 124 must never pass.
-  if [ "$ec" = "124" ] || [ "$ec" = "125" ] || [ "$ec" = "126" ] || [ "$ec" = "127" ] || [ "$ec" -ge 128 ]; then
-    return 1
-  fi
-  [ ! -e "$nosave" ] || return 1
-  printf '%s' "$out" | grep -qE 'Could not load model|SAXParseException|IOException|PolyglotException|Error'
-}
-
-if [ "${1:-}" = "--t10-guard-selftest" ]; then
-  rc=0
-  t10_guard 0 "SAXParseException: bad" /nonexistent || rc=1
-  t10_guard 1 "Could not load model" /nonexistent || rc=1
-  t10_guard 2 "IOException" /nonexistent || rc=1
-  for ec in 124 125 126 127 137 143; do
-    if t10_guard "$ec" "Could not load model" /nonexistent; then rc=1; fi
-  done
-  dummy=$(mktemp)
-  if t10_guard 0 "Could not load model" "$dummy"; then rc=1; fi
-  if t10_guard 1 "no exception text" /nonexistent; then rc=1; fi
-  if t10_guard 0 "no exception text" /nonexistent; then rc=1; fi
-  rm -f "$dummy"
-  if [ "$rc" -eq 0 ]; then
-    echo "T10 guard selftest PASS: completed 0 and genuine 1/2 aborts with exception/no-save pass; 124-127/137/143, existing save, and no-exception cases fail"
-    exit 0
-  else
-    echo "T10 guard selftest FAIL"; exit 1
-  fi
-fi
 
 echo "== Archi native CLI verification suite (headless) =="
 echo "executable: $ARCHI  application: $APP  version: $ver ($build)"
@@ -273,36 +301,49 @@ else
 fi
 
 # ---- T10b abort-on-exception: observable later-provider suppression --------
-# Distinct from T10a. A script creates an element then throws; a later
-# --csv.export and --saveModel would produce artifacts if providers continue.
-# With --abortOnException, an observed abort => no CSV artifacts and the partial
-# element is not persisted. Without -a, the same script should persist it
-# (comparison), demonstrating that the -a result is an abort, not a no-op.
-# If -a does not suppress, the capability is NOT SUPPORTED: record
-# [UNVERIFIED], never PASS. No mandatory criterion is waived.
+# T10a above is invalid-load behavior only. This probe uses a valid model and
+# proves script start + mutation + throw, then compares a no-flag control with a
+# genuinely flagged invocation. Separate logs and child statuses are retained.
+# Suppressed save/CSV providers do NOT prove rollback; rollback is never inferred.
 S10B=$(wscript t10b <<'EOF'
+console.log("T10B_SCRIPT_STARTED");
 var e = model.createElement("business-actor", "T10B_PARTIAL");
-console.log("T10B_PARTIAL_CREATED id=" + e.id);
+console.log("T10B_MUTATED id=" + e.id + " name=" + e.name);
 throw new Error("T10B intentional abort probe");
 EOF
 )
-run_cli --loadModel "$BASE" --script.runScript "$S10B" --csv.export "$WORK/t10bcsv" --saveModel "$WORK/t10b.archivate"
-EC_A=$?
-run_cli --loadModel "$BASE" --script.runScript "$S10B" --csv.export "$WORK/t10bcsv_noa" --saveModel "$WORK/t10b_noa.archivate"
-EC_N=$?
+CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --script.runScript "$S10B" --csv.export "$WORK/t10b_csv_control" --saveModel "$WORK/t10b_control.archivate"
+EC_N=$CLI_EXIT; OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
+CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --script.runScript "$S10B" --abortOnException --csv.export "$WORK/t10b_csv_abort" --saveModel "$WORK/t10b_abort.archivate"
+EC_A=$CLI_EXIT; OUT_A=$(cat "$WORK/t10b_abort.out" 2>/dev/null)
+status_unsafe() {
+  local ec="$1"
+  [ "$ec" = "124" ] || [ "$ec" = "125" ] || [ "$ec" = "126" ] || [ "$ec" = "127" ] || [ "$ec" -ge 128 ]
+}
 has_partial() { grep -q 'T10B_PARTIAL' "$1" 2>/dev/null; }
-csv_nonempty() { [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]; }
-A_ABORTED=0; N_ABORTED=0
-if ! csv_nonempty "$WORK/t10bcsv" && ! has_partial "$WORK/t10b.archivate"; then A_ABORTED=1; fi
-if ! csv_nonempty "$WORK/t10bcsv_noa" && ! has_partial "$WORK/t10b_noa.archivate"; then N_ABORTED=1; fi
-if [ "$EC_A" -ge 124 ] || [ "$EC_N" -ge 124 ]; then
-  record "T10b abort-on-exception (observable)" unverified "$EC_A" 'abort suppresses later providers and does not persist partial; timeout/signal must not pass' "exitA=$EC_A exitN=$EC_N; A_aborted=$A_ABORTED N_aborted=$N_ABORTED" "timeout/signal during abort probe"
-elif [ "$A_ABORTED" -eq 1 ] && [ "$N_ABORTED" -eq 0 ]; then
-  record "T10b abort-on-exception (observable)" pass "$EC_A" 'abort suppresses later providers and does not persist partial; without -a does not' "exitA=$EC_A exitN=$EC_N; -a: no CSV/partial; no -a: CSV/partial present; rollback of unsaved partial observed" "exitA=$EC_A exitN=$EC_N"
-elif [ "$A_ABORTED" -eq 1 ] && [ "$N_ABORTED" -eq 1 ]; then
-  record "T10b abort-on-exception (observable)" unverified "$EC_A" 'abort behavior distinguishable from no-op' "exitA=$EC_A exitN=$EC_N; both modes suppressed" "inconclusive: neither mode persisted partial; cannot establish abort"
+csv_has_partial() { [ -s "$1/elements.csv" ] && grep -q 'T10B_PARTIAL' "$1/elements.csv" 2>/dev/null; }
+script_proved() { printf '%s' "$1" | grep -q 'T10B_SCRIPT_STARTED' && printf '%s' "$1" | grep -q 'T10B_MUTATED' && printf '%s' "$1" | grep -q 'T10B intentional abort probe'; }
+N_CONTROL=0; A_SUPPRESSED=0; A_CONTINUED=0
+if ! status_unsafe "$EC_N" && script_proved "$OUT_N" \
+   && csv_has_partial "$WORK/t10b_csv_control" && has_partial "$WORK/t10b_control.archivate"; then
+  N_CONTROL=1
+fi
+if ! status_unsafe "$EC_A" && script_proved "$OUT_A" \
+   && ! csv_has_partial "$WORK/t10b_csv_abort" && ! has_partial "$WORK/t10b_abort.archivate"; then
+  A_SUPPRESSED=1
+fi
+if ! status_unsafe "$EC_A" && script_proved "$OUT_A" \
+   && csv_has_partial "$WORK/t10b_csv_abort" && has_partial "$WORK/t10b_abort.archivate"; then
+  A_CONTINUED=1
+fi
+if status_unsafe "$EC_A" || status_unsafe "$EC_N"; then
+  record "T10b abort-on-exception: downstream-provider suppression" unverified "$EC_A" 'valid model; both scripts execute, mutate, and throw; control runs CSV+save; flagged run suppresses both; no timeout/signal' "exitA=$EC_A exitN=$EC_N; control=$N_CONTROL flagged_suppressed=$A_SUPPRESSED; rollback=NOT_ESTABLISHED" "timeout/launch failure/signal; outputs retained at $WORK/t10b_*.out"
+elif [ "$N_CONTROL" -eq 1 ] && [ "$A_CONTINUED" -eq 1 ]; then
+  record "T10b abort-on-exception: downstream-provider suppression" fail "$EC_A" 'valid control proves downstream CSV+save run; flagged invocation must suppress both providers after the script throws' "exitA=$EC_A exitN=$EC_N; flagged CSV+save both contain T10B_PARTIAL; abortOnException did not suppress downstream providers; saved partial mutation observed; rollback=NOT_ESTABLISHED" "distinct outputs: $WORK/t10b_control.out, $WORK/t10b_abort.out; actual process statuses captured"
+elif [ "$N_CONTROL" -eq 1 ] && [ "$A_SUPPRESSED" -eq 1 ]; then
+  record "T10b abort-on-exception: downstream-provider suppression" pass "$EC_A" 'valid model; both scripts execute, mutate, and throw; control runs CSV+save; flagged run suppresses both; no timeout/signal' "exitA=$EC_A exitN=$EC_N; control CSV+save contain T10B_PARTIAL; flagged CSV+save absent; rollback=NOT_ESTABLISHED; process_status=$EC_A" "distinct outputs: $WORK/t10b_control.out, $WORK/t10b_abort.out"
 else
-  record "T10b abort-on-exception (observable)" unverified "$EC_A" 'abort-on-exception supported or explicitly documented NOT SUPPORTED' "exitA=$EC_A exitN=$EC_N; A_aborted=$A_ABORTED N_aborted=$N_ABORTED; partial persisted with -a or later provider ran" "--abortOnException NOT SUPPORTED in this build; documented limitation, not waived"
+  record "T10b abort-on-exception: downstream-provider suppression" unverified "$EC_A" 'valid model; both scripts execute, mutate, and throw; control runs CSV+save; flagged run suppresses both' "exitA=$EC_A exitN=$EC_N; control=$N_CONTROL flagged_suppressed=$A_SUPPRESSED flagged_continued=$A_CONTINUED; rollback=NOT_ESTABLISHED" "required differential not established; outputs retained at $WORK/t10b_*.out"
 fi
 
 # ---- T11 CSV export (determinism: two identical exports) ----
@@ -529,24 +570,32 @@ else
   record "deterministic failure detection (exit 0 + output/artifacts)" fail "$ec" 'exit 0 BUT error in output and 0 elements imported => detected via output+artifacts' "out=$out; elements=$dang2n" "exit=$ec"
 fi
 
-echo
+overall="FAIL"
+[ "$fail" -eq 0 ] && [ "$unverified" -eq 0 ] && overall="PASS"
+jsuite=$(json_string "archi-cli-verification")
+jarchi=$(json_string "$ARCHI"); japp=$(json_string "$APP")
+jver=$(json_string "$ver"); jbuild=$(json_string "$build")
+jheadless=$(json_string "DISPLAY unset; providers via xvfb-run -a (virtual display, not :0.0)")
+jfixture=$(json_string "self-contained, generated by make-fixture.py")
+jwork=$(json_string "$WORK"); jresults=$(json_string "$RESULTS_DIR")
+jo=$(json_string "$overall")
 cat > "$RESULTS_DIR/summary.json" <<JSON
 {
-  "suite": "archi-cli-verification",
-  "archi_executable": "$ARCHI",
-  "application_id": "$APP",
-  "archi_version": "$ver",
-  "archi_build": "$build",
-  "headless_mode": "DISPLAY unset; providers via xvfb-run -a (virtual display, not :0.0)",
-  "fixture": "self-contained, generated by make-fixture.py",
-  "work_dir": "$WORK",
-  "results_dir": "$RESULTS_DIR",
+  "suite": $jsuite,
+  "archi_executable": $jarchi,
+  "application_id": $japp,
+  "archi_version": $jver,
+  "archi_build": $jbuild,
+  "headless_mode": $jheadless,
+  "fixture": $jfixture,
+  "work_dir": $jwork,
+  "results_dir": $jresults,
   "tests": $t,
   "passed": $pass,
   "failed": $fail,
   "informational": $info,
   "unverified": $unverified,
-  "overall": "$([ "$fail" -eq 0 ] && [ "$unverified" -eq 0 ] && echo PASS || echo FAIL)"
+  "overall": $jo
 }
 JSON
 echo "== SUMMARY: $t tests, $pass passed, $fail failed, $info informational, $unverified unverified =="

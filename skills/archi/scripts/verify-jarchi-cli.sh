@@ -2,7 +2,7 @@
 #
 # verify-jarchi-cli.sh — functional verification suite for jArchi (GraalJS
 # scripting) driving the official Archi 5.8.0 CLI via the native script.runScript
-# provider.  Extends the native CLI suite (verify-archi-cli.sh, T01–T33) with the
+# provider.  Extends the native CLI suite (verify-archi-cli.sh, T01–T34) with the
 # jArchi capabilities the assignment marks mandatory.
 #
 # Architectural boundary: the ArchiMate model remains the Single Source of Truth.
@@ -22,24 +22,36 @@ set -u
 
 ARCHI="${ARCHI:-/opt/archi/Archi}"
 APP="com.archimatetool.commandline.app"
-SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FIX_VALID="$SKILL_DIR/make-fixture-valid.py"   # integrity-check-passing (Goal in Motivation folder)
-
-# Private per-invocation work directory (never a caller-shared path cleaned
-# indiscriminately). When a parent is supplied, create a unique child and clean
-# only that child.
-if [ $# -ge 1 ]; then
-  WORK_PARENT="$1"
-  mkdir -p "$WORK_PARENT" || exit 1
-  WORK="$(mktemp -d "$WORK_PARENT/jarchi-verify.XXXXXX")" || exit 1
-else
-  WORK="$(mktemp -d "${TMPDIR:-/tmp}/jarchi-verify.XXXXXX")" || exit 1
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# Reject malformed caller input before the shared preflight can create any
+# isolated directories. The sole supported work parent is the invocation's
+# private tmp directory; callers cannot redirect cleanup or fixtures elsewhere.
+if [ "$#" -gt 1 ]; then echo "Usage: verify-jarchi-cli.sh [private-work-parent]" >&2; exit 2; fi
+if [ -z "${ARCHI_VERIFY_ROOT:-}" ] || [ -z "${ARCHI_VERIFY_TOKEN:-}" ]; then
+  echo "ISOLATION BLOCKED: run this suite through verify-all.sh with its fresh-root token" >&2; exit 2
 fi
-trap 'rm -rf "$WORK"' EXIT
-cd "$WORK" || exit 1
+WORK_PARENT="$ARCHI_VERIFY_ROOT/tmp"
+if [ "$#" -eq 1 ] && [ "$1" != "$WORK_PARENT" ]; then
+  echo "ISOLATION BLOCKED: work parent must be exactly the private invocation tmp directory" >&2; exit 2
+fi
+FIX_VALID="$SKILL_DIR/make-fixture-valid.py"   # integrity-check-passing (Goal in Motivation folder)
+[ -f "$FIX_VALID" ] || { echo "ERROR: valid fixture generator is missing" >&2; exit 2; }
+source "$SKILL_DIR/verify-isolation.sh"
+archi_verify_prepare || exit $?
+ARCHI_LOCK="$ARCHI_VERIFY_ROOT/lock/archi.lock"
+[ ! -L "$ARCHI_LOCK" ] || { echo "ISOLATION BLOCKED: symlinked Archi lock" >&2; exit 2; }
+export ARCHI_LOCK
 
-# jArchi 1.12.0 (GraalJS + CommonJS) requires the default scripts root to exist.
-mkdir -p "$HOME/Documents/Archi/scripts" 2>/dev/null || true
+# Work is always a fresh child of the isolated TMPDIR and is exclusively owned.
+WORK_PARENT="$TMPDIR"
+[ -d "$WORK_PARENT" ] && [ ! -L "$WORK_PARENT" ] \
+  && [ "$(realpath -e -- "$WORK_PARENT" 2>/dev/null)" = "$WORK_PARENT" ] || {
+    echo "ISOLATION BLOCKED: work parent must be an existing canonical non-symlink directory" >&2; exit 2; }
+[ "$(stat -c '%u:%a' -- "$WORK_PARENT")" = "$(id -u):700" ] || {
+  echo "ISOLATION BLOCKED: work parent is not invocation-owned mode 700" >&2; exit 2; }
+WORK="$(mktemp -d -- "$WORK_PARENT/jarchi-verify.XXXXXX")" || exit 2
+trap 'rm -rf -- "$WORK"' EXIT
+cd "$WORK" || exit 1
 
 PASS=0; FAIL=0; INFO=0
 ok()   { PASS=$((PASS+1)); printf '  [PASS] %s\n' "$1"; }
@@ -67,6 +79,7 @@ jrun() {
         -application "$APP" -consoleLog -nosplash "${args[@]}" 2>&1) || rc=$?
   filtered=$(printf '%s\n' "$raw" | grep -vE 'incubator|NLS missing|^\s+at |^	\.\.\.|jdk\.internal|eclipse\.internal|java\.base') || true
   flock -u 9; exec 9>&-
+  printf '[CHILD] rc=%s operation=jarchi\n' "$rc" >&2
   if [ "$rc" -eq 124 ]; then echo "ERROR: Archi execution timed out after 180s (model=$model script=$script)" >&2
   elif [ "$rc" -ne 0 ]; then echo "ERROR: Archi exited $rc (model=$model script=$script)" >&2; fi
   printf '%s\n' "$filtered"
@@ -100,6 +113,7 @@ jrun_help() {
         -application "$APP" -consoleLog -nosplash --help 2>&1) || rc=$?
   filtered=$(printf '%s\n' "$raw" | grep -vE 'incubator|NLS missing') || true
   flock -u 9; exec 9>&-
+  printf '[CHILD] rc=%s operation=help\n' "$rc" >&2
   if [ "$rc" -ne 0 ]; then echo "ERROR: --help exited $rc" >&2; return "$rc"; fi
   printf '%s\n' "$filtered"
 }
@@ -134,23 +148,27 @@ fi
 # ---------------------------------------------------------------------------
 echo; echo "-- T02 headless execution through Xvfb (DISPLAY unset) --"
 S=$(wscript t02 <<'EOF'
+var JavaSystem = Java.type("java.lang.System");
 console.log("JARCHI_HEADLESS_OK");
+console.log("JAVA_USER_HOME=" + JavaSystem.getProperty("user.home"));
 console.log("BASE_ELEMS=" + $("element").size() + " BASE_RELS=" + $("relationship").size());
 EOF
 )
 OUT=$(jrun "$WORK/fixture_valid.archimate" "$S"); OUT_RC=$?
-echo "$OUT" | grep -E 'JARCHI_HEADLESS_OK|BASE_ELEMS' | sed 's/^/    /'
+echo "$OUT" | grep -E 'JARCHI_HEADLESS_OK|JAVA_USER_HOME|BASE_ELEMS' | sed 's/^/    /'
 # A startup marker alone is insufficient: assert the script executed AND the model
-# loaded with expected content (via fixture counts) AND no load error AND rc 0.
+# loaded with expected content, effective JVM home matches the isolated HOME,
+# no load error, and the child process returned 0.
 FV_EXP=$(counts "$WORK/fixture_valid.archimate")
 EXP_ELEMS=$(printf '%s' "$FV_EXP" | sed -n 's/.*ELEMS=\([0-9]*\).*/\1/p')
 EXP_RELS=$(printf '%s' "$FV_EXP" | sed -n 's/.*RELS=\([0-9]*\).*/\1/p')
 if [ "$OUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'JARCHI_HEADLESS_OK' \
+   && echo "$OUT" | grep -Fq "JAVA_USER_HOME=$HOME" \
    && echo "$OUT" | grep -q "BASE_ELEMS=$EXP_ELEMS BASE_RELS=$EXP_RELS" \
    && ! echo "$OUT" | grep -q 'Could not load model'; then
-  ok "headless script executed AND model loaded with expected content (ELEMS=$EXP_ELEMS RELS=$EXP_RELS); no load error; rc=0"
+  ok "headless script executed; valid model loaded; effective Java user.home matches isolated HOME; no load error; child rc=0"
 else
-  no "headless execution/model-load/content assertion failed (rc=$OUT_RC marker=$(echo "$OUT"|grep -c JARCHI_HEADLESS_OK) base=$(echo "$OUT"|grep -oE 'BASE_ELEMS=[0-9]+ BASE_RELS=[0-9]+') loaderr=$(echo "$OUT"|grep -c 'Could not load model') expected ELEMS=$EXP_ELEMS RELS=$EXP_RELS)"
+  no "headless execution/model-load/effective-home assertion failed (rc=$OUT_RC marker=$(echo "$OUT"|grep -c JARCHI_HEADLESS_OK) java_home=$(echo "$OUT"|grep -o 'JAVA_USER_HOME=.*') base=$(echo "$OUT"|grep -oE 'BASE_ELEMS=[0-9]+ BASE_RELS=[0-9]+') loaderr=$(echo "$OUT"|grep -c 'Could not load model') expected ELEMS=$EXP_ELEMS RELS=$EXP_RELS)"
 fi
 
 # ---------------------------------------------------------------------------
