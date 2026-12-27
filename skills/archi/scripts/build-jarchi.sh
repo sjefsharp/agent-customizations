@@ -35,6 +35,11 @@ PLATFORM=$(find /opt/archi/plugins -name '*.jar' | tr '\n' ':')
 
 # Establish ownership before touching the staging directory. Never delete a
 # non-empty directory that is not owned by a previous build-jarchi run.
+# Canonical containment: reject symlinked REPO/STAGE (a symlinked empty stage
+# can be accepted and written through, escaping containment).
+for p in "$REPO" "$STAGE"; do
+  if [ -L "$p" ]; then echo "REFUSING: symlink path $p" >&2; exit 1; fi
+done
 STAGE_MARKER="$STAGE/.build-jarchi.owner"
 if [ -e "$STAGE" ]; then
   if [ ! -d "$STAGE" ]; then

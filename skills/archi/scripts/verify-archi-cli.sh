@@ -57,7 +57,7 @@ TESTS_DIR="$RESULTS_DIR/tests"
 mkdir -p "$TESTS_DIR"
 WORK="$(mktemp -d)"
 
-pass=0; fail=0; info=0; t=0
+pass=0; fail=0; info=0; unverified=0; t=0
 
 json_string() {
   # Encode a string as a complete JSON string literal (quotes + escapes).
@@ -95,6 +95,7 @@ JSON
   case "$s" in
     pass) pass=$((pass + 1)); printf '  [PASS] T%02d %s (exit=%s)\n' "$t" "$n" "$e" ;;
     fail) fail=$((fail + 1)); printf '  [FAIL] T%02d %s (exit=%s)\n' "$t" "$n" "$e" ;;
+    unverified) unverified=$((unverified + 1)); printf '  [UNVERIFIED] T%02d %s (exit=%s)\n' "$t" "$n" "$e" ;;
     *)    info=$((info + 1));  printf '  [INFO] T%02d %s (exit=%s)\n' "$t" "$n" "$e" ;;
   esac
 }
@@ -259,17 +260,49 @@ else
   record "bogus option ignored" fail "$ec" 'exit 0; unrecognised option silently accepted' "$out" "exit=$ec"
 fi
 
-# ---- T10 abort on exception (headless) ----
-# NOTE: -a/--abortOnException hangs on exceptions in this Archi build
-# (observed >300s on missing/invalid models), so T10 does not use it. The
-# abort is evidenced by the absent save and exception output; the guard below
-# rejects 124/125-127/signals so a timeout can never pass.
+# ---- T10a invalid load: no save + exception reported (separate capability) --
+# This establishes invalid-load behavior, NOT abort-on-exception. Exit 0 is
+# allowed (CLI exit codes are unreliable); 124/125-127/>=128, an existing save,
+# or missing exception text fail via t10_guard.
 printf 'not a model\n' > "$WORK/bad-t10.archivate"
 run_cli --loadModel "$WORK/bad-t10.archivate" --saveModel nosave.archivate; ec=$CLI_EXIT; out=$(cat "$WORK/cli.out")
 if t10_guard "$ec" "$out" nosave.archivate; then
-  record "abort on exception" pass "$ec" 'abort stops later providers; exception reported; no save; exit codes unreliable; timeout/signal rejected' "exception in output; nosave absent; exit=$ec" "exit=$ec"
+  record "T10a invalid load: no save + exception reported" pass "$ec" 'invalid load: no save, exception in output; exit 0/1/2 allowed; timeout/signal rejected' "exception in output; nosave absent; exit=$ec" "exit=$ec"
 else
-  record "abort on exception" fail "$ec" 'abort stops later providers; exception reported; no save' "exit=$ec; nosave exists=$([ -e nosave.archivate ] && echo yes || echo no); out=$out" "exit=$ec"
+  record "T10a invalid load: no save + exception reported" fail "$ec" 'invalid load: no save + exception' "exit=$ec; nosave exists=$([ -e nosave.archivate ] && echo yes || echo no); out=$out" "exit=$ec"
+fi
+
+# ---- T10b abort-on-exception: observable later-provider suppression --------
+# Distinct from T10a. A script creates an element then throws; a later
+# --csv.export and --saveModel would produce artifacts if providers continue.
+# With --abortOnException, an observed abort => no CSV artifacts and the partial
+# element is not persisted. Without -a, the same script should persist it
+# (comparison), demonstrating that the -a result is an abort, not a no-op.
+# If -a does not suppress, the capability is NOT SUPPORTED: record
+# [UNVERIFIED], never PASS. No mandatory criterion is waived.
+S10B=$(wscript t10b <<'EOF'
+var e = model.createElement("business-actor", "T10B_PARTIAL");
+console.log("T10B_PARTIAL_CREATED id=" + e.id);
+throw new Error("T10B intentional abort probe");
+EOF
+)
+run_cli --loadModel "$BASE" --script.runScript "$S10B" --csv.export "$WORK/t10bcsv" --saveModel "$WORK/t10b.archivate"
+EC_A=$?
+run_cli --loadModel "$BASE" --script.runScript "$S10B" --csv.export "$WORK/t10bcsv_noa" --saveModel "$WORK/t10b_noa.archivate"
+EC_N=$?
+has_partial() { grep -q 'T10B_PARTIAL' "$1" 2>/dev/null; }
+csv_nonempty() { [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]; }
+A_ABORTED=0; N_ABORTED=0
+if ! csv_nonempty "$WORK/t10bcsv" && ! has_partial "$WORK/t10b.archivate"; then A_ABORTED=1; fi
+if ! csv_nonempty "$WORK/t10bcsv_noa" && ! has_partial "$WORK/t10b_noa.archivate"; then N_ABORTED=1; fi
+if [ "$EC_A" -ge 124 ] || [ "$EC_N" -ge 124 ]; then
+  record "T10b abort-on-exception (observable)" unverified "$EC_A" 'abort suppresses later providers and does not persist partial; timeout/signal must not pass' "exitA=$EC_A exitN=$EC_N; A_aborted=$A_ABORTED N_aborted=$N_ABORTED" "timeout/signal during abort probe"
+elif [ "$A_ABORTED" -eq 1 ] && [ "$N_ABORTED" -eq 0 ]; then
+  record "T10b abort-on-exception (observable)" pass "$EC_A" 'abort suppresses later providers and does not persist partial; without -a does not' "exitA=$EC_A exitN=$EC_N; -a: no CSV/partial; no -a: CSV/partial present; rollback of unsaved partial observed" "exitA=$EC_A exitN=$EC_N"
+elif [ "$A_ABORTED" -eq 1 ] && [ "$N_ABORTED" -eq 1 ]; then
+  record "T10b abort-on-exception (observable)" unverified "$EC_A" 'abort behavior distinguishable from no-op' "exitA=$EC_A exitN=$EC_N; both modes suppressed" "inconclusive: neither mode persisted partial; cannot establish abort"
+else
+  record "T10b abort-on-exception (observable)" unverified "$EC_A" 'abort-on-exception supported or explicitly documented NOT SUPPORTED' "exitA=$EC_A exitN=$EC_N; A_aborted=$A_ABORTED N_aborted=$N_ABORTED; partial persisted with -a or later provider ran" "--abortOnException NOT SUPPORTED in this build; documented limitation, not waived"
 fi
 
 # ---- T11 CSV export (determinism: two identical exports) ----
@@ -512,10 +545,11 @@ cat > "$RESULTS_DIR/summary.json" <<JSON
   "passed": $pass,
   "failed": $fail,
   "informational": $info,
-  "overall": "$([ "$fail" -eq 0 ] && echo PASS || echo FAIL)"
+  "unverified": $unverified,
+  "overall": "$([ "$fail" -eq 0 ] && [ "$unverified" -eq 0 ] && echo PASS || echo FAIL)"
 }
 JSON
-echo "== SUMMARY: $t tests, $pass passed, $fail failed, $info informational =="
+echo "== SUMMARY: $t tests, $pass passed, $fail failed, $info informational, $unverified unverified =="
 echo "results dir: $RESULTS_DIR"
 echo "summary:     $RESULTS_DIR/summary.json"
 
@@ -535,5 +569,10 @@ if [ "$bad_json" -ne 0 ]; then
 fi
 echo "JSON records: all $(ls "$TESTS_DIR"/*.json | wc -l) per-test records + summary parse"
 
-[ "$fail" -eq 0 ] && echo "OVERALL: PASS" || echo "OVERALL: FAIL"
-exit $([ "$fail" -eq 0 ] && echo 0 || echo 1)
+if [ "$fail" -eq 0 ] && [ "$unverified" -eq 0 ]; then
+  echo "OVERALL: PASS"
+  exit 0
+else
+  echo "OVERALL: FAIL (or UNVERIFIED material capability)"
+  exit 1
+fi

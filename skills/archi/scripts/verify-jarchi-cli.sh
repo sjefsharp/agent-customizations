@@ -22,14 +22,21 @@ set -u
 
 ARCHI="${ARCHI:-/opt/archi/Archi}"
 APP="com.archimatetool.commandline.app"
-SCRATCH_ROOT="${SCRATCH_ROOT:-${TMPDIR:-/tmp}}"
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FIX_VALID="$SKILL_DIR/make-fixture-valid.py"   # integrity-check-passing (Goal in Motivation folder)
 
-# Clean, fresh working directory each run (reproducible from a clean initial state).
-if [ $# -ge 1 ]; then WORK="$1"; else WORK="$(mktemp -d "$SCRATCH_ROOT/jarchi-verify.XXXXXX")"; fi
-mkdir -p "$WORK"; cd "$WORK" || exit 1
-rm -f "$WORK"/*.archimate "$WORK"/*.ajs   # clear prior outputs so the run is reproducible
+# Private per-invocation work directory (never a caller-shared path cleaned
+# indiscriminately). When a parent is supplied, create a unique child and clean
+# only that child.
+if [ $# -ge 1 ]; then
+  WORK_PARENT="$1"
+  mkdir -p "$WORK_PARENT" || exit 1
+  WORK="$(mktemp -d "$WORK_PARENT/jarchi-verify.XXXXXX")" || exit 1
+else
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/jarchi-verify.XXXXXX")" || exit 1
+fi
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK" || exit 1
 
 # jArchi 1.12.0 (GraalJS + CommonJS) requires the default scripts root to exist.
 mkdir -p "$HOME/Documents/Archi/scripts" 2>/dev/null || true
@@ -41,39 +48,60 @@ info() { INFO=$((INFO+1)); printf '  [INFO] %s\n' "$1"; }
 
 # Run the official Archi CLI headless under Xvfb (DISPLAY unset) with the native
 # script.runScript provider.  Keeps exception messages; drops noise + stack frames.
+# Captures the child exit status DIRECTLY (never PIPESTATUS after an assignment)
+# and returns it: 124 timeout, 125-127 launch/status, >=128 signal, else child rc.
 jrun() {
   local model="$1" script="$2" save="${3:-}"
   local args=(--loadModel "$model" --script.runScript "$script")
   [ -n "$save" ] && args+=(--saveModel "$save")
-  # Serialize all Archi/jArchi operations sharing ~/.archi with an exclusive flock
-    # (covers every jrun entry point T01-T11 and counts) instead of per-invocation
-    # OSGi isolation. Bounded acquisition (60s) and execution (180s) timeouts with
-    # explicit failure reporting; no retry. Parallel Archi execution is not a
-    # requirement -- this serializes deterministically to prevent contention.
-    local lock="${ARCHI_LOCK:-/tmp/archi-cli.lock}" filtered rc
-    exec 9>>"$lock" || { echo "ERROR: cannot open lock $lock" >&2; return 1; }
-    if ! flock -w 60 9; then
-      echo "ERROR: could not acquire Archi lock $lock within 60s (another Archi process holds it)" >&2
-      exec 9>&-; return 75
-    fi
-    filtered=$(timeout 180 env -u DISPLAY xvfb-run -a "$ARCHI" \
-        -application "$APP" -consoleLog -nosplash "${args[@]}" 2>&1 \
-        | grep -vE 'incubator|NLS missing|^\s+at |^	\.\.\.|jdk\.internal|eclipse\.internal|java\.base')
-    rc=${PIPESTATUS[0]}
-    flock -u 9; exec 9>&-
-    if [ "$rc" -eq 124 ]; then echo "ERROR: Archi execution timed out after 180s (model=$model script=$script)" >&2
-    elif [ "$rc" -ne 0 ]; then echo "ERROR: Archi exited $rc (model=$model script=$script)" >&2; fi
-    printf '%s\n' "$filtered"
-  }
+  # Serialize Archi/jArchi operations sharing an OSGi area with an exclusive flock
+  # (per-invocation lock by default; verify-all passes a lock inside its private root).
+  local lock="${ARCHI_LOCK:-/tmp/archi-cli.lock}" raw rc filtered
+  exec 9>>"$lock" || { echo "ERROR: cannot open lock $lock" >&2; return 1; }
+  if ! flock -w 60 9; then
+    echo "ERROR: could not acquire Archi lock $lock within 60s" >&2
+    exec 9>&-; return 75
+  fi
+  rc=0
+  raw=$(timeout 180 env -u DISPLAY xvfb-run -a "$ARCHI" \
+        -application "$APP" -consoleLog -nosplash "${args[@]}" 2>&1) || rc=$?
+  filtered=$(printf '%s\n' "$raw" | grep -vE 'incubator|NLS missing|^\s+at |^	\.\.\.|jdk\.internal|eclipse\.internal|java\.base') || true
+  flock -u 9; exec 9>&-
+  if [ "$rc" -eq 124 ]; then echo "ERROR: Archi execution timed out after 180s (model=$model script=$script)" >&2
+  elif [ "$rc" -ne 0 ]; then echo "ERROR: Archi exited $rc (model=$model script=$script)" >&2; fi
+  printf '%s\n' "$filtered"
+  return "$rc"
+}
 
 # Write a .ajs script from stdin to $WORK/<name>.ajs; echo its path.
 wscript() { local name="$1"; cat > "$WORK/$name.ajs"; echo "$WORK/$name.ajs"; }
 
 # Reload a model and print its structural counts (baseline / after ops).
+# Propagates a non-zero jArchi/CLI exit status instead of silently accepting
+# partial output (the old PIPESTATUS-after-assignment bug returned 0 always).
 counts() {
-  local v="$WORK/_counts.ajs"
+  local v="$WORK/_counts.ajs" out rc
   printf 'console.log("ELEMS=" + $("element").size() + " RELS=" + $("relationship").size() + " FOLDERS=" + $("folder").size() + " VIEWS=" + $("view").size());\n' > "$v"
-  jrun "$1" "$v" | grep -E '^ELEMS='
+  out=$(jrun "$1" "$v"); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "COUNTS_ERROR rc=$rc model=$1" >&2
+    return "$rc"
+  fi
+  printf '%s\n' "$out" | grep -E '^ELEMS='
+}
+
+# Bounded, locked --help probe for T01 (old version was unbounded/unlocked).
+jrun_help() {
+  local lock="${ARCHI_LOCK:-/tmp/archi-cli.lock}" raw rc filtered
+  exec 9>>"$lock" || return 1
+  if ! flock -w 60 9; then exec 9>&-; return 75; fi
+  rc=0
+  raw=$(timeout 60 env -u DISPLAY xvfb-run -a "$ARCHI" \
+        -application "$APP" -consoleLog -nosplash --help 2>&1) || rc=$?
+  filtered=$(printf '%s\n' "$raw" | grep -vE 'incubator|NLS missing') || true
+  flock -u 9; exec 9>&-
+  if [ "$rc" -ne 0 ]; then echo "ERROR: --help exited $rc" >&2; return "$rc"; fi
+  printf '%s\n' "$filtered"
 }
 
 # Generate the valid fixture (integrity-check-passing so model.save() works).
@@ -95,12 +123,12 @@ echo " Archi: $ARCHI    jArchi bundles: ~/.archi/dropins/com.archimatetool.scrip
 echo "==============================================================="
 
 # ---------------------------------------------------------------------------
-echo; echo "-- T01 script.runScript provider registration (via --help) --"
-HELP=$(env -u DISPLAY xvfb-run -a "$ARCHI" -application "$APP" -consoleLog -nosplash --help 2>&1 | grep -vE 'incubator|NLS missing')
-if echo "$HELP" | grep -qiE 'Run an Archi Script File|script.runScript'; then
-  ok "script.runScript provider registered and listed in --help"
+echo; echo "-- T01 script.runScript provider registration (bounded, locked --help) --"
+HELP=$(jrun_help); HELP_RC=$?
+if [ "$HELP_RC" -eq 0 ] && echo "$HELP" | grep -qiE 'Run an Archi Script File|script.runScript'; then
+  ok "script.runScript provider registered and listed in --help (exit 0)"
 else
-  no "script.runScript provider NOT listed in --help"
+  no "script.runScript provider NOT listed / --help failed (exit $HELP_RC)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -110,19 +138,19 @@ console.log("JARCHI_HEADLESS_OK");
 console.log("BASE_ELEMS=" + $("element").size() + " BASE_RELS=" + $("relationship").size());
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S"); OUT_RC=$?
 echo "$OUT" | grep -E 'JARCHI_HEADLESS_OK|BASE_ELEMS' | sed 's/^/    /'
 # A startup marker alone is insufficient: assert the script executed AND the model
-# loaded with expected content (via fixture counts) AND no load error.
+# loaded with expected content (via fixture counts) AND no load error AND rc 0.
 FV_EXP=$(counts "$WORK/fixture_valid.archimate")
 EXP_ELEMS=$(printf '%s' "$FV_EXP" | sed -n 's/.*ELEMS=\([0-9]*\).*/\1/p')
 EXP_RELS=$(printf '%s' "$FV_EXP" | sed -n 's/.*RELS=\([0-9]*\).*/\1/p')
-if echo "$OUT" | grep -q 'JARCHI_HEADLESS_OK' \
+if [ "$OUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'JARCHI_HEADLESS_OK' \
    && echo "$OUT" | grep -q "BASE_ELEMS=$EXP_ELEMS BASE_RELS=$EXP_RELS" \
    && ! echo "$OUT" | grep -q 'Could not load model'; then
-  ok "headless script executed AND model loaded with expected content (ELEMS=$EXP_ELEMS RELS=$EXP_RELS); no load error"
+  ok "headless script executed AND model loaded with expected content (ELEMS=$EXP_ELEMS RELS=$EXP_RELS); no load error; rc=0"
 else
-  no "headless execution/model-load/content assertion failed (marker=$(echo "$OUT"|grep -c JARCHI_HEADLESS_OK) base=$(echo "$OUT"|grep -oE 'BASE_ELEMS=[0-9]+ BASE_RELS=[0-9]+') loaderr=$(echo "$OUT"|grep -c 'Could not load model') expected ELEMS=$EXP_ELEMS RELS=$EXP_RELS)"
+  no "headless execution/model-load/content assertion failed (rc=$OUT_RC marker=$(echo "$OUT"|grep -c JARCHI_HEADLESS_OK) base=$(echo "$OUT"|grep -oE 'BASE_ELEMS=[0-9]+ BASE_RELS=[0-9]+') loaderr=$(echo "$OUT"|grep -c 'Could not load model') expected ELEMS=$EXP_ELEMS RELS=$EXP_RELS)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -138,12 +166,12 @@ console.log("A_OUTRELS=" + $(a).outRels().size() + " B_INRELS=" + $(b).inRels().
 
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t03.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t03.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'CREATED|SRC_IS_A|A_OUTRELS' | sed 's/^/    /'
 AFTER=$(counts "$WORK/t03.archimate" | tr -d '\n')
 echo "    base:  $BASE"
 echo "    after: $AFTER"
-if echo "$OUT" | grep -qE 'CREATED idA=id-[0-9a-f]+ idB=id-[0-9a-f]+ idR=id-[0-9a-f]+' \
+if [ "$OUT_RC" -eq 0 ] && echo "$OUT" | grep -qE 'CREATED idA=id-[0-9a-f]+ idB=id-[0-9a-f]+ idR=id-[0-9a-f]+' \
    && echo "$OUT" | grep -q 'SRC_IS_A=true TGT_IS_B=true' \
    && echo "$OUT" | grep -q 'A_OUTRELS=1 B_INRELS=1' \
    && [ "$AFTER" = "ELEMS=7 RELS=5 FOLDERS=9 VIEWS=2" ]; then
@@ -165,12 +193,12 @@ console.log("B_INRELS_AFTER=" + $(b).inRels().size());
 
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t04.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t04.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'BEFORE|AFTER|B_INRELS_AFTER' | sed 's/^/    /'
 AFTER=$(counts "$WORK/t04.archimate" | tr -d '\n')
 echo "    after reload: $AFTER  (expect 6/4)"
 # base 5/4; create a,b (+2 elems) + rel (+1) => 7/5; delete a cascades -1 elem -1 rel => 6/4
-if echo "$OUT" | grep -q 'BEFORE elements=7 rels=5' \
+if [ "$OUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'BEFORE elements=7 rels=5' \
    && echo "$OUT" | grep -q 'AFTER elements=6 rels=4' \
    && echo "$OUT" | grep -q 'B_INRELS_AFTER=0' \
    && [ "$AFTER" = "ELEMS=6 RELS=4 FOLDERS=9 VIEWS=2" ]; then
@@ -193,7 +221,7 @@ console.log("AFTER_REMOVE status=" + e.prop("status"));
 
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t05.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t05.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'PROP |DOC_SET|AFTER_REMOVE' | sed 's/^/    /'
 V=$(wscript t05v <<'EOF'
 var o = $("business-object").filter(function(x){return x.name=="T05Obj";}).first();
@@ -202,9 +230,9 @@ console.log("RELOAD status=" + (o ? o.prop("status") : "none"));
 console.log("RELOAD doc=" + (o && o.documentation ? o.documentation : "none"));
 EOF
 )
-ROUT=$(jrun "$WORK/t05.archimate" "$V")
+ROUT=$(jrun "$WORK/t05.archimate" "$V"); ROUT_RC=$?
 echo "$ROUT" | grep -E 'RELOAD' | sed 's/^/    /'
-if echo "$OUT" | grep -q 'PROP owner=tester status=active' \
+if [ "$OUT_RC" -eq 0 ] && [ "$ROUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'PROP owner=tester status=active' \
    && echo "$OUT" | grep -q 'DOC_SET=true' \
    && echo "$OUT" | grep -q 'AFTER_REMOVE status=null' \
    && echo "$ROUT" | grep -q 'RELOAD owner=tester' \
@@ -226,7 +254,7 @@ console.log("T06_CREATED idObj=" + obj.id + " idRel=" + rel.id);
 console.log("T06_SAVED");
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t06.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t06.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'T06_CREATED|T06_SAVED' | sed 's/^/    /'
 AFTER=$(counts "$WORK/t06.archimate" | tr -d '\n')
 echo "    after: $AFTER  (base 5/4 -> expect 7/5)"
@@ -236,9 +264,9 @@ console.log("hasT06Actor=" + ($("business-actor").filter(function(x){return x.na
 console.log("hasT06Access=" + ($("relationship").filter(function(x){return x.name=="T06Access";}).size()==1));
 EOF
 )
-ROUT=$(jrun "$WORK/t06.archimate" "$V")
+ROUT=$(jrun "$WORK/t06.archimate" "$V"); ROUT_RC=$?
 echo "$ROUT" | grep -E 'hasT06' | sed 's/^/    /'
-if echo "$OUT" | grep -q 'T06_SAVED' \
+if [ "$OUT_RC" -eq 0 ] && [ "$ROUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'T06_SAVED' \
    && [ "$AFTER" = "ELEMS=7 RELS=5 FOLDERS=9 VIEWS=2" ] \
    && echo "$ROUT" | grep -q 'hasT06Persist=true' && echo "$ROUT" | grep -q 'hasT06Actor=true' && echo "$ROUT" | grep -q 'hasT06Access=true'; then
   ok "save() then reload: created elements/relationship persist intact (5/4 -> 7/5, all present)"
@@ -257,7 +285,7 @@ console.log("SUBFOLDER_CREATED=" + (sub ? sub.name : "NULL"));
 
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t07.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t07.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'SUBFOLDER_CREATED' | sed 's/^/    /'
 V=$(wscript t07v <<'EOF'
 var names = {}; $("folder").each(function(f){ names[f.name] = true; });
@@ -266,9 +294,9 @@ var names = {}; $("folder").each(function(f){ names[f.name] = true; });
 });
 EOF
 )
-ROUT=$(jrun "$WORK/t07.archimate" "$V")
+ROUT=$(jrun "$WORK/t07.archimate" "$V"); ROUT_RC=$?
 echo "$ROUT" | grep -E 'HAVE_' | sed 's/^/    /'
-if echo "$ROUT" | grep -q 'HAVE_Strategy=true' && echo "$ROUT" | grep -q 'HAVE_Motivation=true' \
+if [ "$OUT_RC" -eq 0 ] && [ "$ROUT_RC" -eq 0 ] && echo "$ROUT" | grep -q 'HAVE_Strategy=true' && echo "$ROUT" | grep -q 'HAVE_Motivation=true' \
    && echo "$ROUT" | grep -q 'HAVE_Business=true' && echo "$ROUT" | grep -q 'HAVE_Relations=true' \
    && echo "$ROUT" | grep -q 'HAVE_Diagrams=true' && echo "$ROUT" | grep -q 'HAVE_T07Subfolder=true'; then
   ok "existing folders (incl. Motivation) + new subfolder persist through save/reload (folder identity preserved)"
@@ -295,7 +323,7 @@ console.log("T08_CHILDREN_TOTAL=" + $(view).children().size());  // 3 objects + 
 
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t08.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t08.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'T08_VIEW_CREATED|T08_OBJECTS_AFTER_MODIFY|T08_CHILDREN_TOTAL' | sed 's/^/    /'
 V=$(wscript t08v <<'EOF'
 var v = $("view").filter(function(x){return x.name=="T08View";}).first();
@@ -305,9 +333,9 @@ console.log("RELOAD viewChildren_total=" + (v ? $(v).children().size() : -1)); /
 console.log("RELOAD hasT08Access=" + ($("relationship").filter(function(x){return x.name=="T08Access";}).size()==1));
 EOF
 )
-ROUT=$(jrun "$WORK/t08.archimate" "$V")
+ROUT=$(jrun "$WORK/t08.archimate" "$V"); ROUT_RC=$?
 echo "$ROUT" | grep -E 'RELOAD' | sed 's/^/    /'
-if echo "$OUT" | grep -q 'T08_VIEW_CREATED=id-' \
+if [ "$OUT_RC" -eq 0 ] && [ "$ROUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'T08_VIEW_CREATED=id-' \
    && echo "$ROUT" | grep -q 'RELOAD viewExists=true' \
    && echo "$ROUT" | grep -q 'RELOAD viewObjects=3' \
    && echo "$ROUT" | grep -q 'RELOAD viewChildren_total=4' \
@@ -333,7 +361,7 @@ try {
 }
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t09out.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t09out.archimate"); OUT_RC=$?
 echo "$OUT" | grep -iE 'T09_REJECTED|T09_BAD|Invalid relationship' | sed 's/^/    /' || true
 # Deterministic rejection: the script must print T09_REJECTED (caught), must NOT
 # print T09_BAD_CREATED, and the saved model must NOT contain the invalid rel.
@@ -343,10 +371,10 @@ console.log("hasT09Bad=" + ($("relationship").filter(function(x){return x.name==
 console.log("hasT09Role=" + ($("business-role").filter(function(x){return x.name=="T09Role";}).size()));
 EOF
 )
-ROUT=$(jrun "$WORK/t09out.archimate" "$V")
+ROUT=$(jrun "$WORK/t09out.archimate" "$V"); ROUT_RC=$?
 echo "$ROUT" | grep -E 'RELOAD|hasT09' | sed 's/^/    /'
 BASE_RELS=$(counts "$WORK/fixture_valid.archimate" | grep -oE 'RELS=[0-9]+' | grep -oE '[0-9]+')
-if echo "$OUT" | grep -q 'T09_REJECTED' \
+if [ "$OUT_RC" -eq 0 ] && [ "$ROUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'T09_REJECTED' \
    && ! echo "$OUT" | grep -q 'T09_BAD_CREATED' \
    && echo "$ROUT" | grep -q 'hasT09Bad=0' \
    && echo "$ROUT" | grep -q "RELOAD rels=$BASE_RELS"; then
@@ -366,14 +394,14 @@ console.log("T10_CUSTOMER_DOC_PRESENT=" + (c && c.documentation && c.documentati
 console.log("T10_CUSTOMER_OWNER=" + (c ? c.prop("owner") : "none"));
 EOF
 )
-OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t10.archimate")
+OUT=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t10.archimate"); OUT_RC=$?
 echo "$OUT" | grep -E 'T10_' | sed 's/^/    /'
 # Saved (read-only) model reloaded must equal the clean fixture reloaded.
 ROUT=$(counts "$WORK/t10.archimate" | tr -d '\n')
 FROUT=$(counts "$WORK/fixture_valid.archimate" | tr -d '\n')
 echo "    fixture reload:    $FROUT"
 echo "    readonly-saved:    $ROUT"
-if echo "$OUT" | grep -q 'T10_CUSTOMER_DOC_PRESENT=true' \
+if [ "$OUT_RC" -eq 0 ] && echo "$OUT" | grep -q 'T10_CUSTOMER_DOC_PRESENT=true' \
    && echo "$OUT" | grep -q 'T10_CUSTOMER_OWNER=tester' \
    && [ "$ROUT" = "$FROUT" ]; then
   ok "read-only script leaves model structure/properties unchanged (no unintended mutation)"
@@ -391,14 +419,14 @@ console.log("T11_MARKER=" + c.prop("marker"));
 EOF
 )
 BASE=$(counts "$WORK/fixture_valid.archimate" | tr -d '\n')
-OUT1=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t11_run1.archimate")
-OUT2=$(jrun "$WORK/t11_run1.archimate" "$S" "$WORK/t11_run2.archimate")   # run twice, chaining
+OUT1=$(jrun "$WORK/fixture_valid.archimate" "$S" "$WORK/t11_run1.archimate"); OUT1_RC=$?
+OUT2=$(jrun "$WORK/t11_run1.archimate" "$S" "$WORK/t11_run2.archimate"); OUT2_RC=$?   # run twice, chaining
 R1=$(counts "$WORK/t11_run1.archimate" | tr -d '\n')
 R2=$(counts "$WORK/t11_run2.archimate" | tr -d '\n')
 echo "    base:    $BASE"
 echo "    run1:    $R1"
 echo "    run2:    $R2"
-if echo "$OUT1" | grep -q 'T11_MARKER=CONSTANT' && echo "$OUT2" | grep -q 'T11_MARKER=CONSTANT' \
+if [ "$OUT1_RC" -eq 0 ] && [ "$OUT2_RC" -eq 0 ] && echo "$OUT1" | grep -q 'T11_MARKER=CONSTANT' && echo "$OUT2" | grep -q 'T11_MARKER=CONSTANT' \
    && [ "$R1" = "$BASE" ] && [ "$R2" = "$BASE" ]; then
   ok "idempotent: re-setting a property to the same constant does not duplicate elements (count stable == base, value constant)"
 else

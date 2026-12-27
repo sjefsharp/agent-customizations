@@ -297,6 +297,18 @@ Run the suites so results reflect the suite, not the harness:
 - **Build scripts must be CWD-independent:** resolve bundled dependencies/resources via the script's own directory (`SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"`), not `$PWD` — a `$PWD`-relative path breaks when invoked from another directory.
 - **Runner paths:** compute `SCRIPTS_DIR` (the `scripts/` dir) and `SKILL` (its parent) separately; don't prefix a scripts dir with `/scripts` (wrong path → exit 127).
 
+### Aggregate-harness failure modes and countermeasures (verified pitfalls)
+
+These failure modes were reproduced against harness stubs and raw CLI invocations; each can turn a real defect into a reported PASS.
+
+- **Validate aggregate inputs fail-closed.** `RUNS` (and any per-suite override) must be a positive integer ≥ 1; reject `0`, `00`, non-numeric, negative, and non-integer values with a usage error and non-zero exit before any suite runs. Never report PASS over zero runs — an empty run is not a pass. (Reproduced: `RUNS=0`/`00`/`000` produced `ACCEPTANCE: PASS — actual 0/0 over 0/0 clean runs`.)
+- **Per-invocation isolated artifact paths; never shared `/tmp` log names.** Concurrent runs must not adopt each other's results; write every log/result/cache inside a private `mktemp -d` root per invocation/run, and serialize shared state with an exclusive flock inside that root. A shared fixed path (e.g. `/tmp/native_1.txt`) lets a later instance overwrite an earlier instance's FAIL with a PASS and both instances then report PASS.
+- **Capture child exit status directly and immediately.** `filtered=$(cmd | grep ...); rc=${PIPESTATUS[0]}` captures the assignment status (always 0), not the child's. Read `$?` right after the command (or pipe without assignment) so timeout (`124`), usage/launch (`125–127`), and signal (`>=128`) statuses propagate as FAIL/BLOCKED and never as PASS. Dead status branches never fire.
+- **`-Duser.home` isolation, not just `export HOME`.** Java resolves `user.home` from the passwd entry, so `export HOME` alone does not isolate Archi/jArchi from the real `~/.archi`. Pass `-Duser.home=<private root>` explicitly for every invocation, plus a private `TMPDIR`/`XDG_CONFIG_HOME`, and verify `~/.archi/dropins` mtime/content is unchanged after a run. `HOME` alone also invalidates clean-profile detection: it reads the real dropins.
+- **T10 abort guard requires a compensating assertion.** Accept a completed exit 0 only with exception output, no save, and confirmation later providers did not run; reject `124` (timeout), `125–127`, and `>=128`. Exit code `0` alone never proves an abort occurred — a script exception can still persist partial changes and a later `--saveModel` can write them.
+- **Reject symlinked or non-contained staging/result paths.** `realpath`-contain every artifact under the private root; an empty symlinked staging directory can be accepted and written through, escaping containment.
+- **Honest statuses: SKIP/UNVERIFIED/BLOCKED never fold into PASS.** Compute the aggregate verdict from per-check statuses only; do not print `ALL TESTS PASSED` or exit 0 when material checks are skipped, unverified, or blocked. A passing count with missing material checks is not a pass.
+
 ### Headless verification with shared user state — validate fixtures and assert downstream success
 
 - **Validate the fixture before executing any test.** It must exist, be non-empty, load, and have the expected content (re-read counts). A generation step that silently writes empty/missing files — most often a wrong script path (parent dir vs `scripts/`) — yields `Could not load model` and false failures; check file size and load with the known-good/original path before attributing a failure to tooling/flags.

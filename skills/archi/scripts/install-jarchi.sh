@@ -33,6 +33,11 @@ if [ ! -d "$SRC/.git" ]; then
   log "  git clone https://github.com/archimatetool/archi-scripting-plugin $SRC && git -C $SRC checkout $COMMIT"
   exit 6
 fi
+HEAD_VER=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo missing)
+if [ "$HEAD_VER" != "$COMMIT" ]; then
+  log "Pinned source HEAD=$HEAD_VER != $COMMIT; refusing to build the wrong version."
+  exit 6
+fi
 
 log "Building jArchi 1.12.0 @ $COMMIT via verified build-jarchi.sh (build ONCE)..."
 stage=$(mktemp -d)
@@ -40,8 +45,12 @@ trap 'rm -rf "$stage"' EXIT
 "$BUILD_JARCHI" "$SRC" "$stage"
 
 # Ensure CommonJS root, then install both bundles to per-user dropins (back up first).
-mkdir -p "$CJROOT"
-[ -d "$DROPINS" ] && cp -a "$DROPINS" "${DROPINS}.backup.$(date +%s)" 2>/dev/null || true
+# First-time installation: create dropins if it does not exist (install(1) does not).
+DROPINS_EXISTED=no; [ -d "$DROPINS" ] && DROPINS_EXISTED=yes
+mkdir -p "$CJROOT" "$DROPINS" || { log "ERROR: cannot create $CJROOT/$DROPINS"; exit 1; }
+if [ "$DROPINS_EXISTED" = "yes" ]; then
+  cp -a "$DROPINS" "${DROPINS}.backup.$(date +%s)" 2>/dev/null || true
+fi
 install -m 0644 "$stage"/*.jar "$DROPINS"/
 log "Installed jArchi bundles to $DROPINS. Verify script.runScript headless:"
 log "  xvfb-run -a /opt/archi/Archi -application com.archimatetool.commandline.app -consoleLog -nosplash --help | grep script.runScript"
