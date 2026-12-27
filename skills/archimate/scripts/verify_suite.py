@@ -218,6 +218,14 @@ B4_ENGINE = [
      [_el("a", "BusinessActor"), _el("b", "Capability"), _el("c", "BusinessActor")],
      [_rel("r1", "r", "a", "b"), _rel("r2", "o", "c", "b")],
      "c", "a", "o", "R15"),
+    # Common-source PDR6: r1 realizes Goal from a BusinessActor and r2
+    # associates that same actor with a Requirement. The derived Goal ->
+    # Requirement chain is Goal -> BusinessActor -> Requirement; the middle
+    # Core domain differs from both Motivation endpoints, so B.4 R15 applies.
+    ("PDR6 common-source chain: Core middle detected by R15",
+     [_el("a", "BusinessActor"), _el("g", "Goal"), _el("q", "Requirement")],
+     [_rel("r1", "r", "a", "g"), _rel("r2", "o", "a", "q")],
+     "g", "q", "o", "R15"),
 ]
 
 # Expected 25 detailed viewpoints: C.1 (13, by category), C.2 (4), C.3 (5), C.4 (3).

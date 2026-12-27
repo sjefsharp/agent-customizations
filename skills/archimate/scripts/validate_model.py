@@ -309,8 +309,12 @@ def chain_for(r1, r2, rule):
     explicitly so provenance and B.4 domain checks use the real chain.
     """
     if rule in {"DR1", "DR2", "DR3", "DR5", "DR7", "DR8",
-                "PDR1", "PDR3", "PDR6", "PDR7", "PDR8", "PDR9", "PDR10"}:
+                "PDR1", "PDR7", "PDR8", "PDR10"}:
         return r1["source"], r1["target"], r2["target"]
+    if rule in {"PDR3", "PDR6", "PDR9"}:
+        # r1 = a->b and r2 = a->c share source a; the derivation is b->c,
+        # but the B.4 chain is b->a->c, with the shared source as middle.
+        return r1["target"], r1["source"], r2["target"]
     if rule in {"DR4", "DR6", "PDR2", "PDR11"}:
         # r1 = a->b, r2 = c->b; the chain is a->b->c (r2 traversed backwards).
         return r1["source"], r1["target"], r2["source"]

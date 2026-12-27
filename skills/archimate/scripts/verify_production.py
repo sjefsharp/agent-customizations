@@ -4,28 +4,27 @@ verify_production.py — production-level semantic validation and architectural
 coherence regression for the `archimate` skill.
 
 Exercises the real production implementation (scripts/validate_model.py) on
-generated .archimate models and on the immutable AI News Bulletin Motivation
-Model (approved manifest), and asserts the architectural-coherence regression
-cases defined in references/architectural-coherence.md:
+generated .archimate models and the explicitly supplied approved AI News
+Bulletin Motivation manifest. Manifest-specific assertions are derived from the
+current approved manifest; reusable ACRP patterns are exercised on separate,
+disposable synthetic models so they do not depend on historical element IDs or
+counts. See references/architectural-coherence.md for the classifications.
 
-  TC-A  isolated goal G3                -> quality warning, NOT a violation
-  TC-B  C2->G5 Realization              -> B.5-permitted, so invisible to
-        normative checks; architectural defect (interpretation) requiring
-        semantic review, NOT a normative violation
-  TC-C  R3 traceability: R3->P4 exists, R3->D3 absent; Requirement->Driver
-        serving is not in the B.5 matrix -> representation limitation /
-        improvement opportunity, NOT a violation
-  TC-D  P1/P2->O1 Realization ('underpins' rationale) -> B.5-permitted, so
-        invisible to normative checks; quality warning / possible architectural
-        defect pending intent confirmation, NOT a normative violation
-  TC-Cx C1->G1 Realization (valid counterexample) -> accepted, no finding
-  TC-R1 Stakeholder<->Driver Association       -> accepted, no finding
-  TC-R2 Meaning<->Principle/Stakeholder Assoc. -> accepted, no finding
-  TC-R3 Outcome->Outcome Influence             -> accepted, no finding
-  TC-R4 Value<->Stakeholder Association        -> accepted, no finding
+  TC-A  isolated valid goal              -> quality warning, NOT a violation
+  TC-B  permitted but semantically mismatched Constraint->Goal Realization
+        -> B.5-permitted; semantic review is separate from normative validation
+  TC-C  Requirement->Driver serving      -> absent from B.5; representation
+        limitation, NOT a violation
+  TC-D  Principle->Outcome Realization   -> B.5-permitted; semantic review is
+        separate from normative validation
+  TC-Cx Constraint->Goal Realization      -> valid counterexample
+  TC-R1 Stakeholder<->Driver Association -> valid counterexamples
+  TC-R2 Meaning<->Principle/Stakeholder Association -> valid counterexamples
+  TC-R3 Outcome->Outcome Influence       -> valid counterexamples
+  TC-R4 Value<->Stakeholder Association  -> valid counterexamples
 
-The manifest is only read; the model and approved manifest checksums must not
-change. The script writes disposable .archimate files to a temp directory.
+The manifest is only read; its source model and checksum must not change. The
+script writes disposable .archimate files to a temporary directory.
 
 Exit 0 iff all production checks and coherence expectations hold; else 1.
 """
@@ -36,6 +35,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,12 +50,32 @@ NS = 'xmlns:archimate="http://www.archimatetool.com/archimate"'
 
 
 def build_model(name, elements, rels, dup=False):
-    """Build a disposable .archimate model (same fixture builder as the demo)."""
-    e = "".join(f'    <element xsi:type="archimate:{t}" name="{n}" id="{i}"></element>\n'
-                for t, n, i in elements)
-    r = "".join(f'    <element xsi:type="archimate:{t}" name="{n}" id="id-r-{n}" '
-                f'source="{s}" target="{tg}"></element>\n'
-                for t, n, s, tg in rels)
+    """Build a disposable .archimate model (same fixture builder as the demo).
+
+    Element tuples may include a fourth documentation value; relationship
+    tuples may include a fifth rationale/documentation value.
+    """
+    def documentation_xml(text):
+        return f"<documentation>{escape(text)}</documentation>" if text else ""
+
+    element_xml = []
+    for item in elements:
+        typ, element_name, ident = item[:3]
+        documentation = item[3] if len(item) > 3 else ""
+        element_xml.append(
+            f'    <element xsi:type="archimate:{typ}" name="{element_name}" '
+            f'id="{ident}">{documentation_xml(documentation)}</element>\n')
+    e = "".join(element_xml)
+
+    relationship_xml = []
+    for item in rels:
+        typ, relationship_name, source, target = item[:4]
+        rationale = item[4] if len(item) > 4 else ""
+        relationship_xml.append(
+            f'    <element xsi:type="archimate:{typ}" name="{relationship_name}" '
+            f'id="id-r-{relationship_name}" source="{source}" target="{target}">'
+            f'{documentation_xml(rationale)}</element>\n')
+    r = "".join(relationship_xml)
     if dup:
         e += ('    <element xsi:type="archimate:BusinessActor" name="Customer" '
               'id="id-e-customer2"></element>\n')
@@ -279,9 +299,11 @@ def main():
             ck(rc == 0 and j.get("status") == "PASS",
                "fixture: converted manifest validates (PASS, exit 0)",
                raw[:400])
-            ck(j.get("elements") == 29 and j.get("relationships") == 28,
-               "fixture: 29 elements / 28 relationships preserved",
-               f"{j.get('elements')}/{j.get('relationships')}")
+            ck(j.get("elements") == len(manifest["elements"])
+               and j.get("relationships") == len(manifest["relationships"]),
+               "fixture: approved manifest element/relationship counts preserved",
+               f"actual={j.get('elements')}/{j.get('relationships')} "
+               f"expected={len(manifest['elements'])}/{len(manifest['relationships'])}")
             ck(j.get("direct_prohibited") == []
                and j.get("not_in_matrix_or_dangling") == []
                and j.get("possible_duplicate_identities") == [],
@@ -290,50 +312,46 @@ def main():
                 "not_in_matrix": j.get("not_in_matrix_or_dangling"),
                 "duplicates": j.get("possible_duplicate_identities")})
 
-            rels = {(r["source"], r["target"]): r for r in manifest["relationships"]}
-
-            # ---- 7. TC-A: G3 isolated -> warning, not violation ----
-            g3_refs = [rid for rid, r in rels.items()
-                       if r["source"] == "G3" or r["target"] == "G3"]
-            conn_txt = j.get("connectivity", {}).get("warnings", [])
-            ck(not g3_refs,
-               "TC-A: G3 has no incoming/outgoing relationships (isolated)",
-               g3_refs)
-            ck(any("isolated element" in w and "Understand what is under the hood" in w
+            # ---- 7. TC-A: isolated goal -> warning, not violation ----
+            isolated = os.path.join(work, "tc-a-isolated-goal.archimate")
+            open(isolated, "w").write(build_model(
+                "tc-a-isolated-goal",
+                [("Goal", "Isolated valid goal", "tc-a-goal")], []))
+            rc_a, a = validate_json(isolated, "--connectivity")
+            conn_txt = a.get("connectivity", {}).get("warnings", [])
+            ck(rc_a == 0 and a.get("status") == "PASS",
+               "TC-A: isolated valid goal remains normatively valid",
+               a.get("_raw", "")[:400])
+            ck(any("isolated element" in w and "Isolated valid goal" in w
                    for w in conn_txt),
-               "TC-A: connectivity reports G3 as an isolated element (warning)",
+               "TC-A: connectivity reports the isolated goal as a warning",
                conn_txt)
-            ck(not any(p.get("source") == "G3" or p.get("target") == "G3"
-                       for p in j.get("direct_prohibited", [])),
+            ck(a.get("direct_prohibited") == [],
                "TC-A: isolation is NOT reported as a normative violation",
-               j.get("direct_prohibited"))
+               a.get("direct_prohibited"))
 
-            # ---- 8. TC-B: C2->G5 Realization is B.5-permitted (normatively invisible) ----
-            r22 = rels.get(("C2", "G5"))
-            ck(r22 is not None and r22["type"] == "Realization",
-               "TC-B: fixture contains r22 C2 -> G5 Realization",
-               r22)
-            ck(not any(p.get("source") == "C2" and p.get("target") == "G5"
-                       for p in j.get("direct_prohibited", [])),
-               "TC-B: C2->G5 Realization is NOT a B.5 violation (normative-only check passes)",
-               j.get("direct_prohibited"))
+            # ---- 8. TC-B: permitted but semantically mismatched relationship ----
+            tc_b = os.path.join(work, "tc-b-semantic-mismatch.archimate")
+            open(tc_b, "w").write(build_model(
+                "tc-b-semantic-mismatch",
+                [("Constraint", "Audio consumable while walking", "tc-b-constraint"),
+                 ("Goal", "Serve visual learners through a reading edition", "tc-b-goal")],
+                [("RealizationRelationship", "Constraint realizes Goal",
+                  "tc-b-constraint", "tc-b-goal")]))
+            rc_b, b = validate_json(tc_b)
+            ck(rc_b == 0 and b.get("status") == "PASS",
+               "TC-B: permitted-but-mismatched example passes normative validation",
+               b.get("_raw", "")[:400])
+            ck(b.get("direct_prohibited") == [],
+               "TC-B: semantic mismatch is not mislabeled as a B.5 violation",
+               b.get("direct_prohibited"))
             print("  [FINDING] TC-B architectural defect (interpretation, not a "
-                  "normative violation): C2->G5 Realization is B.5-permitted "
-                  "(Constraint is a Requirement subtype; Realization->Goal allowed, "
-                  "Example 19) so it is invisible to normative checks and requires "
-                  "semantic review per the ACRP.")
+                  "normative violation): Constraint->Goal Realization is "
+                  "B.5-permitted, so normative validation cannot determine "
+                  "whether its meaning matches stakeholder intent; semantic "
+                  "review remains required.")
 
-            # ---- 9. TC-C: R3 traceability R3->P4 present, R3->D3 absent; serving not permitted ----
-            r19 = rels.get(("R3", "P4"))
-            r3_to_d3 = [rid for rid, r in rels.items()
-                        if r["source"] == "R3" and r["target"] == "D3"]
-            ck(r19 is not None and r19["type"] == "Realization",
-               "TC-C: fixture contains r19 R3 -> P4 Realization",
-               r19)
-            ck(not r3_to_d3,
-               "TC-C: R3 -> D3 is not a graph relationship (text/properties only)",
-               r3_to_d3)
-            # Matrix check: Requirement->Driver permits association/influence, not serving.
+            # ---- 9. TC-C: R3->P4 is a graph edge; R3->D3 is text-only ----
             matrix_path = os.path.join(HERE, "..", "references",
                                       "relationship_tables.json")
             matrix = json.load(open(matrix_path, encoding="utf-8"))["allowed_relationships"]
@@ -341,23 +359,75 @@ def main():
             for e in matrix:
                 if e["source"] == "Requirement" and e["target"] == "Driver":
                     allowed_rd = set(e["relationships"])
-            ck(allowed_rd is not None and "v" not in allowed_rd,
-               "TC-C: Requirement->Driver serving is not in the B.5 matrix "
-               "(representation limitation, not a fixable graph edge)",
-               allowed_rd)
-            print("  [FINDING] TC-C improvement opportunity / representation "
-                  "limitation (not a violation): R3->P4 is graphized (r19), "
-                  "R3->D3 is text-only; Requirement->Driver serving is not a "
-                  "permitted B.5 combination, so no graph edge can be added "
-                  "without changing the relationship type.")
 
-            # ---- 10. TC-D: P1/P2->O1 Realization ('underpins' rationale) -----
-            # B.5 permits Principle->Outcome Association/Influence/Realization;
-            # the rationale says 'underpins', so this is a quality warning /
-            # possible architectural defect pending intent confirmation, NOT a
-            # normative violation (architectural-coherence.md Case D).
-            r13 = rels.get(("P1", "O1"))
-            r14 = rels.get(("P2", "O1"))
+            tc_c = os.path.join(work, "tc-c-traceability.archimate")
+            tc_c_model = build_model(
+                "tc-c-traceability",
+                [("Requirement", "Requirement R3", "tc-c-r3",
+                  "Traceability claim: realizes Principle P4; serves Driver D3."),
+                 ("Principle", "Principle P4", "tc-c-p4"),
+                 ("Driver", "Driver D3", "tc-c-d3")],
+                [("RealizationRelationship", "R3 realizes P4",
+                  "tc-c-r3", "tc-c-p4")])
+            with open(tc_c, "w", encoding="utf-8") as fh:
+                fh.write(tc_c_model)
+            tc_c_root = ET.fromstring(tc_c_model)
+            tc_c_elements = tc_c_root.findall("element")
+            r3 = next((e for e in tc_c_elements if e.get("id") == "tc-c-r3"), None)
+            r3_documentation = r3.findtext("documentation", "") if r3 is not None else ""
+            tc_c_edges = [
+                (e.get("source"), e.get("target"),
+                 e.get("{http://www.w3.org/2001/XMLSchema-instance}type", ""))
+                for e in tc_c_elements if e.get("source") and e.get("target")]
+            tc_c_pattern = (
+                "realizes Principle P4" in r3_documentation
+                and "serves Driver D3" in r3_documentation
+                and ("tc-c-r3", "tc-c-p4", "archimate:RealizationRelationship")
+                    in tc_c_edges
+                and not any(source == "tc-c-r3" and target == "tc-c-d3"
+                            for source, target, _ in tc_c_edges))
+            ck(tc_c_pattern,
+               "TC-C: R3->P4 is graphified while the claimed R3->D3 traceability is text-only",
+               {"documentation": r3_documentation, "edges": tc_c_edges})
+            ck(allowed_rd == {"association", "influence"},
+               "TC-C: Requirement->Driver permits only Association/Influence",
+               allowed_rd)
+            rc_c, c = validate_json(tc_c)
+            ck(rc_c == 0 and c.get("status") == "PASS"
+               and c.get("direct_prohibited") == [],
+               "TC-C: production validator accepts the traceability gap as non-normative",
+               {"exit": rc_c, "status": c.get("status"),
+                "prohibited": c.get("direct_prohibited")})
+            print("  [FINDING] TC-C improvement opportunity / representation "
+                  "limitation (not a violation): the model documents R3->D3 "
+                  "traceability but has no graph edge; B.5 permits only "
+                  "Association and Influence, not Serving, for Requirement->Driver.")
+
+            # ---- 10. TC-D: Principle->Outcome Realization is permitted -----
+            tc_d = os.path.join(work, "tc-d-principle-outcome.archimate")
+            tc_d_model = build_model(
+                "tc-d-principle-outcome",
+                [("Principle", "Principle P", "tc-d-principle"),
+                 ("Outcome", "Outcome O", "tc-d-outcome")],
+                [("RealizationRelationship", "Principle realizes Outcome",
+                  "tc-d-principle", "tc-d-outcome",
+                  "Rationale: Principle P underpins Outcome O.")])
+            with open(tc_d, "w", encoding="utf-8") as fh:
+                fh.write(tc_d_model)
+            tc_d_root = ET.fromstring(tc_d_model)
+            tc_d_relationship = next(
+                (e for e in tc_d_root.findall("element")
+                 if e.get("source") == "tc-d-principle"
+                 and e.get("target") == "tc-d-outcome"), None)
+            tc_d_rationale = (tc_d_relationship.findtext("documentation", "")
+                              if tc_d_relationship is not None else "")
+            rationale_has_trigger = (
+                "underpins" in tc_d_rationale
+                and tc_d_relationship is not None
+                and tc_d_relationship.get(
+                    "{http://www.w3.org/2001/XMLSchema-instance}type", ""
+                ).endswith("RealizationRelationship"))
+            rc_d, d = validate_json(tc_d)
             matrix_path = os.path.join(HERE, "..", "references",
                                       "relationship_tables.json")
             matrix = json.load(open(matrix_path, encoding="utf-8"))["allowed_relationships"]
@@ -365,54 +435,71 @@ def main():
             for e in matrix:
                 if e["source"] == "Principle" and e["target"] == "Outcome":
                     allowed_po = set(e["relationships"])
-            ck(r13 is not None and r13["type"] == "Realization"
-               and r14 is not None and r14["type"] == "Realization",
-               "TC-D: fixture contains r13 P1->O1 and r14 P2->O1 Realization",
-               {"P1->O1": r13, "P2->O1": r14})
-            ck("realization" in (allowed_po or set()),
-               "TC-D: Principle->Outcome Realization is B.5-permitted",
-               allowed_po)
-            ck(not any(p.get("source") == "P1" and p.get("target") == "O1"
-                       for p in j.get("direct_prohibited", []))
-               and not any(p.get("source") == "P2" and p.get("target") == "O1"
-                           for p in j.get("direct_prohibited", [])),
-               "TC-D: P1/P2->O1 Realization is NOT a normative violation",
-               j.get("direct_prohibited"))
-            print("  [FINDING] TC-D quality warning / possible architectural "
-                  "defect pending intent confirmation (not a normative "
-                  "violation): P1/P2->O1 Realization is B.5-permitted, but "
-                  "the rationale says the principles 'underpin' the outcome; "
-                  "if 'underpins' is intended, Association/Influence may be "
-                  "more appropriate (r15 P4->O5 uses 'realises'). No defect "
-                  "until intent is confirmed.")
+            ck(allowed_po is not None and "realization" in allowed_po
+               and rationale_has_trigger,
+               "TC-D: permitted Principle->Outcome Realization has the stated 'underpins' rationale",
+               {"allowed": allowed_po, "rationale": tc_d_rationale})
+            ck(rc_d == 0 and d.get("status") == "PASS",
+               "TC-D: permitted Principle->Outcome Realization passes production validation",
+               d.get("_raw", "")[:400])
+            ck(d.get("direct_prohibited") == [],
+               "TC-D: potential semantic mismatch is NOT a normative violation",
+               d.get("direct_prohibited"))
+            if rationale_has_trigger:
+                print("  [FINDING] TC-D quality warning / possible architectural "
+                      "defect pending intent confirmation (not a normative "
+                      "violation): the recorded rationale says the principle "
+                      "'underpins' the outcome, while the relationship is "
+                      "Realization; confirm intent instead of inferring it from B.5.")
+
 
             # ---- 11. Valid counterexamples accepted (TC-Cx, TC-R1..R4) ----
-            expected = {
-                ("C1", "G1"): "TC-Cx Constraint->Goal Realization (C1->G1)",
-                ("S1", "D1"): "TC-R1 Stakeholder->Driver Association",
-                ("S1", "D2"): "TC-R1 Stakeholder->Driver Association",
-                ("S1", "D3"): "TC-R1 Stakeholder->Driver Association",
-                ("S2", "D1"): "TC-R1 Stakeholder->Driver Association",
-                ("M1", "P3"): "TC-R2 Meaning->Principle Association",
-                ("M1", "S1"): "TC-R2 Meaning->Stakeholder Association",
-                ("O1", "O2"): "TC-R3 Outcome->Outcome Influence",
-                ("O2", "O3"): "TC-R3 Outcome->Outcome Influence",
-                ("V1", "S1"): "TC-R4 Value->Stakeholder Association",
-                ("V1", "S2"): "TC-R4 Value->Stakeholder Association",
-            }
-            bad = []
-            for (src, tgt), label in expected.items():
-                r = rels.get((src, tgt))
-                if r is None:
-                    bad.append(f"missing {label}")
-                elif any(p.get("source") == src and p.get("target") == tgt
-                         for p in j.get("direct_prohibited", [])):
-                    bad.append(f"prohibited {label}")
-            ck(not bad,
-               "valid counterexamples (TC-Cx, TC-R1..TC-R4) are accepted, not flagged",
-               bad)
-            print("  [INFO] valid counterexamples accepted with no coherence finding: "
-                  + ", ".join(expected.values()))
+            counterexample = os.path.join(work, "valid-counterexamples.archimate")
+            open(counterexample, "w").write(build_model(
+                "valid-counterexamples",
+                [("Constraint", "Constraint C1", "tc-cx-constraint"),
+                 ("Goal", "Goal G1", "tc-cx-goal"),
+                 ("Stakeholder", "Stakeholder S1", "tc-r1-s1"),
+                 ("Stakeholder", "Stakeholder S2", "tc-r1-s2"),
+                 ("Driver", "Driver D1", "tc-r1-d1"),
+                 ("Driver", "Driver D2", "tc-r1-d2"),
+                 ("Driver", "Driver D3", "tc-r1-d3"),
+                 ("Meaning", "Meaning M1", "tc-r2-meaning"),
+                 ("Principle", "Principle P3", "tc-r2-principle"),
+                 ("Outcome", "Outcome O1", "tc-r3-o1"),
+                 ("Outcome", "Outcome O2", "tc-r3-o2"),
+                 ("Outcome", "Outcome O3", "tc-r3-o3"),
+                 ("Value", "Value V1", "tc-r4-value")],
+                [("RealizationRelationship", "C1 realizes G1",
+                  "tc-cx-constraint", "tc-cx-goal"),
+                 ("AssociationRelationship", "S1 concerns D1", "tc-r1-s1", "tc-r1-d1"),
+                 ("AssociationRelationship", "S1 concerns D2", "tc-r1-s1", "tc-r1-d2"),
+                 ("AssociationRelationship", "S1 concerns D3", "tc-r1-s1", "tc-r1-d3"),
+                 ("AssociationRelationship", "S2 concerns D1", "tc-r1-s2", "tc-r1-d1"),
+                 ("AssociationRelationship", "M1 associates P3", "tc-r2-meaning", "tc-r2-principle"),
+                 ("AssociationRelationship", "M1 associates S1", "tc-r2-meaning", "tc-r1-s1"),
+                 ("InfluenceRelationship", "O1 influences O2", "tc-r3-o1", "tc-r3-o2"),
+                 ("InfluenceRelationship", "O2 influences O3", "tc-r3-o2", "tc-r3-o3"),
+                 ("AssociationRelationship", "V1 associates S1", "tc-r4-value", "tc-r1-s1"),
+                 ("AssociationRelationship", "V1 associates S2", "tc-r4-value", "tc-r1-s2")]))
+            rc_valid, valid_j = validate_json(counterexample)
+            ck(rc_valid == 0 and valid_j.get("status") == "PASS"
+               and valid_j.get("elements") == 13
+               and valid_j.get("relationships") == 11
+               and valid_j.get("direct_prohibited") == []
+               and valid_j.get("not_in_matrix_or_dangling") == []
+               and valid_j.get("possible_duplicate_identities") == [],
+               "valid ACRP counterexamples pass the production validator without normative flags",
+               {"status": valid_j.get("status"), "exit": rc_valid,
+                "elements": valid_j.get("elements"),
+                "relationships": valid_j.get("relationships"),
+                "prohibited": valid_j.get("direct_prohibited"),
+                "not_in_matrix_or_dangling": valid_j.get("not_in_matrix_or_dangling"),
+                "duplicates": valid_j.get("possible_duplicate_identities")})
+            print("  [INFO] valid counterexamples accepted with no normative "
+                  "finding: Constraint->Goal Realization, Stakeholder<->Driver "
+                  "Association, Meaning associations, Outcome->Outcome Influence, "
+                  "and Value<->Stakeholder Association.")
 
     print(f"\n== production/coherence regression: {checks - fails}/{checks} checks passed ==")
     print(json.dumps({"checks": checks, "passed": checks - fails,
