@@ -1,0 +1,242 @@
+{
+  "spec": "ArchiMate 3.2 Specification (The Open Group Standard C226, 2022/2023), Appendix B.2-B.4 — VERIFIED against authoritative C226.PDF; rules DR1-DR8/PDR1-PD12 and B.4 restrictions as specified in 3.2",
+  "source_pdf": "/home/sjefsharp/Documents/architecture/references/ArchiMate 3.1 Specification.pdf",
+  "target_language_version": "ArchiMate 3.2 (installed Archi 5.8.0 supports 3.2 per upstream)",
+  "normative_verification_status": "VERIFIED against authoritative ArchiMate 3.2 (C226.PDF, 207 pp): DR1-DR8 and PDR1-PD11 identical to 3.1; PDR12 (grouping potential) is NEW in 3.2 (B.3.5); B.4 restrictions now the authoritative explicit 3.2 list. Matrix relationship_tables.json reconciled separately.",
+  "description": "Machine-readable relationship derivation rules and restrictions. Notation: p(a,b):R = relationship p from concept a (source) to concept b (target) of type R.",
+  "domains": [
+    "Motivation",
+    "Strategy",
+    "Core",
+    "Implementation & Migration"
+  ],
+  "core_note": "Core includes Business, Application, Technology layers, physical elements, and the Location element.",
+  "structural_strength_order": [
+    "realization",
+    "assignment",
+    "aggregation",
+    "composition"
+  ],
+  "dependency_strength_order": [
+    "association",
+    "influence",
+    "access",
+    "serving"
+  ],
+  "valid_derivations": [
+    {
+      "id": "DR1",
+      "name": "Transitivity of Specialization",
+      "section": "B.2.1",
+      "rule": "If p(a,b):S and q(b,c):S exist with S=Specialization, then r(a,c):S can be derived.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR2",
+      "name": "Derivation Between Structural Relationships",
+      "section": "B.2.2",
+      "rule": "If p(a,b):S and q(b,c):T exist with S,T structural, then r(a,c):U can be derived where U is the weakest of S and T.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR3",
+      "name": "Derivation Between Structural and Dependency Relationships (in line)",
+      "section": "B.2.3",
+      "rule": "If p(a,b):S (S structural) and q(b,c):T (T dependency) exist, then r(a,c):T can be derived.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR4",
+      "name": "Derivation Between Opposing Structural and Dependency Relationships",
+      "section": "B.2.3",
+      "rule": "If p(a,b):S (S structural) and q(c,b):T (T dependency) exist, then r(c,a):T can be derived.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR5",
+      "name": "Derivation Between Structural and Dynamic Relationships",
+      "section": "B.2.4",
+      "rule": "If p(a,b):S (S structural) and q(b,c):T (T dynamic) exist, then r(a,c):T can be derived.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR6",
+      "name": "Derivation Between Structural and Flow Relationships (opposing)",
+      "section": "B.2.4",
+      "rule": "If p(a,b):S (S structural) and q(c,b):T (T=Flow) exist, then r(c,a):T can be derived.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR7",
+      "name": "Derivation Between Structural and Triggering Relationships",
+      "section": "B.2.4",
+      "rule": "If p(a,b):S (S=Triggering) and q(b,c):T (T structural) exist, then r(a,c):S can be derived.",
+      "certainty": "valid"
+    },
+    {
+      "id": "DR8",
+      "name": "Derivation Between Triggering Relationships",
+      "section": "B.2.4",
+      "rule": "If p(a,b):S and q(b,c):S exist with S=Triggering, then r(a,c):S can be derived.",
+      "certainty": "valid"
+    }
+  ],
+  "potential_derivations": [
+    {
+      "id": "PDR1",
+      "section": "B.3.1",
+      "rule": "If p(a,b):S (S=Specialization) and q(b,c):T (T structural/dependency/dynamic) exist, then r(a,c):T might be derived.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR2",
+      "section": "B.3.1",
+      "rule": "If p(a,b):S (S=Specialization) and q(c,b):T (T structural/dependency/dynamic) exist, then r(c,a):T might be derived.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR3",
+      "section": "B.3.1",
+      "rule": "If p(a,b):S (S=Specialization) and q(a,c):T (T structural/dependency/dynamic) exist, then r(b,c):T might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR4",
+      "section": "B.3.1",
+      "rule": "If p(a,b):S (S=Specialization) and q(c,a):T (T structural/dependency/dynamic) exist, then r(c,b):T might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR5",
+      "section": "B.3.2",
+      "rule": "If p(a,b):S (S structural) and q(c,a):T (T dependency) exist, then r(c,b):T might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR6",
+      "section": "B.3.2",
+      "rule": "If p(a,b):S (S structural) and q(a,c):T (T dependency) exist, then r(b,c):T might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR7",
+      "section": "B.3.3",
+      "rule": "If p(a,b):S and q(b,c):T exist with S,T dependency, then r(a,c):U might be derivable where U is the weakest of S and T.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR8",
+      "section": "B.3.4",
+      "rule": "If p(a,b):S (S=Flow) and q(b,c):T (T structural) exist, then r(a,c):S might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR9",
+      "section": "B.3.4",
+      "rule": "If p(a,b):S (S structural) and q(a,c):T (T dynamic) exist, then r(b,c):T might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR10",
+      "section": "B.3.4",
+      "rule": "If p(a,b):S and q(b,c):S exist with S=Flow, then r(a,c):S might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR11",
+      "section": "B.3.4",
+      "rule": "If p(a,b):S (S=Triggering) and q(c,b):T (T structural) exist, then r(a,c):S might be derivable.",
+      "certainty": "potential"
+    },
+    {
+      "id": "PDR12",
+      "section": "B.3.5",
+      "rule": "If p(b,a):S (S=Aggregation or Composition) and q(b,c):T (T=Realization or Assignment), with b a Grouping element, then r(a,c):T might be derivable, only if the metamodel allows T from a to c.",
+      "certainty": "potential"
+    }
+  ],
+  "restrictions": [
+    {
+      "id": "R1",
+      "section": "B.4",
+      "rule": "a in {Implementation and Migration, Core, Strategy} and b in Motivation: S must be Assignment, Realization, Influence, or Association (other S not derivable)."
+    },
+    {
+      "id": "R2",
+      "section": "B.4",
+      "rule": "a in Motivation and b in {Implementation and Migration, Core, Strategy}: S must be Association (other S not derivable)."
+    },
+    {
+      "id": "R3",
+      "section": "B.4",
+      "rule": "a in {Implementation and Migration, Core} and b in Strategy: S must be Realization or Association."
+    },
+    {
+      "id": "R4",
+      "section": "B.4",
+      "rule": "a in Strategy and b in {Implementation and Migration, Core}: S must be Association."
+    },
+    {
+      "id": "R5",
+      "section": "B.4",
+      "rule": "a in Implementation and Migration and b in Core: S must be Realization or Association."
+    },
+    {
+      "id": "R6",
+      "section": "B.4",
+      "rule": "a in Core and b in Implementation and Migration: S must be Assignment or Association."
+    },
+    {
+      "id": "R7",
+      "section": "B.4",
+      "rule": "a in {Grouping, Location, Plateau} and b in Relationships: S must be Composition, Aggregation, or Association."
+    },
+    {
+      "id": "R8",
+      "section": "B.4",
+      "rule": "a not in {Grouping, Location, Plateau} and b in Relationships: S must be Association."
+    },
+    {
+      "id": "R9",
+      "section": "B.4",
+      "rule": "a in Relationships: S must be Association."
+    },
+    {
+      "id": "R10",
+      "section": "B.4",
+      "rule": "S is Influence and b is not in Motivation."
+    },
+    {
+      "id": "R11",
+      "section": "B.4",
+      "rule": "S is Access and b is not a Passive Structure Element."
+    },
+    {
+      "id": "R12",
+      "section": "B.4",
+      "rule": "a not Passive Structure, b Passive Structure, and S not in {Access, Assignment, Association}."
+    },
+    {
+      "id": "R13",
+      "section": "B.4",
+      "rule": "a Passive Structure and b Passive Structure, and S not in {Realization, Association}."
+    },
+    {
+      "id": "R14",
+      "section": "B.4",
+      "rule": "a Passive Structure and b not Passive Structure, and S not in {Realization, Influence, Association}."
+    },
+    {
+      "id": "R15",
+      "section": "B.4",
+      "rule": "with c the third element (original relations q(a,c):T and r(c,b):U): derivation not allowed if domain(c) differs from domains of both a and b, unless a in Implementation and Migration, c in Core, and b in Motivation or Strategy."
+    },
+    {
+      "id": "R16",
+      "section": "B.4",
+      "rule": "a in Implementation and Migration, b in Motivation or Strategy, and c is Location or Grouping."
+    }
+  ],
+  "grouping_exemption": "Derivation rules do not work on relationships with grouping, or between core elements and motivation/strategy/I&M elements, with the exception of realization and influence relationships (B.1).",
+  "note": "Never assume an indirect connection is automatically a valid derived relationship. Never confuse a potential derivation with a guaranteed valid derivation. Preserve traceability from each derived relationship to its source elements, relationships, and rule."
+}

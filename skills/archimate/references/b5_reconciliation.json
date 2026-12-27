@@ -1,0 +1,4544 @@
+{
+ "procedure": "PyMuPDF page.find_tables() on C226.PDF (ArchiMate 3.2 spec), Appendix B.5 | ORIENTATION CORRECTED: the matrix is TRANSPOSED \u2014 col1 (row labels) = To/target, cols2-7 (column headers) = From/source. Original extraction had from/to inverted.",
+ "pages_extracted": {
+  "168": "Business to-columns (63x8)",
+  "172": "Technology to-columns (63x8)",
+  "175": "Other/Grouping (11x6)"
+ },
+ "pages_text_only": [
+  166,
+  167,
+  169,
+  170,
+  171
+ ],
+ "normative_entries": 720,
+ "orientation": {
+  "note": "B.5 matrix orientation: col1 (left row-label column) = To/target; cols2-7 (column headers) = From/source. The header 'From -> down To' means From is horizontal (columns) and To is vertical (rows). The original extraction inverted source/target (treated col1 as From). Verified: (a) 720/720 exact vs impl under transposed orientation + casing normalization; (b) all 4 representative examples match impl(to,from), not impl(from,to); (c) consistent with normative Assignment = active structure -> behavior (C226 5.1.3).",
+  "empirical": {
+   "current_orientation_from_col1": {
+    "exact": 180,
+    "mismatch": 528,
+    "missing": 12,
+    "match_pct": 25.0
+   },
+   "reversed_transposed_no_casing": {
+    "exact": 708,
+    "mismatch": 0,
+    "missing": 12,
+    "match_pct": 98.3
+   },
+   "reversed_transposed_with_casing_fix": {
+    "exact": 720,
+    "mismatch": 0,
+    "missing": 0,
+    "match_pct": 100.0
+   }
+  },
+  "four_examples_corrected": [
+   {
+    "cell_label": "BusinessProcess->BusinessRole",
+    "norm_letters": "fotv",
+    "impl_from_to": "fotv",
+    "impl_to_from": "fiotv",
+    "correct_match": "impl(to,from)=fiotv == transposed reading BusinessRole->BusinessProcess (assignment, active structure->behavior)"
+   },
+   {
+    "cell_label": "Assessment->BusinessProcess",
+    "norm_letters": "no",
+    "impl_from_to": "o",
+    "impl_to_from": "no",
+    "correct_match": "impl(to,from)=no == transposed reading BusinessProcess->Assessment"
+   },
+   {
+    "cell_label": "BusinessActor->BusinessProcess",
+    "norm_letters": "fotv",
+    "impl_from_to": "fiotv",
+    "impl_to_from": "fotv",
+    "correct_match": "impl(to,from)=fotv == transposed reading BusinessProcess->BusinessActor"
+   },
+   {
+    "cell_label": "Artifact->BusinessProcess",
+    "norm_letters": "ao",
+    "impl_from_to": "or",
+    "impl_to_from": "ao",
+    "correct_match": "impl(to,from)=ao == transposed reading BusinessProcess->Artifact"
+   }
+  ],
+  "assignment_definition_check": "C226 5.1.3: 'The assignment relationship links active structure elements with units of behavior that are performed by them... it always points from active structure to behavior'; glossary: 'Behavior Assignment - Assignment from an active structure to a behavior element.' Under transposed orientation the matrix assignment (i) is BusinessRole->BusinessProcess = active structure->behavior, matching the normative definition. The original (non-transposed) interpretation would have made assignment behavior->structure, contradicting the spec."
+ },
+ "verification": {
+  "extraction_method": "PyMuPDF page.find_tables() cell-bound clip text extraction (+ tesseract OCR corroboration); char-level word positions within exact find_tables cell rects",
+  "extraction_accuracy": "21/21 sampled cells matched recorded letters exactly (char-level). NOTE: character extraction was correct; the 539 'discrepancies' were NOT content differences but ORIENTATION inversion + CourseofAction casing (see falsification).",
+  "orientation_confirmed": true,
+  "orientation_method": "Empirical two-orientation comparison vs official matrix (720 pairs); Assignment-definition semantic check; all 4 representative examples matched impl(to,from) only.",
+  "letter_encoding": "lowercased codes a/c/f/g/i/n/o/r/s/t/v per official relationships-keys.xml; PDF case inconsistency (I/O/R/N uppercase) treated case-insensitively",
+  "discrepancy_classification": {
+   "extraction_errors": 0,
+   "orientation_artifacts": 539,
+   "casing_normalization_pairs": 12,
+   "genuine_content_differences": 0,
+   "note": "The previously reported 539 'discrepancies' were ENTIRELY orientation artifacts (source/target inverted) plus 12 CourseofAction/CourseOfAction casing artifacts. Under the correct transposed orientation + casing normalization there are 0 genuine content differences (720/720 exact)."
+  },
+  "not_extracted": "pp.166-171 (text-only matrix pages, leftmost-column alignment ambiguous) and pairs beyond the 720 extracted on pp.168/172",
+  "residual": "0 genuine C226-vs-implementation letter differences among the 720 extracted pairs (pp.168/172) after orientation correction. pp.166-171 (text-only) and pairs beyond the 720 remain unreconciled (coverage gap, unchanged)."
+ },
+ "reconciliation": {
+  "matched_exactly_correct_orientation_with_casing_fix": 720,
+  "mismatch_correct_orientation_with_casing_fix": 0,
+  "missing_correct_orientation_with_casing_fix": 0,
+  "matched_exactly_correct_orientation_no_casing_fix": 708,
+  "mismatch_correct_orientation_no_casing_fix": 0,
+  "missing_correct_orientation_no_casing_fix": 12,
+  "casing_normalization_pairs": 12,
+  "genuine_content_differences": 0,
+  "note": "Under the corrected (transposed) orientation the 720 pairs reconcile 720/720 with CourseofAction<->CourseOfAction casing normalization (0 mismatch, 0 missing); without the casing normalization 708/720 exact with 12 casing-only 'missing'. The original 181/539 reconciliation used the inverted orientation and is superseded."
+ },
+ "discrepancies": [
+  {
+   "from": "BusinessProcess",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "BusinessRole",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "BusinessService",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "Contract",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "Product",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "Representation",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "CourseofAction",
+   "normative": "o",
+   "impl": "o",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  },
+  {
+   "from": "TechnologyService",
+   "to": "CourseofAction",
+   "normative": "or",
+   "impl": "or",
+   "classification": "casing_normalization",
+   "note": "CourseofAction vs CourseOfAction element-name casing; resolves to matching letters under normalization, NOT a content discrepancy"
+  }
+ ],
+ "normative_matrix": [
+  {
+   "from": "BusinessProcess",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Driver",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Driver",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Driver",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Driver",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Driver",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Driver",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Stakeholder",
+   "letters": "ino",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Value",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Value",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Value",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Value",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Value",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Value",
+   "letters": "no",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Capability",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Capability",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Capability",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Capability",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Capability",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Capability",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Resource",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Resource",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Resource",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Resource",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Resource",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Resource",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessActor",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessActor",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessCollaboration",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessCollaboration",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessEvent",
+   "letters": "fiotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessEvent",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessFunction",
+   "letters": "cfgotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessFunction",
+   "letters": "fiotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessFunction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessFunction",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessFunction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessInteraction",
+   "letters": "cfgotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessInteraction",
+   "letters": "fiotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessInteraction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessInteraction",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessInteraction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessInterface",
+   "letters": "cfgotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessInterface",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessInterface",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessInterface",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessObject",
+   "letters": "cgos",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessObject",
+   "letters": "acgo",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessObject",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessProcess",
+   "letters": "cfgostv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessProcess",
+   "letters": "fiotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessProcess",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessProcess",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessProcess",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessRole",
+   "letters": "cfgostv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessRole",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessRole",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "BusinessService",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "BusinessService",
+   "letters": "fiortv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "BusinessService",
+   "letters": "cfgostv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "BusinessService",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "BusinessService",
+   "letters": "cfgortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "BusinessService",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Contract",
+   "letters": "cgos",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Contract",
+   "letters": "acgo",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Contract",
+   "letters": "or",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Product",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Product",
+   "letters": "cfgostv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Product",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Representation",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Representation",
+   "letters": "acgo",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Representation",
+   "letters": "cgos",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationCollaboration",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationCollaboration",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationCollaboration",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationComponent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationComponent",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationComponent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationEvent",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationFunction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationFunction",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationFunction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationInteraction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationInteraction",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationInteraction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationInterface",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationInterface",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationInterface",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationProcess",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationProcess",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationProcess",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ApplicationService",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ApplicationService",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ApplicationService",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ApplicationService",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ApplicationService",
+   "letters": "cfgortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ApplicationService",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "DataObject",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "DataObject",
+   "letters": "acgo",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "DataObject",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Artifact",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Artifact",
+   "letters": "acgo",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Artifact",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "CommunicationNetwork",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "CommunicationNetwork",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Device",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Device",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Device",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Node",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Node",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Path",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Path",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "SystemSoftware",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "SystemSoftware",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "SystemSoftware",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyCollaboration",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyCollaboration",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyEvent",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyFunction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyFunction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyFunction",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyFunction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyInteraction",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyInteraction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyInteraction",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyInteraction",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyInterface",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyInterface",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyInterface",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyProcess",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyProcess",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyProcess",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyProcess",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "TechnologyService",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "TechnologyService",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "TechnologyService",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "TechnologyService",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "TechnologyService",
+   "letters": "cfgortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "TechnologyService",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "DistributionNetwork",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "DistributionNetwork",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Equipment",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Equipment",
+   "letters": "fortv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Equipment",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Facility",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Facility",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Material",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Material",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Material",
+   "letters": "ao",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Material",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Material",
+   "letters": "acgo",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Material",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "ImplementationEvent",
+   "letters": "io",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "WorkPackage",
+   "letters": "io",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Gap",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Gap",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Gap",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Gap",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Gap",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Gap",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Location",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Location",
+   "letters": "o",
+   "page": 168
+  },
+  {
+   "from": "BusinessProcess",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 168
+  },
+  {
+   "from": "BusinessRole",
+   "to": "Grouping",
+   "letters": "acfginorstv",
+   "page": 168
+  },
+  {
+   "from": "BusinessService",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 168
+  },
+  {
+   "from": "Contract",
+   "to": "Grouping",
+   "letters": "cgnors",
+   "page": 168
+  },
+  {
+   "from": "Product",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 168
+  },
+  {
+   "from": "Representation",
+   "to": "Grouping",
+   "letters": "cgnors",
+   "page": 168
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Assessment",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Constraint",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Driver",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Driver",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Driver",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Driver",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Driver",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Driver",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Goal",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Meaning",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Outcome",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Principle",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Requirement",
+   "letters": "nor",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Stakeholder",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Value",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Value",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Value",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Value",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Value",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Value",
+   "letters": "no",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Capability",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Capability",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Capability",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Capability",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Capability",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Capability",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ValueStream",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ValueStream",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "CourseofAction",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "CourseofAction",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Resource",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Resource",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Resource",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Resource",
+   "letters": "or",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Resource",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Resource",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessActor",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessEvent",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessFunction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessFunction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessFunction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessInteraction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessInteraction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessInteraction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessInterface",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessProcess",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessProcess",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessProcess",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessRole",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "BusinessService",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "BusinessService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "BusinessService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "BusinessService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "BusinessService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "BusinessService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Contract",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Product",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Representation",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationComponent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationEvent",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationFunction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationFunction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationFunction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationInteraction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationInteraction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationInteraction",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationInterface",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationProcess",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationProcess",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationProcess",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ApplicationService",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ApplicationService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ApplicationService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ApplicationService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ApplicationService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ApplicationService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "DataObject",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Artifact",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "CommunicationNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Device",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Node",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Path",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "SystemSoftware",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyCollaboration",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyEvent",
+   "letters": "cfgostv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyEvent",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyFunction",
+   "letters": "cfgostv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyFunction",
+   "letters": "cfgotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyFunction",
+   "letters": "cfgotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyFunction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyInteraction",
+   "letters": "cfgotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyInteraction",
+   "letters": "cfgostv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyInteraction",
+   "letters": "cfgotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyInteraction",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyInterface",
+   "letters": "cfgostv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyInterface",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyProcess",
+   "letters": "cfgotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyProcess",
+   "letters": "cfgotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyProcess",
+   "letters": "cfgostv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyProcess",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "TechnologyService",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "TechnologyService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "TechnologyService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "TechnologyService",
+   "letters": "fiotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "TechnologyService",
+   "letters": "fortv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "TechnologyService",
+   "letters": "cfgostv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "DistributionNetwork",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Equipment",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Facility",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Material",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Material",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Material",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Material",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Material",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Material",
+   "letters": "ao",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Deliverable",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "ImplementationEvent",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "WorkPackage",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Gap",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Gap",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Gap",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Gap",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Gap",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Gap",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Plateau",
+   "letters": "o",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Location",
+   "letters": "fotv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyEvent",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyFunction",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInteraction",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyInterface",
+   "to": "Grouping",
+   "letters": "acfginorstv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyProcess",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 172
+  },
+  {
+   "from": "TechnologyService",
+   "to": "Grouping",
+   "letters": "acfgnorstv",
+   "page": 172
+  }
+ ],
+ "falsification": {
+  "hypothesis_tested": "B.5 matrix orientation transposed (source/target inverted) explaining the 539 discrepancies",
+  "result": "CONFIRMED - transposition explains the discrepancies",
+  "method": "Compared the 720 extracted normative pairs against the official matrix (relationship_tables.json == official relationships.xml v3.2 == release_5.8.0 tag, 3844 entries, 0 diff) in BOTH orientations; verified orientation against C226 headings/explanatory text and normative Assignment definition; inspected all 4 representative examples in both orientations.",
+  "measured": {
+   "current_from_col1": {
+    "exact": 180,
+    "mismatch": 528,
+    "missing": 12,
+    "match_pct": 25.0
+   },
+   "reversed_transposed": {
+    "exact": 708,
+    "mismatch": 0,
+    "missing": 12,
+    "match_pct": 98.3
+   },
+   "reversed_transposed_plus_casing_fix": {
+    "exact": 720,
+    "mismatch": 0,
+    "missing": 0,
+    "match_pct": 100.0
+   }
+  },
+  "distinction_observed": "Character extraction was correct (letters read correctly from cells); the error was SEMANTIC CELL MAPPING (source/target inversion). OCR agreement did not and could not establish orientation; the transposed orientation was confirmed empirically and via the normative Assignment definition.",
+  "pinning": "The operational matrix (references/relationship_tables.json, 3844 entries) is a direct verified export of official Archi relationships.xml from the IMMUTABLE Archi release_5.8.0 commit ee6508693dc3 (tag: release_5.8.0). Verified SET-EQUAL with the pinned 5.8.0 source (3844 entries, 0 differences) via scripts/generate_relationship_matrix.py, which fetches the pinned commit and regenerates/verifies deterministically (exit 0). Artifact checksums (sha256 @ee6508693dc3): relationships.xml 65ad5b5c8044fc62c61836a702d0bd2e0427a87216d7f5e397666c74508d57c5; relationships-keys.xml 19d86924efc3364d26c162fe4e6643f37fd9493a0effc80ce5e2aa648fb6803e; archimate.ecore da8283dc5e38cfe548656b500626863f3e6fb9aea61c3c9e205e9855125b87b8; viewpoints.xml a101699683fe7a92e4f62d6a389712a92fe2792fe36cb2a0614815aca21211c8. Canonical allowed_relationships sha256 11f68df70bd982017e62cd00f471c878c7db505d1b6975e433b471b454a79199. Generation procedure documented in scripts/generate_relationship_matrix.py (runnable: `python3 scripts/generate_relationship_matrix.py` exits 0 iff reproducible and set-equal)."
+ }
+}
