@@ -240,7 +240,7 @@ reproducibility_message() {
 }
 
 contract_selftest() {
-  local parent canonical root owner name header status helper iso_root iso_token iso_rc suite_script sig_a sig_b
+  local parent canonical root owner name header status helper iso_root iso_token iso_rc suite_script sig_a sig_b native_script
   for tool in realpath mktemp stat id python3 grep sed rm mkdir dirname bash; do
     command -v "$tool" >/dev/null 2>&1 || { echo "SELFTEST BLOCKED: missing command $tool" >&2; exit 2; }
   done
@@ -257,6 +257,10 @@ contract_selftest() {
   trap 'case "${SELFTEST_ROOT:-}" in "${SELFTEST_PARENT:-/}/verify-contracts."*) rm -rf -- "$SELFTEST_ROOT";; esac' EXIT
   umask 077
   helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/verify-isolation.sh"
+  native_script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/verify-archi-cli.sh"
+  if ! bash "$native_script" --t10-guard-selftest; then
+    echo "SELFTEST FAIL: T10 downstream-output absence contract rejected" >&2; exit 1
+  fi
   iso_root="$root/invalid-archi-root"; iso_token="invalid-archi-selftest-token"
   mkdir -m 700 -- "$iso_root" || { echo "SELFTEST FAIL: cannot create isolation fixture root" >&2; exit 1; }
   printf '%s' "$iso_token" > "$iso_root/.archi-verify.owner"

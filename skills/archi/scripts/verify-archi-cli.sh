@@ -44,7 +44,31 @@ t10_guard() {
   printf '%s' "$out" | grep -qE 'Could not load model|SAXParseException|IOException|PolyglotException|Error'
 }
 
-# This selftest exercises only the guard predicate; it performs no Archi/JVM
+status_unsafe() {
+  local ec="$1"
+  [ "$ec" = "124" ] || [ "$ec" = "125" ] || [ "$ec" = "126" ] || [ "$ec" = "127" ] || [ "$ec" -ge 128 ]
+}
+
+script_proved() {
+  printf '%s' "$1" | grep -q 'T10B_SCRIPT_STARTED' \
+    && printf '%s' "$1" | grep -q 'T10B_MUTATED' \
+    && printf '%s' "$1" | grep -q 'T10B intentional abort probe'
+}
+
+downstream_outputs_absent() {
+  local csv_dir="$1" model_file="$2"
+  # -e misses dangling symlinks; neither provider output path may exist at all.
+  [ ! -e "$csv_dir" ] && [ ! -L "$csv_dir" ] \
+    && [ ! -e "$model_file" ] && [ ! -L "$model_file" ]
+}
+
+t10b_suppressed() {
+  local ec="$1" out="$2" csv_dir="$3" model_file="$4"
+  ! status_unsafe "$ec" && script_proved "$out" \
+    && downstream_outputs_absent "$csv_dir" "$model_file"
+}
+
+# This selftest exercises only guard predicates; it performs no Archi/JVM
 # launch and creates no files, so it is safe to invoke without suite isolation.
 if [ "${1:-}" = "--t10-guard-selftest" ]; then
   [ "$#" -eq 1 ] || { echo "Usage: verify-archi-cli.sh --t10-guard-selftest" >&2; exit 2; }
@@ -58,8 +82,16 @@ if [ "${1:-}" = "--t10-guard-selftest" ]; then
   if t10_guard 0 "Could not load model" /dev/null; then rc=1; fi
   if t10_guard 1 "no exception text" /nonexistent; then rc=1; fi
   if t10_guard 0 "no exception text" /nonexistent; then rc=1; fi
+  t10b_probe='T10B_SCRIPT_STARTED T10B_MUTATED T10B intentional abort probe'
+  if ! t10b_suppressed 0 "$t10b_probe" /dev/null/archi-t10b-csv /dev/null/archi-t10b-saved-model; then rc=1; fi
+  for ec in 124 125 126 127 137 143; do
+    if t10b_suppressed "$ec" "$t10b_probe" /dev/null/archi-t10b-csv /dev/null/archi-t10b-saved-model; then rc=1; fi
+  done
+  if { [ -s "$SCRIPT_DIR/elements.csv" ] && grep -q 'T10B_PARTIAL' "$SCRIPT_DIR/elements.csv"; } \
+     || grep -q 'T10B_PARTIAL' "$SCRIPT_DIR/verify-all.sh"; then rc=1; fi
+  if t10b_suppressed 0 "$t10b_probe" "$SCRIPT_DIR" "$SCRIPT_DIR/verify-all.sh"; then rc=1; fi
   if [ "$rc" -eq 0 ]; then
-    echo "T10a invalid-load guard selftest PASS: completed exit 0/1/2 with exception/no-save accepted; timeout, launch/signal, save-present, or missing-exception cases rejected"
+    echo "T10 guard selftest PASS: invalid-load and T10b suppression predicates reject timeout/signal and existing unmarked artifacts"
     exit 0
   else
     echo "T10 guard selftest FAIL"; exit 1
@@ -316,20 +348,14 @@ CLI_OUT="$WORK/t10b_control.out" run_cli --loadModel "$BASE" --script.runScript 
 EC_N=$CLI_EXIT; OUT_N=$(cat "$WORK/t10b_control.out" 2>/dev/null)
 CLI_OUT="$WORK/t10b_abort.out" run_cli --loadModel "$BASE" --script.runScript "$S10B" --abortOnException --csv.export "$WORK/t10b_csv_abort" --saveModel "$WORK/t10b_abort.archivate"
 EC_A=$CLI_EXIT; OUT_A=$(cat "$WORK/t10b_abort.out" 2>/dev/null)
-status_unsafe() {
-  local ec="$1"
-  [ "$ec" = "124" ] || [ "$ec" = "125" ] || [ "$ec" = "126" ] || [ "$ec" = "127" ] || [ "$ec" -ge 128 ]
-}
 has_partial() { grep -q 'T10B_PARTIAL' "$1" 2>/dev/null; }
 csv_has_partial() { [ -s "$1/elements.csv" ] && grep -q 'T10B_PARTIAL' "$1/elements.csv" 2>/dev/null; }
-script_proved() { printf '%s' "$1" | grep -q 'T10B_SCRIPT_STARTED' && printf '%s' "$1" | grep -q 'T10B_MUTATED' && printf '%s' "$1" | grep -q 'T10B intentional abort probe'; }
 N_CONTROL=0; A_SUPPRESSED=0; A_CONTINUED=0
 if ! status_unsafe "$EC_N" && script_proved "$OUT_N" \
    && csv_has_partial "$WORK/t10b_csv_control" && has_partial "$WORK/t10b_control.archivate"; then
   N_CONTROL=1
 fi
-if ! status_unsafe "$EC_A" && script_proved "$OUT_A" \
-   && ! csv_has_partial "$WORK/t10b_csv_abort" && ! has_partial "$WORK/t10b_abort.archivate"; then
+if t10b_suppressed "$EC_A" "$OUT_A" "$WORK/t10b_csv_abort" "$WORK/t10b_abort.archivate"; then
   A_SUPPRESSED=1
 fi
 if ! status_unsafe "$EC_A" && script_proved "$OUT_A" \
