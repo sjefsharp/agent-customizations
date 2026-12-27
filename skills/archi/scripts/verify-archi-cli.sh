@@ -204,7 +204,7 @@ _release() { flock -u 9; exec 9>&-; }
 run_cli() {
   local log="${CLI_OUT:-$WORK/cli.out}"
   _acquire || { CLI_EXIT=75; return 75; }
-  timeout 120 xvfb-run -a "$ARCHI" -application "$APP" -consoleLog -nosplash "$@" > "$log" 2>&1
+  timeout 120 xvfb-run -a "$ARCHI" --launcher.suppressErrors -application "$APP" -consoleLog -nosplash "$@" > "$log" 2>&1
   CLI_EXIT=$?; _release
   printf '[CHILD] rc=%s operation=native-provider\n' "$CLI_EXIT" >&2
   [ "$CLI_EXIT" -eq 124 ] && echo "ERROR: Archi execution timed out after 120s ($*)" >&2
