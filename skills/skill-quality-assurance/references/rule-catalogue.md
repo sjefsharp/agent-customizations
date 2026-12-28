@@ -48,7 +48,7 @@ Counting conventions (local policy, recorded for reproducibility):
 | SQ-R19 | Responsibility separation/granularity and overlap across skills | Local quality | MINOR / warn | Description Jaccard ≥ 0.6 across roots; overlap report | near-identical descriptions, distinct descriptions | documented separation |
 | SQ-R20 | Context cost vs budget (estimate) | Local policy | MINOR / warn | Estimated tokens vs `context_budget_tokens` (default 8,000) | over/under budget | none |
 | SQ-R12 | Script syntax with recorded interpreter versions; read-only (no bytecode writes) | Local quality + reproducibility | MAJOR | `bash -n`, `compile()` for Python (no `py_compile`), `node --check`; record versions | syntax error, missing interpreter (error), `__pycache__` not created | files not executed (documented) |
-| SQ-R16 | Promotion binding to exact reviewed Git tree + content manifest | Approved promotion condition | BLOCKER | Compare checked manifest to `git ls-tree`/`cat-file` at the revision; tracked/untracked/deleted/renamed differences fail; missing/unreadable tree fails | clean, tracked change with same HEAD, untracked add, delete, rename, stale verdict | none for promotion |
+| SQ-R16 | Promotion binding to exact reviewed Git tree + content manifest; runtime artifacts excluded; symlinks compared as link targets | Approved promotion condition | BLOCKER | Compare checked manifest to `git ls-tree`/`cat-file` at the revision, excluding `__pycache__`/`.pytest_cache`/`*.pyc`/`*.pyo` and treating mode 120000 as a link target; tracked/untracked/deleted/renamed differences fail; missing/unreadable tree fails | clean, tracked change with same HEAD, untracked add, delete, rename, stale/inconsistent verdict | none for promotion |
 
 ## Notes on authority and scope
 

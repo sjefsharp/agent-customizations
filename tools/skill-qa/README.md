@@ -51,20 +51,26 @@ It does not block on MAJOR/MINOR at pre_tool; those are disposition items at pro
 Terminal/execute_code are not reliably decidable and are allowed only with a coverage note; use the
 worktree guard and promotion check for those.
 
-## Controlled promotion
+## Controlled promotion (v2, transactional)
 
-`promote.py` runs the checker on the candidate with `--expect-revision`, stages a copy under the
-skill name, revalidates it, compares manifests, swaps the published package, and writes a verdict
-bound to (revision, manifest, checker/policy versions, schema). Any refusal leaves the previous
-published revision in place and writes a refusal artifact.
+`promote.py` preflights the verdict/archive destinations, validates the candidate against the exact
+reviewed Git tree, stages only the verified manifest entries (no `__pycache__`, modes and symlinks
+preserved), revalidates the staged copy and its manifest, then activates content and verdict through
+one boundary with rollback. It writes the active verdict only after the package is in place, stores
+refusal evidence separately under `<published>/<name>.refusals/`, and keeps previous versions in an
+archive outside the discovery root (default: a sibling `<published>.archive`). A normal A-to-B update
+succeeds on the first attempt; an inconsistent active package/verdict, an unavailable verdict
+destination, or an interrupted activation leaves the previous content and its successful verdict
+intact and consistent.
 
 ```
 python3 promote.py --candidate <skill> --expect-revision <sha> --published <dir> --verdict <file>
 ```
 
-The checker compares the checked package against the exact Git tree at the reviewed revision
-(`git ls-tree`/`git cat-file`), so tracked changes, untracked additions, deletions and renames are
-refused even when HEAD is unchanged.
+The checker compares the checked package against the exact Git tree (`git ls-tree`/`git cat-file`),
+excluding runtime artifacts (`__pycache__`, `.pytest_cache`, `*.pyc`/`*.pyo`) and comparing symlinks
+as link targets, so tracked changes, untracked additions, deletions and renames are refused even when
+HEAD is unchanged.
 
 ## Read-only execution and dependencies
 
@@ -75,15 +81,19 @@ corrected: the checker is Python standard library plus PyYAML.
 
 ## Tests
 
-- `test_promotion.py`: clean promotion, tracked change with unchanged HEAD, untracked addition,
-  deletion, rename, stale verdict, and previous-revision preservation (14 checks).
-- `test_composition.py`: guard-first composition (5 checks).
-- Adapter `--self-test`: 11 checks including new-skill create, unrelated writes, supporting-file
-  additions, and incomplete/malformed/unexpected checker results.
+- `test_promotion.py`: clean promotion, normal A-to-B update, tracked change with unchanged HEAD,
+  untracked addition, deletion, rename, stale/inconsistent verdict, unavailable verdict destination,
+  interrupted activation with rollback, retry, concurrent offers, verified file set (no `__pycache__`,
+  modes, symlinks), incomplete/missing checker results, and the A-to-B-to-A rehearsal (52 checks).
+- `test_composition.py`: guard-first composition with feedback-only content (5 checks).
+- Adapter `--self-test`: 13 checks including repairs, multi-file edits, new-create, unrelated writes,
+  and feedback-unavailable cases.
 
-Native end-to-end dispatch through a Hermes runtime was not run: an isolated `HERMES_HOME` cannot
-bootstrap its dependencies offline, and adding the hook to the live profile requires approval.
-Registration, ordering and enforcement therefore remain open pending a fresh-session native test.
+Native end-to-end dispatch through a Hermes runtime was not run: `hermes hooks test` only fires hooks
+declared in the active profile config, and a minimal temporary `HERMES_HOME` bootstraps
+`hermes-agent[all]` (uv/uvloop) which fails offline or under the disk quota, with no CLI flag to run
+an arbitrary hook command with a payload. Registration, ordering and enforcement therefore remain
+open pending a fresh-session native test after Gate 2.
 
 ## Trust and promotion
 

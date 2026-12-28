@@ -177,7 +177,15 @@ exact reviewed Git tree (tracked changes, untracked additions, deletions and ren
 stage a copy under the skill name, revalidate it, compare manifests, and only then swap the
 published package. The verdict is bound to (revision, manifest, checker/policy versions, schema).
 A mandatory check that fails, is unavailable, or covers a different revision stops publication and
-leaves the previous published revision in place. See
+leaves the previous published revision in place. The controlled step is transactional: preflight the
+verdict/archive destinations, stage only the verified manifest entries (no `__pycache__`, preserving
+modes and symlinks), revalidate the staged copy, then activate content and verdict through one
+boundary with rollback; refusal evidence is stored separately under `<published>/<name>.refusals/`
+and previous versions in an archive outside the discovery root. A normal A-to-B update succeeds on
+the first attempt; an inconsistent active package/verdict or an interrupted activation preserves the
+previous content and its successful verdict. The companion hook is feedback-only for content:
+repairs, multi-file edits, new skills and unrelated writes are allowed in `pre_tool_call`, while the
+complete check binds at promotion. See
 `references/promotion-and-publication.md` for the write-access matrix, the proposed read-only
 published view, and the approval record.
 
