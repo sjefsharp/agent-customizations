@@ -11,13 +11,13 @@ attempt to judge semantics.
 - **Caller:** Hermes agent/tool runtime, for matched tools (`skill_manage`, file write/patch tools,
   and terminal/code execution where the adapter is configured).
 - **Payload:** tool name, tool input (path, skill name, operation, batch/operations), session/cwd.
-- **Timing:** before the tool executes; fail-closed on timeout, missing checker, malformed JSON,
-  or internal error.
-- **Blocking capability:** block with a message when the target/current skill has a BLOCKER finding
-  or when a precondition cannot be verified. It does not block on MAJOR/MINOR (those are feedback
-  and disposition items at promotion).
-- **Failure behavior:** fail closed. If the checker cannot run, the operation is denied with a
-  diagnostic. The adapter must not fall back to "allow" on error.
+- **Timing:** before the tool executes. Content findings describe the current package.
+- **Blocking capability:** a direct write to a resolved skill outside `SQA_AUTHORIZED_ROOTS`
+  can be blocked if the current package has a BLOCKER. Authorized repairs, native authoring
+  operations and unrelated writes can proceed under the existing worktree guard.
+- **Failure behavior:** record missing or invalid checker output. An `allow` message is raw hook
+  output and does not reach the agent as a directive. The publication gate requires a complete
+  verdict from the trusted checker and policy.
 - **Independent publication control:** the hook is not the publication gate. Promotion re-runs the
   checker on complete content with trusted versions and stops on any failed/unavailable/mismatched check.
 
@@ -51,14 +51,13 @@ verification.
 
 | Operation | pre_tool precondition | Promotion/complete check | Notes |
 |---|---|---|---|
-| `skill_manage` create/patch/delete | target skill (or parent) has no BLOCKER; create targets the approved worktree | full candidate incl. deletions/renames | New-skill creation may need `skills.create_dir`; if unset, the write target is outside the repo — stop and request the exact temporary configuration |
-| Supporting-file writes | enclosing skill has no BLOCKER | full candidate | New files can introduce issues; promotion catches them |
-| Deletes/renames | target skill no BLOCKER | complete content includes delete/rename | Stale verdicts must not be reused |
-| Native batches/operations | all target skills no BLOCKER | complete content | Batch partial success must be re-checked |
-| Approval replay | re-run on exact content | required | No stale verdict reuse |
-| Installation/sync | target skill no BLOCKER | full candidate | Registry installs are outside the canonical repo; policy must exclude or route |
+| `skill_manage` create/patch/delete | the existing guard governs authoring location | full candidate incl. deletions/renames | Verify the resolved write target before enabling authoring |
+| Direct supporting-file writes | a resolved skill outside authorized roots can trigger a block | full candidate | New files can introduce issues; promotion catches them |
+| Deletes/renames and native batches | authoring can use intermediate states | complete content includes deletes/renames | Recheck the finished candidate |
+| Approval replay | independent coverage to verify | required | Revalidate complete content before publication |
+| Installation/sync | independent coverage to verify | full candidate | Registry installs are outside the canonical repo and need their own routing policy |
 | Promotion | — | authoritative step | Trusted checker/policy; stop conditions |
-| `/learn`, explicit `/refine` | affected skill no BLOCKER | full candidate | Background/automatic writers need routing or restriction |
+| `/learn`, explicit `/refine` | depends on the resolved authoring path | full candidate | Background and automatic writers need routing or restriction |
 | Automatic background review / Curator | where the tool surface is matched | full candidate | If a write path is unmatched, name the control or report a blocker |
 | Task completion | — | — | Completion is not a substitute for promotion verification |
 
@@ -67,9 +66,10 @@ verification.
 Any write path not matched by the hook (for example, a background process writing directly, a
 registry installer, or a profile-local skill directory) must be controlled at the publication
 boundary or reported as a blocker. Proposed reversible restrictions for the pilot (require explicit
-approval before applying): pause the scheduled Curator and the scheduled worktree pruner; route or
-pause background review writes; and set `skills.create_dir` to the authorized worktree so new skills
-cannot land outside the repo. Restoration is the reverse, verified by discovery and drift checks.
+approval before applying) include routing background review writes to a controlled worktree or
+restricting the uncovered writer. Keep the worktree pruner enabled unless its interference is
+demonstrated. Changing `skills.create_dir` adds a discovery root as well as an authoring target.
+Verify discovery and drift after restoration.
 
 ## What this reference does not claim
 

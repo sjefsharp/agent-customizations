@@ -45,23 +45,22 @@ echo '{"hook_event_name":"pre_tool_call","tool_name":"skill_manage","tool_input"
   | python3 hook_qa_gate.py
 ```
 
-It blocks on BLOCKER (exit 1) and on incomplete/error (exit 2), allows clean/exit-3 candidates with
-disposition feedback, and fails closed on missing checker/policy, malformed JSON, or timeout.
-It does not block on MAJOR/MINOR at pre_tool; those are disposition items at promotion.
-Terminal/execute_code are not reliably decidable and are allowed only with a coverage note; use the
-worktree guard and promotion check for those.
+The companion allows repairs in `SQA_AUTHORIZED_ROOTS`, native skill authoring operations such as
+`skill_manage` patch and create, and unrelated writes. A direct write to a resolved skill outside
+the authorized roots can receive a native block when the current package has a BLOCKER. An `allow`
+message is raw hook output. The Hermes dispatcher does not deliver it to the agent. Checker
+availability and mandatory verdicts are enforced at publication. The existing worktree guard
+continues to apply to its own matched operations.
 
-## Controlled promotion (v2, transactional)
+## Controlled promotion
 
-`promote.py` preflights the verdict/archive destinations, validates the candidate against the exact
-reviewed Git tree, stages only the verified manifest entries (no `__pycache__`, modes and symlinks
-preserved), revalidates the staged copy and its manifest, then activates content and verdict through
-one boundary with rollback. It writes the active verdict only after the package is in place, stores
-refusal evidence separately under `<published>/<name>.refusals/`, and keeps previous versions in an
-archive outside the discovery root (default: a sibling `<published>.archive`). A normal A-to-B update
-succeeds on the first attempt; an inconsistent active package/verdict, an unavailable verdict
-destination, or an interrupted activation leaves the previous content and its successful verdict
-intact and consistent.
+`promote.py` validates the candidate against the exact reviewed Git tree and stages only the
+verified manifest entries. It revalidates the staged copy, then installs the complete package,
+verdict and manifest as a bundle in a sibling release store outside discovery. The bundle identity
+includes the revision and hashes of the manifest, checker and policy. A single atomic symlink
+replacement activates the bundle. Previous bundles are retained for rollback. An incomplete or
+mismatched existing bundle is refused and left in place for inspection. Refusal evidence is stored
+separately under `<published>/<name>.refusals/`.
 
 ```
 python3 promote.py --candidate <skill> --expect-revision <sha> --published <dir> --verdict <file>
@@ -81,23 +80,19 @@ corrected: the checker is Python standard library plus PyYAML.
 
 ## Tests
 
-- `test_promotion.py`: clean promotion, normal A-to-B update, tracked change with unchanged HEAD,
-  untracked addition, deletion, rename, stale/inconsistent verdict, unavailable verdict destination,
-  interrupted activation with rollback, retry, concurrent offers, verified file set (no `__pycache__`,
-  modes, symlinks), incomplete/missing checker results, and the A-to-B-to-A rehearsal (52 checks).
-- `test_composition.py`: guard-first composition with feedback-only content (5 checks).
-- Adapter `--self-test`: 13 checks including repairs, multi-file edits, new-create, unrelated writes,
-  and feedback-unavailable cases.
+- `test_promotion.py` covers exact content, independent skills, interruption, rollback, concurrent
+  publication, policy changes, artifact exclusion and verdict consistency.
+- `test_composition.py` exercises synthetic composition with the worktree guard.
+- Adapter `--self-test` covers authorized repairs, multi-file edits, new creation, unrelated writes,
+  and unavailable feedback.
 
-Native end-to-end dispatch through a Hermes runtime was not run: `hermes hooks test` only fires hooks
-declared in the active profile config, and a minimal temporary `HERMES_HOME` bootstraps
-`hermes-agent[all]` (uv/uvloop) which fails offline or under the disk quota, with no CLI flag to run
-an arbitrary hook command with a payload. Registration, ordering and enforcement therefore remain
-open pending a fresh-session native test after Gate 2.
+Isolated checks used Hermes's native runner and discovery function with temporary fixtures. Live
+Architect registration, ordering and enforcement remain to be verified in a fresh session after
+Gate 2.
 
 ## Trust and promotion
 
-- The checker and policy are pinned by version and bound into every verdict.
+- Every promotion verdict records the checker and policy versions and their SHA-256 digests.
 - The candidate must not modify the trusted checker/policy/hook; CI/hook use the base-revision or
   protected copy.
 - Promotion re-runs on complete content (including deletions/renames) and stops on any failed,

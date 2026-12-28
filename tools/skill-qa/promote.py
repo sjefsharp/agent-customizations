@@ -168,7 +168,7 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument('--published', required=True)
     ap.add_argument('--verdict', required=True, help='release verdict path outside the discovery root')
     ap.add_argument('--releases', default=None, help='release root outside the discovery root (default: sibling <published>.releases)')
-    ap.add_argument('--archive', default=None)
+    ap.add_argument('--archive', default=None, help=argparse.SUPPRESS)
     ap.add_argument('--checker', default=str(Path(__file__).with_name('check.py')))
     ap.add_argument('--policy', default=str(Path(__file__).with_name('policy.yaml')))
     args = ap.parse_args(argv)
@@ -177,7 +177,6 @@ def main(argv: Optional[list] = None) -> int:
     published = Path(args.published).resolve()
     verdict = Path(args.verdict).resolve()
     releases = Path(args.releases).resolve() if args.releases else published.parent / (published.name + '.releases')
-    archive = Path(args.archive).resolve() if args.archive else published.parent / (published.name + '.archive')
     checker = Path(args.checker).resolve()
     policy = Path(args.policy).resolve()
     name = candidate.name
@@ -194,15 +193,14 @@ def main(argv: Optional[list] = None) -> int:
         return _refuse(published, name, 'verdict must live inside the release root', None, 2, None)
     if not releases.parent.exists() or not os.access(releases.parent, os.W_OK):
         return _refuse(published, name, 'release destination unavailable', None, 2, None)
-    if not archive.parent.exists() or not os.access(archive.parent, os.W_OK):
-        return _refuse(published, name, 'archive destination unavailable', None, 2, None)
 
     lock_path = published / '.promote.lock'
     lock = open(lock_path, 'w')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-    except OSError:
+    except OSError as exc:
         lock.close()
+        return _refuse(published, name, f'publication lock unavailable: {exc}', None, 2, None)
 
     active, old_verdict, resolved = _active_snapshot(published, name, checker, policy)
     if active is None and old_verdict is not None:
@@ -260,10 +258,13 @@ def main(argv: Optional[list] = None) -> int:
             return False
 
     reuse = _release_matches()
+    if not reuse and (bundle_root.exists() or bundle_root.is_symlink()):
+        return _refuse(published, name, 'existing release bundle does not match; bundle left unchanged', report, code, active)
     staging = None
     try:
         if not reuse:
-            staging = Path(tempfile.mkdtemp(prefix=f'.sqa-release-{name}-{uuid.uuid4().hex[:8]}', dir=releases.parent))
+            bundle_root.parent.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=f'.sqa-release-{name}-', dir=bundle_root.parent))
             staging_content = staging / name
             staging_verdict = staging / f'{name}.verdict.json'
             staging_manifest = staging / f'{name}.manifest.json'
@@ -274,7 +275,7 @@ def main(argv: Optional[list] = None) -> int:
                 return _refuse(published, name, 'staged copy did not revalidate', staged_report, staged_code, active)
             staged_entries, staged_truncated = _manifest_entries(staging_manifest)
             if staged_truncated:
-                return _refuse(published, name, 'staged manifest truncated', staged_report, active)
+                return _refuse(published, name, 'staged manifest truncated', staged_report, staged_code, active)
             if staged_report.get('manifest_sha256') != report.get('manifest_sha256') or staged_entries != entries:
                 return _refuse(published, name, 'staged manifest differs from validated manifest', staged_report, code, active)
             if os.environ.get('SQA_TEST_FAIL_AFTER_STAGE'):
@@ -288,29 +289,16 @@ def main(argv: Optional[list] = None) -> int:
                 'candidate_manifest_sha256': report.get('manifest_sha256'),
                 'published_manifest_sha256': staged_report.get('manifest_sha256'),
                 'checker_version': report.get('checker_version'),
-                            'policy_version': report.get('policy_version'),
-                            'checker_sha256': checker_sha,
-                            'policy_sha256': policy_sha,
+                'policy_version': report.get('policy_version'),
+                'checker_sha256': checker_sha,
+                'policy_sha256': policy_sha,
                 'schema_version': report.get('schema_version'),
                 'summary': report.get('summary'),
                 'file_count': len(entries),
             }
             staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
-            bundle_root.mkdir(parents=True, exist_ok=True)
-            for target in (release_content, release_verdict, release_manifest):
-                if target.exists() or target.is_symlink():
-                    backup = archive / name / (args.expect_revision + '.old')
-                    backup.parent.mkdir(parents=True, exist_ok=True)
-                    if backup.is_dir():
-                        shutil.rmtree(backup)
-                    else:
-                        backup.unlink(missing_ok=True)
-                    shutil.move(str(target), str(backup))
-            shutil.move(str(staging_content), str(release_content))
-            shutil.move(str(staging_verdict), str(release_verdict))
-            shutil.move(str(staging_manifest), str(release_manifest))
-            shutil.rmtree(staging, ignore_errors=True)
+            staging.rename(bundle_root)
             staging = None
 
         if os.environ.get('SQA_TEST_STOP_BEFORE_SWAP'):
@@ -347,13 +335,13 @@ def main(argv: Optional[list] = None) -> int:
                          'manifest_sha256': report.get('manifest_sha256'), 'file_count': len(entries)}))
         return 0
     except OSError as exc:
-        if staging is not None:
-            shutil.rmtree(staging, ignore_errors=True)
         tmp_link = published / f'.{name}.{args.expect_revision}.link'
         if tmp_link.exists() or tmp_link.is_symlink():
             tmp_link.unlink(missing_ok=True)
         return _refuse(published, name, f'publication interrupted: {exc}', None, 2, active)
     finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
         lock.close()
 
 

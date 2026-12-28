@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import subprocess
@@ -584,13 +585,16 @@ def main() -> int:
         lib3.mkdir()
         lib3_rel = tmp / 'lib3.releases'
 
-        def run_policy(rev: str, pol: Path) -> subprocess.CompletedProcess:
+        def run_policy(rev: str, pol: Path, stop_before_swap: Path | None = None) -> subprocess.CompletedProcess:
+            env = dict(os.environ)
+            if stop_before_swap is not None:
+                env['SQA_TEST_STOP_BEFORE_SWAP'] = str(stop_before_swap)
             return subprocess.run([sys.executable, str(QA / 'promote.py'), '--candidate', str(skill),
                                    '--expect-revision', rev, '--published', str(lib3),
                                    '--verdict', str(lib3_rel / rev / 'demo-skill.verdict.json'),
                                    '--releases', str(lib3_rel), '--archive', str(tmp / 'lib3.archive'),
                                    '--checker', str(checker), '--policy', str(pol)],
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True, env=env)
 
         def active3() -> Path | None:
             link = lib3 / 'demo-skill'
@@ -605,6 +609,13 @@ def main() -> int:
 
         reset(repo, revA)
         check('publish under policy qa-1.0.0', run_policy(revA, policy).returncode == 0)
+        initial_target, initial_verdict = active3(), verdict3()
+        marker = tmp / 'policy-before-swap'
+        interrupted = run_policy(revA, policy2, stop_before_swap=marker)
+        check('policy change interrupted before swap exits 9', interrupted.returncode == 9 and marker.is_file())
+        check('interrupted policy change preserves the former active bundle and verdict',
+              active3() == initial_target and verdict3() == initial_verdict
+              and (initial_verdict or {}).get('policy_version') == 'qa-1.0.0')
         p_identity = run_policy(revA, policy2)
         check('changed policy rebuilds fresh evidence, not a stale no-op',
               p_identity.returncode == 0 and json.loads(p_identity.stdout).get('no_op') is not True)
@@ -618,6 +629,27 @@ def main() -> int:
               and (verdict3() or {}).get('policy_version') == 'qa-2.0.0'
               and under_rev(lib3, 'demo-skill', lib3_rel, revA)
               and vrev(lib3, 'demo-skill') == revA)
+
+        same_label = tmp / 'same-label.yaml'
+        same_label.write_text(policy2.read_text() + '\n', encoding='utf-8')
+        previous_target = active3()
+        changed = run_policy(revA, same_label)
+        check('changed policy bytes with the same label require a new bundle',
+              changed.returncode == 0 and not json.loads(changed.stdout).get('no_op')
+              and active3() != previous_target and (verdict3() or {}).get('policy_version') == 'qa-2.0.0'
+              and (verdict3() or {}).get('policy_sha256') == hashlib.sha256(same_label.read_bytes()).hexdigest())
+        repeated = run_policy(revA, same_label)
+        check('identical policy bytes still allow a no-op',
+              repeated.returncode == 0 and json.loads(repeated.stdout).get('no_op') is True)
+
+        target = active3()
+        active_manifest = target.parent / 'demo-skill.manifest.json'
+        active_manifest.write_text('{}\n', encoding='utf-8')
+        before_refusal = verdict3()
+        refused = run_policy(revA, same_label)
+        check('existing mismatched bundle is refused without replacing it',
+              refused.returncode == 1 and active3() == target and verdict3() == before_refusal
+              and active_manifest.read_text(encoding='utf-8') == '{}\n')
 
     ok = True
     for name, passed in results:
