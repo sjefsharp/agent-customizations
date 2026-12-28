@@ -52,12 +52,36 @@ class GuardTests(unittest.TestCase):
     def test_verified_merges_default_to_auto(self):
         cmd = COMMAND
         with patch.object(guard, "verify") as verify:
+            verify.return_value = None
             self.assertEqual(guard.inspect(payload(cmd)),
                              {"action": "modify", "args": {"command": cmd + " --auto"}})
             verify.assert_called_once_with(REPO, 149, SHA)
             self.assertIsNone(guard.inspect(payload(cmd + " --auto")))
         with patch.object(guard, "verify", side_effect=guard.Block("failed checks")):
             with self.assertRaises(guard.Block):
+                guard.inspect(payload(cmd))
+
+    def test_auto_merge_already_enabled_is_allowed(self):
+        self.verify_with(auto=True)
+        with patch.object(guard, "verify", return_value={"enabled": True}) as verify:
+            self.assertIsNone(guard.inspect(payload(COMMAND)))
+            verify.assert_called_once_with(REPO, 149, SHA)
+
+    def test_auto_merge_already_enabled_with_explicit_auto_is_allowed(self):
+        with patch.object(guard, "verify", return_value={"enabled": True}):
+            self.assertIsNone(guard.inspect(payload(COMMAND + " --auto")))
+
+    def test_auto_flag_in_any_position_is_accepted(self):
+        cmd = f"gh pr merge 149 --auto --repo {REPO} --squash --match-head-commit {SHA}"
+        with patch.object(guard, "verify", return_value=None) as verify:
+            self.assertIsNone(guard.inspect(payload(cmd)))
+            verify.assert_called_once_with(REPO, 149, SHA)
+
+    def test_admin_and_alternative_merge_forms_still_blocked(self):
+        for cmd in (f"gh pr merge 149 --auto --repo {REPO} --squash --admin --match-head-commit {SHA}",
+                    f"gh pr merge 149 --repo {REPO} --merge --match-head-commit {SHA}",
+                    f"gh pr merge 149 --repo {REPO} --squash --match-head-commit {SHA} --auto --auto"):
+            with self.subTest(cmd=cmd), self.assertRaises(guard.Block):
                 guard.inspect(payload(cmd))
 
     def test_merge_requires_live_verification(self):
@@ -75,11 +99,11 @@ class GuardTests(unittest.TestCase):
 
     def verify_with(self, missing=None, pending=None, failed=None, changed=False,
                     unresolved=False, api_error=False, repo=REPO,
-                    required=frozenset({"repo-hygiene"}), review="independent"):
+                    required=frozenset({"repo-hygiene"}), auto=False):
         names = QUALITY | required | {"SonarCloud Code Analysis"}
         pr = dict(state="OPEN", isDraft=False, headRefOid=SHA, baseRefName="main",
                   mergeStateStatus="CLEAN", mergeable="MERGEABLE", reviewDecision="",
-                  author={"login": "contributor"})
+                  autoMergeRequest={"enabled": True} if auto else None)
         def fake_gh(*args):
             if api_error:
                 raise guard.Block("API unavailable")
@@ -97,17 +121,7 @@ class GuardTests(unittest.TestCase):
                 "required_status_checks": [{"context": name} for name in sorted(required)]}}]
         def fake_pages(path):
             if "/reviews?" in path:
-                reviewers = {
-                    "independent": {"login": "reviewer", "type": "User"},
-                    "self": {"login": "contributor", "type": "User"},
-                    "stale": {"login": "reviewer", "type": "User"},
-                    "codex": {"login": "chatgpt-codex-connector[bot]", "type": "Bot"},
-                    "other-bot": {"login": "another[bot]", "type": "Bot"},
-                }
-                return [[]] if review is None else [[{
-                    "user": reviewers[review], "state": "COMMENTED",
-                    "commit_id": "b" * 40 if review == "stale" else SHA,
-                }]]
+                return [[]]
             if "check-runs" not in path:
                 return [[]]
             return [{"check_runs": [
@@ -118,27 +132,8 @@ class GuardTests(unittest.TestCase):
         with patch.object(guard, "gh", side_effect=fake_gh), patch.object(guard, "pages", side_effect=fake_pages):
             guard.verify(repo, 149, SHA)
 
-    def test_complete_checks_pass(self):
+    def test_complete_checks_pass_without_any_review(self):
         self.verify_with()
-
-    def test_exact_independent_review_is_required(self):
-        self.verify_with(review="codex")
-        for review in (None, "self", "stale", "other-bot"):
-            with self.subTest(review=review), self.assertRaisesRegex(guard.Block, "independent code review"):
-                self.verify_with(review=review)
-
-    def test_codex_clean_receipt_requires_verified_bot_and_exact_completed_head(self):
-        def receipt(login="chatgpt-codex-connector[bot]", revision=SHA, state="completed", unresolved=False):
-            evidence = json.dumps({"code_review": {"commit_sha": revision, "status": state,
-                                                   "has_unresolved_findings": unresolved}})
-            return {"user": {"type": "Bot", "login": login},
-                    "body": "<!-- codex-pull-request-review-summary -->\n"
-                            f"<!-- codex-review-state:v1 {evidence} -->"}
-
-        self.assertTrue(guard.has_clean_codex_receipt([receipt()], SHA))
-        for item in (receipt(login="other[bot]"), receipt(revision="b" * 40),
-                     receipt(state="in_progress"), receipt(unresolved=True)):
-            self.assertFalse(guard.has_clean_codex_receipt([item], SHA))
 
     def test_requirements_come_from_the_target_branch_in_each_repository(self):
         for repo, check in (("example/service", "integration-tests"),

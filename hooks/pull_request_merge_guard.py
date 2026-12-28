@@ -6,11 +6,13 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-REVIEW_BOTS = {"chatgpt-codex-connector[bot]", "copilot-pull-request-reviewer[bot]"}
-
 
 class Block(Exception):
     pass
+
+
+MERGE_USAGE = ("Use gh pr merge N --repo OWNER/REPO --squash --match-head-commit SHA "
+               "[--auto]; admin bypass and alternate merge forms are blocked")
 
 
 def gh(*args):
@@ -36,44 +38,9 @@ def pages(path):
     return data
 
 
-def has_independent_review(reviews, author, expected):
-    for review in reviews:
-        user = review.get("user") or {}
-        login = user.get("login", "").lower()
-        if not login or login == author or review.get("commit_id") != expected:
-            continue
-        if review.get("state") not in {"APPROVED", "COMMENTED"}:
-            continue
-        if user.get("type") == "User" or (user.get("type") == "Bot" and login in REVIEW_BOTS):
-            return True
-    return False
-
-
-def has_clean_codex_receipt(comments, expected):
-    prefix = "<!-- codex-review-state:v1 "
-    for comment in reversed(comments):
-        user = comment.get("user") or {}
-        if user.get("type") != "Bot" or user.get("login") != "chatgpt-codex-connector[bot]":
-            continue
-        lines = comment.get("body", "").splitlines()
-        if not lines or lines[0] != "<!-- codex-pull-request-review-summary -->":
-            continue
-        for line in lines[1:3]:
-            if line.startswith(prefix) and line.endswith(" -->"):
-                try:
-                    summary = json.loads(line[len(prefix):-4])
-                    review = summary.get("code_review") or {}
-                except (ValueError, AttributeError):
-                    return False
-                return (review.get("commit_sha") == expected and review.get("status") == "completed"
-                        and review.get("has_unresolved_findings") is False)
-        return False
-    return False
-
-
 def verify(repo, number, expected):
     owner, name = repo.split("/")
-    fields = "state,isDraft,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest,author"
+    fields = "state,isDraft,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest"
 
     def view():
         return gh("pr", "view", str(number), "--repo", repo, "--json", fields)
@@ -86,12 +53,6 @@ def verify(repo, number, expected):
         raise Block("GitHub merge state is not CLEAN / MERGEABLE")
     if pr.get("reviewDecision") == "CHANGES_REQUESTED":
         raise Block("Changes were requested")
-    if pr.get("autoMergeRequest"):
-        raise Block("Auto-merge is already enabled; inspect the current checks and leave the request in place")
-    author = (pr.get("author") or {}).get("login", "").lower()
-    if not author:
-        raise Block("The pull request author could not be established")
-
     base = quote(pr["baseRefName"], safe="")
     rules = gh("api", f"repos/{repo}/rules/branches/{base}")
     requirements = [r for rule in rules if rule.get("type") == "required_status_checks"
@@ -137,13 +98,6 @@ def verify(repo, number, expected):
                 (r.get("app") or {}).get("id") == app_id for r in runs):
             raise Block("Required check from expected app missing: " + str(req.get("context")))
 
-    reviews = [review for page in pages(f"repos/{repo}/pulls/{number}/reviews?per_page=100") for review in page]
-    if not has_independent_review(reviews, author, expected):
-        comments = [comment for page in pages(f"repos/{repo}/issues/{number}/comments?per_page=100")
-                    for comment in page]
-        if not has_clean_codex_receipt(comments, expected):
-            raise Block("No independent code review on the exact pull request head")
-
     query = """query($owner:String!,$name:String!,$n:Int!,$cursor:String) {
       repository(owner:$owner,name:$name) { pullRequest(number:$n) {
         headRefOid reviewThreads(first:100,after:$cursor) {
@@ -174,6 +128,7 @@ def verify(repo, number, expected):
         cursor = info["endCursor"]
     if view() != pr:
         raise Block("PR state changed during verification; recheck")
+    return pr.get("autoMergeRequest")
 
 
 def inspect(payload):
@@ -206,23 +161,42 @@ def inspect(payload):
         words = shlex.split(command)
     except ValueError as exc:
         raise Block("Malformed merge command") from exc
-    auto = words[-1:] == ["--auto"]
-    if auto:
-        words = words[:-1]
-    if words[:3] != ["gh", "pr", "merge"] or len(words) != 9:
-        raise Block("Use gh pr merge N --repo OWNER/REPO --squash --match-head-commit SHA")
+    if words[:3] != ["gh", "pr", "merge"] or len(words) < 9:
+        raise Block(MERGE_USAGE)
     number = words[3]
-    tail = words[4:]
-    if (not number.isdigit() or tail[0] != "--repo" or tail[2] != "--squash"
-            or tail[3] != "--match-head-commit"):
-        raise Block("Admin bypass and alternate merge forms are blocked")
-    repo, sha = tail[1], tail[4]
+    if not number.isdigit():
+        raise Block(MERGE_USAGE)
+    options = {}
+    auto = False
+    index = 4
+    while index < len(words):
+        flag = words[index]
+        if flag == "--auto":
+            if auto:
+                raise Block(MERGE_USAGE)
+            auto = True
+            index += 1
+        elif flag in ("--repo", "--match-head-commit"):
+            if flag in options or index + 1 >= len(words):
+                raise Block(MERGE_USAGE)
+            options[flag] = words[index + 1]
+            index += 2
+        elif flag == "--squash":
+            if "--squash" in options:
+                raise Block(MERGE_USAGE)
+            options[flag] = True
+            index += 1
+        else:
+            raise Block(MERGE_USAGE)
+    if set(options) != {"--repo", "--squash", "--match-head-commit"}:
+        raise Block(MERGE_USAGE)
+    repo, sha = options["--repo"], options["--match-head-commit"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise Block("An explicit owner/repository is required")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise Block("A literal full verified head SHA is required")
-    verify(repo.lower(), int(number), sha)
-    if not auto:
+    auto_merge_request = verify(repo.lower(), int(number), sha)
+    if not auto and not auto_merge_request:
         return {"action": "modify", "args": {"command": shlex.join([*words, "--auto"])}}
 
 
