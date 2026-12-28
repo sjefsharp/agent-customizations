@@ -34,7 +34,7 @@
       "actual": "exit=0/0 missing=[] ambiguous_rules=1",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to /home/sjefsharp/.hermes/profiles/architect/cache/scratch/export-wdp1w0o4"
+      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-jzrd3hwn"
     },
     {
       "name": "missing definition",
@@ -174,11 +174,11 @@
     {
       "name": "Naming: meaningless function/variable names are detected",
       "kind": "naming",
-      "expected": "findings include ['data123', 'function2', 'handleData', 'processSomething', 'task1', 'temp1', 'value1']",
-      "actual": "exit=1 identifiers=['data123', 'function2', 'handleData', 'processSomething', 'task1', 'temp1', 'value1']",
+      "expected": "findings include ['data1', 'data123', 'handleData', 'processSomething', 'result2', 'temp1', 'value1']",
+      "actual": "exit=1 identifiers=['data1', 'data123', 'handleData', 'processSomething', 'result2', 'temp1', 'value1']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "bad.py:1:1: task1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:5:1: function2: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:9:1: processSomething: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nbad.py:12:1: handleData: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nbad.py:2:5: data123: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:6:5: value1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:13:5: temp1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nvalidate-naming.py 1.0.0: 7 finding(s) in 1 file(s), 0 parse error(s)"
+      "detail": "bad.py:1:1: data1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:5:1: result2: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:9:1: processSomething: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nbad.py:12:1: handleData: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nbad.py:2:5: data123: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:6:5: value1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:13:5: temp1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nvalidate-naming.py 1.0.0: 7 finding(s) in 1 file(s), 0 parse error(s)"
     },
     {
       "name": "Naming: meaningful domain names pass",
@@ -214,7 +214,7 @@
       "actual": "exit=2",
       "status": "PASS",
       "exit_code": 2,
-      "detail": "ERROR: cannot parse Python file /home/sjefsharp/.hermes/profiles/architect/cache/scratch/parse-p2gn3fch/src/broken.py: invalid syntax (broken.py, line 1)"
+      "detail": "ERROR: cannot parse Python file <tmp>/parse-4yxc6thf/src/broken.py: invalid syntax (broken.py, line 1)"
     },
     {
       "name": "context map valid passes",
@@ -256,10 +256,10 @@
       "name": "hook blocks naming findings",
       "kind": "hook",
       "expected": "block",
-      "actual": "action=block message=DDD/UL validation blocked the change.\nNaming findings:\nsrc/bad.py:1:1: task1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a",
+      "actual": "action=block message=DDD/UL validation blocked the change.\nNaming findings:\nsrc/bad.py:1:1: data1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "{\"action\": \"block\", \"message\": \"DDD/UL validation blocked the change.\\nNaming findings:\\nsrc/bad.py:1:1: task1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:5:1: function2 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:9:1: processSomething [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\\nsrc/bad.py:12:1: handleData [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\\nsrc/bad.py:2:5: data123 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:6:5: value1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:13:5: temp1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\n\\nCorrect the violations (or record a justified exception) and re-run the validators.\"}"
+      "detail": "{\"action\": \"block\", \"message\": \"DDD/UL validation blocked the change.\\nNaming findings:\\nsrc/bad.py:1:1: data1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:5:1: result2 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:9:1: processSomething [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\\nsrc/bad.py:12:1: handleData [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\\nsrc/bad.py:2:5: data123 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:6:5: value1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\nsrc/bad.py:13:5: temp1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\\n\\nCorrect the violations (or record a justified exception) and re-run the validators.\"}"
     },
     {
       "name": "hook allows non-DDD project",

@@ -275,6 +275,17 @@ def hook_case(name: str, vocab_doc: dict | None, source_name: str | None, expect
         }
 
 
+def redact(value: str) -> str:
+    replacements = {
+        str(Path(tempfile.gettempdir())): "<tmp>",
+        str(SKILL): "<skill>",
+        str(SKILL.parent): "<category>",
+    }
+    for old, new in replacements.items():
+        value = value.replace(old, new)
+    return value
+
+
 def main() -> int:
     cases: list[dict] = [valid_case(), degraded_case(), exporter_case()]
 
@@ -324,6 +335,9 @@ def main() -> int:
         "summary": {"total": len(cases), "passed": passed, "failed": failed, "skipped": skipped},
         "cases": cases,
     }
+    for case in cases:
+        case["actual"] = redact(case["actual"])
+        case["detail"] = redact(case["detail"])
     out = HERE / "results.json"
     out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
