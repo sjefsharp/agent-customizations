@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "status": "PASS",
   "summary": {
-    "total": 48,
-    "passed": 48,
+    "total": 49,
+    "passed": 49,
     "failed": 0,
     "skipped": 0
   },
@@ -34,7 +34,7 @@
       "actual": "exit=0/0 missing=[] ambiguous_rules=1",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-s5z9upte"
+      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-u_i0dlwp"
     },
     {
       "name": "missing definition",
@@ -43,7 +43,7 @@
       "actual": "exit=1 status=FAIL codes=['MISSING_FIELD', 'CUE_VIOLATION', 'CUE_VIOLATION']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'definition'\nERROR [CUE_VIOLATION] concepts.0.definition: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ./schemas/vocabulary.cue:15:24\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
+      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'definition'\nERROR [CUE_VIOLATION] concepts.0.definition: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ../..<skill>/schemas/vocabulary.cue:15:24\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "duplicate concept ID",
@@ -133,7 +133,7 @@
       "actual": "exit=1 status=FAIL codes=['MISSING_FIELD', 'CUE_VIOLATION', 'CUE_VIOLATION']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'context'\nERROR [CUE_VIOLATION] concepts.0.context: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ./schemas/vocabulary.cue:16:21\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
+      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'context'\nERROR [CUE_VIOLATION] concepts.0.context: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ../..<skill>/schemas/vocabulary.cue:16:21\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "Vale: accepted terminology is clean",
@@ -178,7 +178,7 @@
       "actual": "exit=1 identifiers=['data1', 'data123', 'handleData', 'processSomething', 'result2', 'temp1', 'value1']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "bad.py:1:1: data1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:5:1: result2: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:9:1: processSomething: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nbad.py:12:1: handleData: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nbad.py:2:5: data123: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:6:5: value1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nbad.py:13:5: temp1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nvalidate-naming.py 1.0.0: 7 finding(s) in 1 file(s), 0 parse error(s)"
+      "detail": "src/bad.py:1:1: data1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:5:1: result2: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:9:1: processSomething: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nsrc/bad.py:12:1: handleData: [generic_verb] Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nsrc/bad.py:2:5: data123: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:6:5: value1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:13:5: temp1: [generic_numbered] Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nvalidate-naming.py 1.0.0: 7 finding(s) in 1 file(s), 0 parse error(s)"
     },
     {
       "name": "Naming: meaningful domain names pass",
@@ -214,7 +214,7 @@
       "actual": "exit=2",
       "status": "PASS",
       "exit_code": 2,
-      "detail": "ERROR: cannot parse Python file <tmp>/parse-00doz41k/src/broken.py: invalid syntax (broken.py, line 1)"
+      "detail": "ERROR: cannot parse Python file <tmp>/parse-js1rvipf/src/broken.py: invalid syntax (broken.py, line 1)"
     },
     {
       "name": "context map valid passes",
@@ -349,7 +349,7 @@
       "actual": "action=block",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "DDD/UL validation blocked the change.\nNaming validation could not execute (missing/invalid report or unexpected exit 1):\n\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+      "detail": "DDD/UL validation blocked the change.\nNaming validation could not execute (missing/invalid report or unexpected exit 1).\n\nCorrect the violations (or record a justified exception) and re-run the validators."
     },
     {
       "name": "hook blocks on naming validator malformed",
@@ -358,7 +358,7 @@
       "actual": "action=block",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "DDD/UL validation blocked the change.\nNaming validation could not execute (missing/invalid report or unexpected exit 0):\n\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+      "detail": "DDD/UL validation blocked the change.\nNaming validation could not execute (missing/invalid report or unexpected exit 0).\n\nCorrect the violations (or record a justified exception) and re-run the validators."
     },
     {
       "name": "hook honors project naming exceptions",
@@ -439,7 +439,16 @@
       "actual": "action=block",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "DDD/UL validation blocked the change.\nChanged path(s) outside the project root are not validated: <tmp>/hookout-agkj6hrz/outside/bad.py\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+      "detail": "Changed paths must stay inside the vocabulary project."
+    },
+    {
+      "name": "validators and exporter reject paths that leave the project",
+      "kind": "scope",
+      "expected": "each command exits 2 with no out-of-scope output",
+      "actual": "[2, 2, 2, 2, 2]",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": ""
     }
   ]
 }

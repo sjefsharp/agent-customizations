@@ -33,31 +33,22 @@ def payload_input() -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def project_root(paths: list[Path], fallback: Path) -> Path | None:
-    starts = [fallback, *paths]
-    seen: set[Path] = set()
-    for start in starts:
-        current = start.resolve() if start.is_dir() else start.resolve().parent
-        while current and current not in seen:
-            seen.add(current)
-            if (current / "vocabulary.yaml").is_file():
-                return current
-            if current.parent == current:
-                break
-            current = current.parent
+def project_root(cwd: Path, scope: Path) -> Path | None:
+    for root in (cwd, *cwd.parents):
+        if not root.is_relative_to(scope):
+            break
+        vocabulary = root / "vocabulary.yaml"
+        if vocabulary.resolve().is_relative_to(root) and vocabulary.is_file():
+            return root
     return None
 
 
-def existing_files(paths: list[Path]) -> list[Path]:
-    result: list[Path] = []
-    for path in paths:
-        try:
-            candidate = path.resolve()
-        except OSError:
-            continue
-        if candidate.is_file() and candidate not in result:
-            result.append(candidate)
-    return result
+def load_report(path: Path) -> dict[str, Any]:
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return report if isinstance(report, dict) else {}
 
 
 def run(command: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
@@ -80,56 +71,51 @@ def summarize_report(report: dict[str, Any], limit: int = 12) -> str:
     return "\n".join(lines) or "(no details)"
 
 
-def main() -> int:
+def main() -> None:
     data = payload_input()
     if data is None:
         emit({"action": "block", "message": "DDD/UL hook could not read its payload; validation could not execute."})
-        return 0
+        return
     event = data.get("hook_event_name") or data.get("event")
     if event not in {None, "pre_verify", "pre-tool-use", "pre_tool_use"}:
         emit({"action": "allow"})
-        return 0
+        return
 
     extra = data.get("extra") or {}
     if not extra.get("coding") and event not in {None, "pre_verify"}:
         emit({"action": "allow"})
-        return 0
+        return
 
-    cwd_value = extra.get("cwd") or data.get("cwd") or os.getcwd()
+    scope = Path(os.environ.get("DDD_UL_PROJECT_ROOT", os.getcwd())).resolve()
+    cwd_value = extra.get("cwd") or data.get("cwd") or scope
     try:
-        cwd = Path(cwd_value).resolve()
-    except OSError:
-        cwd = Path.cwd()
-
-    raw_paths = extra.get("changed_paths") or []
-    paths: list[Path] = []
-    for item in raw_paths:
-        try:
-            candidate = Path(str(item))
-            if not candidate.is_absolute():
-                candidate = cwd / candidate
-            paths.append(candidate.resolve())
-        except (OSError, ValueError):
-            continue
-    files = existing_files(paths)
-    root = project_root(paths, cwd)
+        cwd = (scope / cwd_value).resolve()
+    except (OSError, TypeError, ValueError):
+        emit({"action": "block", "message": "Vocabulary validation received an invalid working directory."})
+        return
+    if not cwd.is_relative_to(scope):
+        emit({"action": "allow"})
+        return
+    root = project_root(cwd, scope)
     if root is None:
         emit({"action": "allow"})
-        return 0
+        return
+
+    paths: set[Path] = set()
+    for item in extra.get("changed_paths") or []:
+        try:
+            candidate = (cwd / item).resolve()
+            if not candidate.is_relative_to(root):
+                raise ValueError("outside project")
+        except (OSError, TypeError, ValueError):
+            emit({"action": "block", "message": "Changed paths must stay inside the vocabulary project."})
+            return
+        if candidate.suffix.lower() in SOURCE_SUFFIXES and candidate.is_file():
+            paths.add(candidate)
 
     vocabulary = root / "vocabulary.yaml"
-    if not vocabulary.is_file():
-        emit({"action": "allow"})
-        return 0
-
     diagnostics: list[str] = []
     blocked = False
-    outside = [path for path in paths if not path.is_relative_to(root)]
-    if outside:
-        blocked = True
-        diagnostics.append("Changed path(s) outside the project root are not validated: " + ", ".join(str(path) for path in outside[:5]))
-    files = [path for path in files if path.is_relative_to(root)]
-
     if not VALIDATOR.is_file():
         blocked = True
         diagnostics.append("DDD validator not found; validation could not execute.")
@@ -137,48 +123,38 @@ def main() -> int:
         blocked = True
         diagnostics.append("CUE schema not found; validation could not execute.")
     else:
-        with tempfile.TemporaryDirectory(prefix="ddd-hook-") as tmp:
+        with tempfile.TemporaryDirectory(prefix=".ddd-hook-", dir=root) as tmp:
             report_path = Path(tmp) / "report.json"
             command = [sys.executable, str(VALIDATOR), str(vocabulary), "--schema", str(SCHEMA), "--require-cue", "--json", str(report_path)]
             result = run(command, root, timeout=60)
-            report: dict[str, Any] = {}
-            if report_path.is_file():
-                try:
-                    report = json.loads(report_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    report = {}
+            report = load_report(report_path)
             if result.returncode != 0 or report.get("status") != "PASS":
                 blocked = True
                 if report.get("status") == "DEGRADED":
                     diagnostics.append("Vocabulary validation DEGRADED (a required check was skipped, not PASS):\n" + summarize_report(report))
                 elif not report:
-                    diagnostics.append("Vocabulary validation could not execute (no report; exit " + str(result.returncode) + "):\n" + (result.stderr or result.stdout).strip()[:2000])
+                    diagnostics.append("Vocabulary validation could not execute (no report; exit " + str(result.returncode) + ").")
                 else:
                     diagnostics.append("Vocabulary validation failed:\n" + summarize_report(report))
 
-    source_files = [path for path in files if path.suffix.lower() in SOURCE_SUFFIXES and path.is_relative_to(root)]
+    source_files = sorted(paths)
     if source_files:
         if not NAMING.is_file():
             blocked = True
             diagnostics.append("Naming validator not found; validation could not execute.")
         else:
             config_path = next((root / name for name in ("naming-exceptions.yaml", "naming-exceptions.yml") if (root / name).is_file()), None)
-            with tempfile.TemporaryDirectory(prefix="ddd-naming-") as tmp:
+            with tempfile.TemporaryDirectory(prefix=".ddd-naming-", dir=root) as tmp:
                 report_path = Path(tmp) / "report.json"
                 command = [sys.executable, str(NAMING), *(str(path) for path in source_files), "--json", str(report_path)]
                 if config_path is not None:
                     command += ["--config", str(config_path)]
                 result = run(command, root, timeout=60)
-                report: dict[str, Any] = {}
-                if report_path.is_file():
-                    try:
-                        report = json.loads(report_path.read_text(encoding="utf-8"))
-                    except (OSError, json.JSONDecodeError):
-                        report = {}
-                results = report.get("results") or []
-                if result.returncode == 2 or (result.returncode != 0 and not report) or not report:
+                report = load_report(report_path)
+                results = report.get("results")
+                if result.returncode not in {0, 1} or not isinstance(results, list) or bool(results) != (result.returncode == 1):
                     blocked = True
-                    diagnostics.append("Naming validation could not execute (missing/invalid report or unexpected exit " + str(result.returncode) + "):\n" + (result.stderr or result.stdout).strip()[:2000])
+                    diagnostics.append("Naming validation could not execute (missing/invalid report or unexpected exit " + str(result.returncode) + ").")
                 elif results:
                     blocked = True
                     lines = [f"{item['file']}:{item['line']}:{item['column']}: {item['identifier']} [{item['rule']}]: {item['message']} Suggestion: {item['suggestion']}" for item in results[:20]]
@@ -186,14 +162,10 @@ def main() -> int:
 
     if blocked:
         emit({"action": "block", "message": "DDD/UL validation blocked the change.\n" + "\n".join(diagnostics)[:6000] + "\n\nCorrect the violations (or record a justified exception) and re-run the validators."})
-        return 0
+        return
 
-    message = "DDD/UL validation passed for changed artifact(s)."
-    if diagnostics:
-        message += " " + " ".join(diagnostics)
-    emit({"action": "continue", "message": message})
-    return 0
+    emit({"action": "continue", "message": "DDD/UL validation passed for changed artifact(s)."})
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

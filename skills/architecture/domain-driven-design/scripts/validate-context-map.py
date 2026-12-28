@@ -139,12 +139,16 @@ def main() -> int:
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args()
     try:
-        data = yaml.safe_load(args.map.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        print(f"ERROR: map not found: {args.map}", file=sys.stderr)
-        return 2
-    except yaml.YAMLError as exc:
-        print(f"ERROR: invalid YAML in {args.map}: {exc}", file=sys.stderr)
+        root = Path.cwd().resolve()
+        source = (root / args.map).resolve()
+        output = (root / args.json).resolve() if args.json else None
+        if not source.is_relative_to(root) or (output is not None and not output.is_relative_to(root)):
+            raise ValueError("map and report must stay inside the project directory")
+        if source.suffix.lower() not in {".yaml", ".yml"} or not source.is_file():
+            raise ValueError("expected a regular project YAML file")
+        data = yaml.safe_load(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        print(f"ERROR: cannot read context map: {exc}", file=sys.stderr)
         return 2
 
     errors, warnings, context_count = validate(data)
@@ -165,8 +169,8 @@ def main() -> int:
     for item in warnings:
         print(f"WARN  [{item['code']}] {item['message']}", file=sys.stderr)
     print(f"{TOOL} {VERSION}: {status} ({summary['contexts']} context(s), {summary['relationships']} relationship(s))")
-    if args.json:
-        args.json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if output is not None:
+        output.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return 0 if not errors else 1
 
 

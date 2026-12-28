@@ -11,6 +11,8 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Iterable
 
+from project_paths import project_path, read_yaml
+
 TOOL = "validate-naming.py"
 VERSION = "1.0.0"
 
@@ -61,7 +63,7 @@ def _load_config(path: Path | None) -> dict:
         return {}
     import yaml
 
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = yaml.safe_load(read_yaml(path)) or {}
     if not isinstance(data, dict):
         raise ValueError("exceptions config must be a mapping")
     return data
@@ -217,7 +219,8 @@ def _iter_files(paths: Iterable[Path], root: Path, extensions: set[str], include
         else:
             continue
         for candidate in candidates:
-            if candidate in seen:
+            candidate = project_path(candidate, root)
+            if candidate.suffix not in extensions or candidate in seen:
                 continue
             seen.add(candidate)
             if _is_ignored(candidate, root, include_tests, config):
@@ -236,15 +239,16 @@ def main() -> int:
     parser.add_argument("--json", type=Path, default=None, help="write a machine-readable report")
     args = parser.parse_args()
 
+    extensions = {("." + item.strip().lstrip(".")) for item in args.extensions.split(",") if item.strip()}
+    root = Path.cwd().resolve()
     try:
         config = _load_config(args.config)
+        output = project_path(args.json, root) if args.json else None
+        paths = [project_path(path, root) for path in args.paths]
+        files = list(_iter_files(paths, root, extensions, args.include_tests, config))
     except (OSError, ValueError) as exc:
-        print(f"ERROR: cannot read config: {exc}", file=sys.stderr)
+        print(f"ERROR: cannot read project sources or config: {exc}", file=sys.stderr)
         return 2
-
-    extensions = {("." + item.strip().lstrip(".")) for item in args.extensions.split(",") if item.strip()}
-    root = Path.cwd()
-    files = list(_iter_files(args.paths, root, extensions, args.include_tests, config))
     findings: list[Finding] = []
     parse_errors: list[str] = []
     unsupported: set[str] = set()
@@ -289,8 +293,8 @@ def main() -> int:
         "unsupported_extensions": sorted(unsupported),
         "results": [asdict(item) for item in findings],
     }
-    if args.json:
-        args.json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if output is not None:
+        output.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"{TOOL} {VERSION}: {len(findings)} finding(s) in {len(files)} file(s), {len(parse_errors)} parse error(s)")
 
     if parse_errors:

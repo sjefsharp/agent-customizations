@@ -178,6 +178,9 @@ right business design. Semantic review must confirm:
 
 ### 3.5 Validator scope and limits
 
+Run the context-map validator from the project directory. Its YAML input and
+optional JSON report must stay within that directory.
+
 The context-map validator (`scripts/validate-context-map.py`) checks a structural subset of the full map-entry standard: declared contexts, unique context names, relationship references, direction validity, statuses, duplicate relationships (same source+target+pattern), placeholder values (`tbd`, `none`, `n/a`, `-`, `unknown`, `todo`, `placeholder`), `pattern: other` requiring a `pattern_note`, shared-kernel coupling warnings, pattern/direction warnings, and orphan-context warnings. It does not check `contract`, `consistency`, `constraints/risks`, `change implications`, or `provenance`; those are reviewed semantically.
 
 Known limits:

@@ -14,6 +14,8 @@ from typing import Any
 
 import yaml
 
+from project_paths import project_path, read_yaml
+
 TOOL = "export-vocabulary.py"
 VERSION = "1.0.0"
 
@@ -167,8 +169,8 @@ def _unique_ambiguous_rel(term: str, used: set[str]) -> str:
     return f"vale/Terminology/ambiguous/{candidate}.yml"
 
 
-def generate(vocabulary: Path, out_root: Path) -> dict[str, str]:
-    data = yaml.safe_load(vocabulary.read_text(encoding="utf-8"))
+def generate(vocabulary: Path) -> dict[str, str]:
+    data = yaml.safe_load(read_yaml(vocabulary))
     if not isinstance(data, dict):
         raise ValueError("vocabulary root must be a mapping")
     source_name = vocabulary.name
@@ -192,21 +194,18 @@ def generate(vocabulary: Path, out_root: Path) -> dict[str, str]:
 
 
 def stale_ambiguous(out_root: Path, files: dict[str, str]) -> list[str]:
-    ambiguous_dir = out_root / "vale/Terminology/ambiguous"
+    ambiguous_dir = project_path(out_root / "vale/Terminology/ambiguous", out_root)
     if not ambiguous_dir.is_dir():
         return []
     current = {Path(rel).name for rel in files if rel.startswith("vale/Terminology/ambiguous/")}
     return sorted(path.name for path in ambiguous_dir.glob("*.yml") if path.name not in current)
 
 
-def write_files(files: dict[str, str], out_root: Path) -> None:
-    root = out_root.resolve()
-    for name in stale_ambiguous(out_root, files):
+def write_files(files: dict[str, str], targets: dict[str, Path], stale: list[str], out_root: Path) -> None:
+    for name in stale:
         (out_root / "vale/Terminology/ambiguous" / name).unlink()
-    for rel, content in files.items():
-        target = (out_root / rel).resolve()
-        if not target.is_relative_to(root):
-            raise ValueError(f"refusing to write outside output root: {rel}")
+    for rel, target in targets.items():
+        content = files[rel]
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
 
@@ -219,21 +218,26 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        files = generate(args.vocabulary, args.out or args.vocabulary.parent)
+        vocabulary = project_path(args.vocabulary)
+        out_root = project_path(args.out or vocabulary.parent)
+        files = generate(vocabulary)
+        targets = {rel: project_path(out_root / rel, out_root) for rel in files}
+        stale = stale_ambiguous(out_root, files)
+        if not args.check:
+            write_files(files, targets, stale, out_root)
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f"ERROR: cannot generate: {exc}", file=sys.stderr)
         return 2
 
     if args.check:
         diffs = []
-        out_root = args.out or args.vocabulary.parent
         for rel, content in files.items():
-            target = out_root / rel
+            target = targets[rel]
             if not target.is_file():
                 diffs.append(f"missing: {rel}")
             elif target.read_text(encoding="utf-8") != content:
                 diffs.append(f"differs: {rel}")
-        for name in stale_ambiguous(out_root, files):
+        for name in stale:
             diffs.append(f"stale ambiguous rule: {name}")
         if diffs:
             print(f"{TOOL} {VERSION}: CHECK FAILED", file=sys.stderr)
@@ -243,8 +247,6 @@ def main() -> int:
         print(f"{TOOL} {VERSION}: CHECK PASSED ({len(files)} artifact(s))")
         return 0
 
-    out_root = args.out or args.vocabulary.parent
-    write_files(files, out_root)
     print(f"{TOOL} {VERSION}: wrote {len(files)} artifact(s) to {out_root}")
     return 0
 

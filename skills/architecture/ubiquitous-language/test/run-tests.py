@@ -51,7 +51,7 @@ def validator_case(name: str, doc: dict, expected_code: str, require_cue: bool =
         cmd = [sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--json", str(tmp_path / "report.json")]
         if require_cue:
             cmd += ["--schema", str(SCHEMA), "--require-cue"]
-        result = run(cmd)
+        result = run(cmd, cwd=tmp_path)
         report: dict[str, Any] = {}
         report_path = tmp_path / "report.json"
         if report_path.is_file():
@@ -73,7 +73,7 @@ def valid_case() -> dict:
     with tempfile.TemporaryDirectory(prefix="valid-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(load_vocab(VALID_VOCAB), tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--schema", str(SCHEMA), "--require-cue", "--json", str(tmp_path / "report.json")])
+        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--schema", str(SCHEMA), "--require-cue", "--json", str(tmp_path / "report.json")], cwd=tmp_path)
         report = json.loads((tmp_path / "report.json").read_text()) if (tmp_path / "report.json").is_file() else {}
         passed = result.returncode == 0 and report.get("status") == "PASS" and not report.get("skipped_detail")
         return {
@@ -91,9 +91,9 @@ def degraded_case() -> dict:
     with tempfile.TemporaryDirectory(prefix="degraded-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(load_vocab(VALID_VOCAB), tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--no-cue"])
+        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--no-cue"], cwd=tmp_path)
 
-        result2 = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--no-cue", "--json", str(tmp_path / "report.json")])
+        result2 = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--no-cue", "--json", str(tmp_path / "report.json")], cwd=tmp_path)
         report = json.loads((tmp_path / "report.json").read_text()) if (tmp_path / "report.json").is_file() else {}
         passed = result2.returncode == 0 and report.get("status") == "DEGRADED" and any(s["code"] == "CUE_SKIPPED" for s in report.get("skipped_detail", []))
         return {
@@ -111,8 +111,8 @@ def exporter_case() -> dict:
     with tempfile.TemporaryDirectory(prefix="export-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(load_vocab(VALID_VOCAB), tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
-        check = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"])
+        result = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
+        check = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"], cwd=tmp_path)
         required = ["glossary.md", "vocabulary.json", "vale/config/vocabularies/project/accept.txt", "vale/config/vocabularies/project/reject.txt"]
         missing = [name for name in required if not (tmp_path / name).is_file()]
 
@@ -133,7 +133,7 @@ def vale_case(name: str, doc_name: str, expect_rules: set[str], expect_errors: i
     with tempfile.TemporaryDirectory(prefix="vale-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(load_vocab(VALID_VOCAB), tmp_path / "vocabulary.yaml")
-        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
+        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
         docs = tmp_path / "docs"
         docs.mkdir()
         (docs / doc_name).write_text((FIXTURES / "docs" / doc_name).read_text(encoding="utf-8"), encoding="utf-8")
@@ -164,10 +164,10 @@ def naming_case(name: str, file_name: str, expect_identifiers: set[str], expect_
         tmp_path = Path(tmp)
         src = tmp_path / "src"
         shutil.copytree(FIXTURES / "naming", src)
-        cmd = [sys.executable, str(SCRIPTS / "validate-naming.py"), file_name, "--json", str(tmp_path / "report.json")]
+        cmd = [sys.executable, str(SCRIPTS / "validate-naming.py"), str(src / file_name), "--json", str(tmp_path / "report.json")]
         if config:
-            cmd += ["--config", str(FIXTURES / config)]
-        result = run(cmd, cwd=src)
+            cmd += ["--config", str(shutil.copy(FIXTURES / config, tmp_path))]
+        result = run(cmd, cwd=tmp_path)
         report = json.loads((tmp_path / "report.json").read_text()) if (tmp_path / "report.json").is_file() else {}
         identifiers = {item["identifier"] for item in report.get("results", [])}
         if expect_clean:
@@ -191,7 +191,7 @@ def parse_error_case() -> dict:
         src = tmp_path / "src"
         src.mkdir()
         (src / "broken.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
-        result = run([sys.executable, str(SCRIPTS / "validate-naming.py"), str(src)])
+        result = run([sys.executable, str(SCRIPTS / "validate-naming.py"), str(src)], cwd=tmp_path)
         passed = result.returncode == 2
         return {
             "name": "naming parse error fails closed (exit 2)",
@@ -211,8 +211,10 @@ CONTEXT_MAP_INVALID = SKILL.parent / "domain-driven-design" / "test" / "fixtures
 
 def context_map_case(name: str, path: Path, expected_codes: set[str], expect_pass: bool) -> dict:
     with tempfile.TemporaryDirectory(prefix="cmap-") as tmp:
-        report_path = Path(tmp) / "report.json"
-        result = run([sys.executable, str(SCRIPTS.parent.parent / "domain-driven-design" / "scripts" / "validate-context-map.py"), str(path), "--json", str(report_path)])
+        project = Path(tmp)
+        report_path = project / "report.json"
+        source = shutil.copy(path, project)
+        result = run([sys.executable, str(DDD_SCRIPTS / "validate-context-map.py"), source, "--json", str(report_path)], cwd=project)
         report = json.loads(report_path.read_text()) if report_path.is_file() else {}
         codes = {e["code"] for e in report.get("errors_detail", [])}
         passed = (result.returncode == 0 and expect_pass) if expect_pass else (result.returncode == 1 and expected_codes.issubset(codes))
@@ -256,9 +258,9 @@ def hook_case(name: str, vocab_doc: dict | None, source_name: str | None, expect
         if skill_root:
             env["DDD_UL_SKILL_ROOT"] = skill_root
         if malformed:
-            result = subprocess.run([sys.executable, str(HOOK)], input="{not json", text=True, capture_output=True, env=env, check=False)
+            result = subprocess.run([sys.executable, str(HOOK)], input="{not json", text=True, capture_output=True, env={**env, "DDD_UL_PROJECT_ROOT": str(project)}, check=False)
         else:
-            result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, env=env, check=False)
+            result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, env={**env, "DDD_UL_PROJECT_ROOT": str(project)}, check=False)
         try:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
@@ -290,7 +292,7 @@ def valid_variant_case(mutator: Callable[[dict], None], name: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="validvar-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(mutate(mutator), tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--schema", str(SCHEMA), "--require-cue", "--json", str(tmp_path / "report.json")])
+        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--schema", str(SCHEMA), "--require-cue", "--json", str(tmp_path / "report.json")], cwd=tmp_path)
         report = json.loads((tmp_path / "report.json").read_text()) if (tmp_path / "report.json").is_file() else {}
         codes = {e["code"] for e in report.get("errors_detail", [])}
         passed = result.returncode == 0 and report.get("status") == "PASS" and not any(c.startswith("UNRESOLVED") for c in codes)
@@ -314,7 +316,7 @@ def strict_degraded_case() -> dict:
             "concepts": [{"id": "a.b", "term": "Claim", "definition": "A claim.", "context": "Claims", "status": "provisional"}],
         }
         vocab = save_vocab(clean, tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--schema", str(SCHEMA), "--no-cue", "--strict", "--json", str(tmp_path / "report.json")])
+        result = run([sys.executable, str(SCRIPTS / "validate-vocabulary.py"), str(vocab), "--schema", str(SCHEMA), "--no-cue", "--strict", "--json", str(tmp_path / "report.json")], cwd=tmp_path)
         report = json.loads((tmp_path / "report.json").read_text()) if (tmp_path / "report.json").is_file() else {}
         passed = result.returncode == 0 and report.get("status") == "DEGRADED" and any(s["code"] == "CUE_SKIPPED" for s in report.get("skipped_detail", []))
         return {
@@ -341,7 +343,7 @@ def hook_relative_case(relative: bool, expected: str, source: str = "bad.py") ->
         (project / "src" / source).write_text((FIXTURES / "naming" / source).read_text(encoding="utf-8"), encoding="utf-8")
         target = f"src/{source}" if relative else str(project / "src" / source)
         payload = _hook_payload(project, [target])
-        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, check=False)
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=project, check=False)
         try:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
@@ -368,7 +370,8 @@ def hook_crash_case(mode: str) -> dict:
         root = tmp_path / "skill"
         (root / "scripts").mkdir(parents=True)
         (root / "schemas").mkdir(parents=True)
-        shutil.copy(SCRIPTS / "validate-vocabulary.py", root / "scripts" / "validate-vocabulary.py")
+        shutil.copy(SCRIPTS / "validate-vocabulary.py", root / "scripts")
+        shutil.copy(SCRIPTS / "project_paths.py", root / "scripts")
         shutil.copy(SCHEMA, root / "schemas" / "vocabulary.cue")
         if mode == "crash":
             (root / "scripts" / "validate-naming.py").write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
@@ -380,12 +383,12 @@ def hook_crash_case(mode: str) -> dict:
         payload = _hook_payload(project, [str(project / "src" / "good.py")])
         env = os.environ.copy()
         env["DDD_UL_SKILL_ROOT"] = str(root)
-        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, env=env, check=False)
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, env={**env, "DDD_UL_PROJECT_ROOT": str(project)}, check=False)
         try:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             directive = {}
-        passed = directive.get("action") == "block"
+        passed = directive.get("action") == "block" and "Naming validation could not execute" in directive.get("message", "")
         return {
             "name": f"hook blocks on naming validator {mode}",
             "kind": "hook",
@@ -406,7 +409,7 @@ def hook_exceptions_case() -> dict:
         (project / "src" / "exception.py").write_text((FIXTURES / "naming" / "exception.py").read_text(encoding="utf-8"), encoding="utf-8")
         (project / "naming-exceptions.yaml").write_text((FIXTURES / "naming-exceptions.yaml").read_text(encoding="utf-8"), encoding="utf-8")
         payload = _hook_payload(project, [str(project / "src" / "exception.py")])
-        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, check=False)
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=project, check=False)
         try:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
@@ -435,7 +438,7 @@ def exporter_collision_case() -> dict:
                 {"id": "a.d", "term": "概念", "definition": "t3", "context": "Claims", "status": "provisional", "ambiguous": True, "ambiguous_note": "n3"},
             ],
         }, tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
+        result = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
         rules = sorted(p.name for p in (tmp_path / "vale/Terminology/ambiguous").glob("*.yml"))
         parsed = 0
         for rule in (tmp_path / "vale/Terminology/ambiguous").glob("*.yml"):
@@ -468,8 +471,8 @@ def exporter_escape_case() -> dict:
                 {"id": "a.c", "term": "Claim-Type", "definition": "t2", "context": "Claims", "status": "provisional", "ambiguous": True, "ambiguous_note": "Apostrophe's note"},
             ],
         }, tmp_path / "vocabulary.yaml")
-        result = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
-        check = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"])
+        result = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
+        check = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"], cwd=tmp_path)
         messages = []
         ok = True
         for rule in (tmp_path / "vale/Terminology/ambiguous").glob("*.yml"):
@@ -496,14 +499,14 @@ def exporter_stale_case() -> dict:
     with tempfile.TemporaryDirectory(prefix="exppstale-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(load_vocab(VALID_VOCAB), tmp_path / "vocabulary.yaml")
-        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
+        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
         stale = tmp_path / "vale/Terminology/ambiguous/stale.yml"
         stale.write_text("extends: existence\nmessage: stale\nlevel: warning\nvocab: false\ntokens:\n  - 'stale'\n", encoding="utf-8")
-        check = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"])
+        check = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"], cwd=tmp_path)
         check_failed = check.returncode == 1 and "stale ambiguous rule" in (check.stderr + check.stdout)
-        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
+        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
         stale_removed = not stale.exists()
-        recheck = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"])
+        recheck = run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path), "--check"], cwd=tmp_path)
         passed = check_failed and stale_removed and recheck.returncode == 0
         return {
             "name": "exporter detects and prunes stale ambiguous rules",
@@ -521,7 +524,7 @@ def naming_conventions_case(file_name: str, expect_clean: bool) -> dict:
         tmp_path = Path(tmp)
         src = tmp_path / "src"
         shutil.copytree(FIXTURES / "naming", src)
-        result = run([sys.executable, str(SCRIPTS / "validate-naming.py"), file_name, "--conventions", "--json", str(tmp_path / "report.json")], cwd=src)
+        result = run([sys.executable, str(SCRIPTS / "validate-naming.py"), str(src / file_name), "--conventions", "--json", str(tmp_path / "report.json")], cwd=tmp_path)
         report = json.loads((tmp_path / "report.json").read_text()) if (tmp_path / "report.json").is_file() else {}
         identifiers = {item["identifier"] for item in report.get("results", [])}
         passed = (result.returncode == 0 and not identifiers) if expect_clean else (result.returncode == 1 and identifiers)
@@ -540,7 +543,7 @@ def vale_shipped_case(doc_name: str, expect_errors: int) -> dict:
     with tempfile.TemporaryDirectory(prefix="valeship-") as tmp:
         tmp_path = Path(tmp)
         vocab = save_vocab(load_vocab(VALID_VOCAB), tmp_path / "vocabulary.yaml")
-        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)])
+        run([sys.executable, str(SCRIPTS / "export-vocabulary.py"), str(vocab), "--out", str(tmp_path)], cwd=tmp_path)
         shipped_ini = SKILL / "vale" / ".vale.ini"
         (tmp_path / "vale").mkdir(exist_ok=True)
         (tmp_path / "vale" / ".vale.ini").write_text(shipped_ini.read_text(encoding="utf-8"), encoding="utf-8")
@@ -586,7 +589,7 @@ def hook_outside_root_case() -> dict:
         outside_dir.mkdir()
         (outside_dir / "bad.py").write_text((FIXTURES / "naming" / "bad.py").read_text(encoding="utf-8"), encoding="utf-8")
         payload = _hook_payload(project, [str(outside_dir / "bad.py")])
-        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, check=False)
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=project, check=False)
         try:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
@@ -600,6 +603,35 @@ def hook_outside_root_case() -> dict:
             "status": "PASS" if passed else "FAIL",
             "exit_code": result.returncode,
             "detail": (directive.get("message") or "")[:2000],
+        }
+
+
+def project_path_case() -> dict:
+    with tempfile.TemporaryDirectory(prefix="scope-") as tmp:
+        parent = Path(tmp)
+        project = parent / "project"
+        project.mkdir()
+        outside = parent / "outside.yaml"
+        outside.write_text("version: 1\n", encoding="utf-8")
+        (project / "linked.yaml").symlink_to(outside)
+        (project / "local.py").write_text("value = 1\n", encoding="utf-8")
+        commands = [
+            [str(SCRIPTS / "validate-vocabulary.py"), "linked.yaml", "--no-cue"],
+            [str(SCRIPTS / "export-vocabulary.py"), "../outside.yaml"],
+            [str(SCRIPTS / "validate-naming.py"), "local.py", "--config", "linked.yaml"],
+            [str(SCRIPTS / "validate-naming.py"), "local.py", "--json", "../escaped.json"],
+            [str(DDD_SCRIPTS / "validate-context-map.py"), "linked.yaml"],
+        ]
+        codes = [run([sys.executable, *args], cwd=project).returncode for args in commands]
+        passed = codes == [2] * len(commands) and not (parent / "escaped.json").exists()
+        return {
+            "name": "validators and exporter reject paths that leave the project",
+            "kind": "scope",
+            "expected": "each command exits 2 with no out-of-scope output",
+            "actual": str(codes),
+            "status": "PASS" if passed else "FAIL",
+            "exit_code": 0 if passed else 1,
+            "detail": "",
         }
 
 
@@ -659,6 +691,7 @@ def main() -> int:
     cases.append(cue_no_comments_case())
 
     cases.append(hook_outside_root_case())
+    cases.append(project_path_case())
 
     passed = sum(1 for case in cases if case["status"] == "PASS")
     failed = sum(1 for case in cases if case["status"] == "FAIL")

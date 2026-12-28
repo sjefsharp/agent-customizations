@@ -6,6 +6,12 @@ glossary. Each project owns its authoritative vocabulary file.
 
 ## Quick start
 
+Run validators and the exporter from the project directory. Data files, naming
+exceptions, report destinations, and generated files must stay inside that
+directory. The vocabulary validator also accepts the schema bundled with the
+skill. Use `DDD_UL_PROJECT_ROOT` to configure the optional Hermes hook for a
+specific project when the hook process starts elsewhere.
+
 1. Put the canonical vocabulary in the project, for example `vocabulary.yaml`.
    Use `assets/vocabulary-template.yaml` as the shape.
 2. Validate it with CUE and the Python validator:

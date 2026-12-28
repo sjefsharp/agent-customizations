@@ -14,6 +14,8 @@ from typing import Any
 
 import yaml
 
+from project_paths import project_path, read_yaml
+
 TOOL = "validate-vocabulary.py"
 VERSION = "1.0.0"
 REQUIRED_FIELDS = ("id", "term", "definition", "context", "status")
@@ -286,11 +288,9 @@ def validate(data: Any, schema_path: Path | None, run_cue: bool, require_cue: bo
                     else:
                         matched = any(
                             isinstance(candidate, dict)
-                            and candidate.get("term", "").strip().casefold() == str(item.get("term", "")).strip().casefold()
-                            and (
-                                candidate.get("context", "").strip().casefold() == str(item.get("context", "")).strip().casefold()
-                                or str(item.get("context", "")).strip().casefold() == CONTEXT_SHARED.casefold()
-                            )
+                            and (_optional_string(candidate, "term") or "").strip().casefold() == str(item.get("term", "")).strip().casefold()
+                            and (_optional_string(candidate, "context") or "").casefold()
+                            == item["context"].strip().casefold()
                             for candidate in concepts
                         )
                         if not matched:
@@ -302,13 +302,13 @@ def validate(data: Any, schema_path: Path | None, run_cue: bool, require_cue: bo
 
     by_term: dict[str, list[int]] = {}
     for index, concept in enumerate(concepts):
-        if isinstance(concept, dict) and concept.get("term"):
+        if isinstance(concept, dict) and _optional_string(concept, "term"):
             by_term.setdefault(concept["term"].strip().casefold(), []).append(index)
     for _term, indexes in by_term.items():
         if len(indexes) < 2:
             continue
-        contexts_here = {(concepts[i].get("context") or "").strip() for i in indexes if isinstance(concepts[i], dict)}
-        definitions = {concepts[i].get("definition", "").strip() for i in indexes if isinstance(concepts[i], dict)}
+        contexts_here = {(_optional_string(concepts[i], "context") or "").strip() for i in indexes if isinstance(concepts[i], dict)}
+        definitions = {(_optional_string(concepts[i], "definition") or "").strip() for i in indexes if isinstance(concepts[i], dict)}
         if len(contexts_here) > 1 and len(definitions) > 1:
             report.warn("CROSS_CONTEXT_DIFFERENCE", "term used across contexts with different definitions; confirm the difference is intentional", term=_term, indexes=", ".join(str(i) for i in indexes))
 
@@ -368,15 +368,19 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        data = yaml.safe_load(args.vocabulary.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        print(f"ERROR: vocabulary not found: {args.vocabulary}", file=sys.stderr)
-        return 2
-    except yaml.YAMLError as exc:
-        print(f"ERROR: invalid YAML in {args.vocabulary}: {exc}", file=sys.stderr)
+        output = project_path(args.json) if args.json else None
+        schema = None
+        if args.schema is not None:
+            bundled = Path(__file__).resolve().parents[1] / "schemas" / "vocabulary.cue"
+            schema = bundled if args.schema.resolve() == bundled else project_path(args.schema)
+            if schema.suffix != ".cue":
+                raise ValueError("expected a CUE schema")
+        data = yaml.safe_load(read_yaml(args.vocabulary))
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        print(f"ERROR: cannot read vocabulary: {exc}", file=sys.stderr)
         return 2
 
-    report = validate(data, args.schema, run_cue=not args.no_cue, require_cue=args.require_cue)
+    report = validate(data, schema, run_cue=not args.no_cue, require_cue=args.require_cue)
     if args.strict:
         report.errors.extend(report.warnings)
 
@@ -408,8 +412,8 @@ def main() -> int:
         print(f"SKIP  [{item['code']}] {item['message']}", file=sys.stderr)
     print(f"{TOOL} {VERSION}: {status} ({summary['concepts']} concept(s), {summary['errors']} error(s), {summary['warnings']} warning(s), {summary['skipped']} skipped)")
 
-    if args.json:
-        args.json.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if output is not None:
+        output.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     if status == "FAIL":
         return 1

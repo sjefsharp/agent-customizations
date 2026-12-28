@@ -3,13 +3,13 @@
   "version": "1.0.0",
   "status": "PASS",
   "summary": {
-    "total": 48,
-    "passed": 48,
+    "total": 49,
+    "passed": 49,
     "failed": 0,
     "skipped": 0
   },
   "tool_versions": {
-    "python": "3.14.9",
+    "python": "3.14.10",
     "cue": "cue version (devel)",
     "vale": "vale version 3.29.0"
   },
@@ -268,6 +268,11 @@
     {
       "name": "hook blocks on changed paths outside project root",
       "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "validators and exporter reject paths that leave the project",
+      "kind": "scope",
       "status": "PASS"
     }
   ]
