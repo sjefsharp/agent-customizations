@@ -125,7 +125,7 @@ def main() -> int:
             v = active_verdict()
             if v is None or not v.exists() or not (published / 'demo-skill').is_symlink():
                 return False
-            if Path(os.path.realpath(published / 'demo-skill')) != releases / rev / 'demo-skill':
+            if Path(os.path.realpath(published / 'demo-skill')).parent.parent != releases / rev:
                 return False
             data = json.loads(v.read_text())
             active = published / 'demo-skill'
@@ -134,11 +134,16 @@ def main() -> int:
                     and data.get('candidate_manifest_sha256') == manifest_sha(active, checker, policy)
                     and data.get('published_manifest_sha256') == manifest_sha(active, checker, policy))
 
-        def consistency_at(root: Path, ver: Path, rev: str) -> bool:
-            if not ver.exists():
-                return False
+        def consistency_at(root: Path, rev: str) -> bool:
             link = root / 'demo-skill'
-            if not link.is_symlink() or Path(os.path.realpath(link)).parent != ver.parent:
+            if not link.is_symlink():
+                return False
+            target = Path(os.path.realpath(link))
+            rel = root.parent / (root.name + '.releases')
+            if target.parent.parent != rel / rev:
+                return False
+            ver = target.parent / 'demo-skill.verdict.json'
+            if not ver.is_file():
                 return False
             data = json.loads(ver.read_text())
             active = root / 'demo-skill'
@@ -276,8 +281,9 @@ def main() -> int:
               and not (fresh2 / 'demo-skill').is_symlink())
         check('hard stop before swap leaves no active verdict', not (fresh2 / 'demo-skill.verdict.json').exists())
         check('hard stop before swap leaves a complete unreleased release',
-              (rel2 / revA / 'demo-skill' / 'SKILL.md').exists()
-              and (rel2 / revA / 'demo-skill.verdict.json').exists())
+              any((bundle / 'demo-skill' / 'SKILL.md').is_file()
+                  and (bundle / 'demo-skill.verdict.json').is_file()
+                  for bundle in (rel2 / revA).iterdir() if bundle.is_dir()))
         p = subprocess.run(hard_cmd(revA, fresh2, rel2), capture_output=True, text=True)
         check('retry after hard stop before swap publishes A', p.returncode == 0)
         check('retry after hard stop before swap is consistent',
@@ -291,7 +297,7 @@ def main() -> int:
         check('hard stop after update swap exits 9', rc == 9 and marker)
         check('hard stop after swap leaves new complete release active',
               (published / 'demo-skill').is_symlink()
-              and Path(os.path.realpath(published / 'demo-skill')) == releases / revE / 'demo-skill'
+              and Path(os.path.realpath(published / 'demo-skill')).parent.parent == releases / revE
               and json.loads(active_verdict().read_text())['candidate_revision'] == revE)
 
         reset(repo, revA)
@@ -299,7 +305,7 @@ def main() -> int:
         check('hard stop after rollback swap exits 9', rc == 9 and marker)
         check('hard stop after rollback leaves new complete release active',
               (published / 'demo-skill').is_symlink()
-              and Path(os.path.realpath(published / 'demo-skill')) == releases / revA / 'demo-skill'
+              and Path(os.path.realpath(published / 'demo-skill')).parent.parent == releases / revA
               and json.loads(active_verdict().read_text())['candidate_revision'] == revA)
 
         reset(repo, revC)
@@ -375,10 +381,11 @@ def main() -> int:
         q1.wait(timeout=120)
         q2.wait(timeout=120)
         check('different roots publish concurrently', q1.returncode == 0 and q2.returncode == 0)
-        check('root1 matches its own verdict', consistency_at(pub1, v1, json.loads(v1.read_text())['candidate_revision']))
-        check('root2 matches its own verdict', consistency_at(pub2, v2, json.loads(v2.read_text())['candidate_revision']))
-        check('root1 is C and root2 is D', json.loads(v1.read_text())['candidate_revision'] == revC
-              and json.loads(v2.read_text())['candidate_revision'] == revD)
+        check('root1 matches its own verdict', consistency_at(pub1, revC))
+        check('root2 matches its own verdict', consistency_at(pub2, revD))
+        check('root1 is C and root2 is D',
+              json.loads((Path(os.path.realpath(pub1 / 'demo-skill')).parent / 'demo-skill.verdict.json').read_text())['candidate_revision'] == revC
+              and json.loads((Path(os.path.realpath(pub2 / 'demo-skill')).parent / 'demo-skill.verdict.json').read_text())['candidate_revision'] == revD)
         check('different roots do not mix manifests', manifest_sha(pub1 / 'demo-skill', checker, policy)
               != manifest_sha(pub2 / 'demo-skill', checker, policy))
 
@@ -481,6 +488,17 @@ def main() -> int:
                 return None
             v = target.parent / f'{name}.verdict.json'
             return json.loads(v.read_text()) if v.is_file() else None
+
+        def under_rev(root: Path, name: str, rel: Path, rev: str) -> bool:
+            t = active_of(root, name)
+            return t is not None and t.parent.parent == rel / rev
+
+        def vrev(root: Path, name: str) -> str | None:
+            t = active_of(root, name)
+            if t is None:
+                return None
+            v = t.parent / f'{name}.verdict.json'
+            return json.loads(v.read_text())['candidate_revision'] if v.is_file() else None
 
         reset(repo, revTwo)
         check('publish first skill from shared commit', run_pair(skill, revTwo).returncode == 0)

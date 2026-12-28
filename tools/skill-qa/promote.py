@@ -230,10 +230,15 @@ def main(argv: Optional[list] = None) -> int:
     if not entries:
         return _refuse(published, name, 'candidate manifest is empty', report, code, active)
 
-    release_root = releases / args.expect_revision
-    release_content = release_root / name
-    release_verdict = release_root / f'{name}.verdict.json'
-    release_manifest = release_root / f'{name}.manifest.json'
+    checker_sha = _sha(checker)
+    policy_sha = _sha(policy)
+    bundle_id = hashlib.sha256(
+        f'{args.expect_revision}|{report.get("manifest_sha256")}|{checker_sha}|{policy_sha}'.encode()
+    ).hexdigest()[:16]
+    bundle_root = releases / args.expect_revision / bundle_id
+    release_content = bundle_root / name
+    release_verdict = bundle_root / f'{name}.verdict.json'
+    release_manifest = bundle_root / f'{name}.manifest.json'
 
     def _release_matches() -> bool:
         if not (release_content.is_dir() and release_verdict.is_file() and release_manifest.is_file()):
@@ -246,6 +251,8 @@ def main(argv: Optional[list] = None) -> int:
                     and existing.get('candidate_manifest_sha256') == report.get('manifest_sha256')
                     and existing.get('checker_version') == report.get('checker_version')
                     and existing.get('policy_version') == report.get('policy_version')
+                    and existing.get('checker_sha256') == checker_sha
+                    and existing.get('policy_sha256') == policy_sha
                     and existing_sha == report.get('manifest_sha256')
                     and manifest_data.get('files') == entries
                     and not manifest_data.get('truncated'))
@@ -281,14 +288,16 @@ def main(argv: Optional[list] = None) -> int:
                 'candidate_manifest_sha256': report.get('manifest_sha256'),
                 'published_manifest_sha256': staged_report.get('manifest_sha256'),
                 'checker_version': report.get('checker_version'),
-                'policy_version': report.get('policy_version'),
+                            'policy_version': report.get('policy_version'),
+                            'checker_sha256': checker_sha,
+                            'policy_sha256': policy_sha,
                 'schema_version': report.get('schema_version'),
                 'summary': report.get('summary'),
                 'file_count': len(entries),
             }
             staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
-            release_root.mkdir(parents=True, exist_ok=True)
+            bundle_root.mkdir(parents=True, exist_ok=True)
             for target in (release_content, release_verdict, release_manifest):
                 if target.exists() or target.is_symlink():
                     backup = archive / name / (args.expect_revision + '.old')
@@ -315,6 +324,8 @@ def main(argv: Optional[list] = None) -> int:
                   and old_verdict.get('candidate_manifest_sha256') == report.get('manifest_sha256')
                   and old_verdict.get('checker_version') == report.get('checker_version')
                   and old_verdict.get('policy_version') == report.get('policy_version')
+                  and old_verdict.get('checker_sha256') == checker_sha
+                  and old_verdict.get('policy_sha256') == policy_sha
                   and active.get('manifest_sha256') == report.get('manifest_sha256')
                   and resolved is not None
                   and resolved[0] == release_content
