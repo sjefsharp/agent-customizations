@@ -2,14 +2,15 @@
 
 This reference defines the controlled publication step for `skill-quality-assurance`
 and the skills it gates. It is policy documentation; the executable checks live in
-`tools/skill-qa/check.py` and the adapter in `tools/skill-qa/hook_qa_gate.py`.
+`scripts/check.py` and the adapter in `scripts/hook_qa_gate.py` inside this skill.
 
 ## Controlled publication step
 
 1. **Identify the exact reviewed commit.** Record the commit, tree/content manifest hash,
    and the diff/commit identity. A promotion is bound to that content, not to a branch tip.
-2. **Select trusted tool versions.** Checker version and policy version are pinned and
-   protected (outside the candidate). The candidate cannot modify them.
+2. **Select trusted tool versions.** Checker version and policy version are pinned in the
+   reviewed skill bundle under `scripts/`; the candidate cannot modify them without a
+   reviewed PR.
 3. **Re-run on the complete content.** Run the checker over the full candidate, including
    changed, deleted and renamed files. Use `--expect-revision` and `--manifest`; a missing,
    failed, unavailable or different-revision run stops publication.
@@ -31,17 +32,17 @@ Stop conditions (any one blocks):
 
 | Artifact | Trusted location (proposed) | Who may write | Control |
 |---|---|---|---|
-| Checker `check.py` | `tools/skill-qa/check.py` in the reviewed base revision; protected profile copy outside the worktree | Maintainers via reviewed PR | Base-revision copy used by CI/hook; hash recorded |
-| Policy `policy.yaml` | same, versioned | Maintainers via reviewed PR | Policy version bound in every verdict |
-| Hook adapter | `tools/skill-qa/hook_qa_gate.py` + profile registration | Maintainers via reviewed PR; registration changes need approval | Allowlist/approval records; registration verified in a fresh session |
+| Checker `check.py` | `scripts/check.py` in the reviewed base revision of this skill bundle; hash recorded | Maintainers via reviewed PR | Reviewed bundle + protected base revision used by CI/hook; hash recorded |
+| Policy `policy.yaml` | `scripts/policy.yaml` in the reviewed bundle, versioned | Maintainers via reviewed PR | Policy version bound in every verdict |
+| Hook adapter | `scripts/hook_qa_gate.py` + profile registration | Maintainers via reviewed PR; registration changes need approval | Allowlist/approval records; registration verified in a fresh session |
 | Published view | read-only checkout/archive of an approved tag or release | Controlled publication step only | Read-only permissions; no agent write path |
 | Verdict artifact | controlled store/object storage | Publication step | Bound to commit/manifest/tool versions; tamper-evident record |
 
 Local hashes are evidence of integrity, not proof of access control. Separate controls
 must prevent the candidate or agent process from replacing the trusted checker, policy,
 hook, or verdict. In this repository those controls are: the worktree guard (no writes to
-`main`/published view from agents), reviewed PRs, protected base-revision copies used at
-check time, and (proposed) a required check plus read-only published view.
+`main`/published view from agents), reviewed PRs, the reviewed skill bundle at the base
+revision (including `scripts/`), and (proposed) a required check plus read-only published view.
 
 ## Read-only published view (simplest verified option)
 

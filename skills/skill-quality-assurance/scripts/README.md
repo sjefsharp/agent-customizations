@@ -1,8 +1,8 @@
-# tools/skill-qa — deterministic Skill Quality Assurance
+# scripts/ — deterministic Skill Quality Assurance (bundled in `skill-quality-assurance`)
 
 Single checker entry point, controlled policy, boundary fixtures, self-tests, and a narrow
-pre_tool_call adapter. This is a supporting component of the `skill-quality-assurance` skill;
-the skill owns the semantic audit workflow and rubric.
+pre_tool_call adapter. This directory is part of the `skill-quality-assurance` package; the
+skill owns the semantic audit workflow and rubric. Nothing here is repository-level tooling.
 
 ## Layout
 
@@ -10,7 +10,9 @@ the skill owns the semantic audit workflow and rubric.
 - `policy.yaml` — rule IDs, required fields, effective limits, guidance limits, artifact names,
   pattern-set version, revision-binding settings.
 - `hook_qa_gate.py` — narrow `pre_tool_call` adapter (allow/block/fail-closed) with `--self-test`.
-- `../audit/` — audit reports for reviewed corpora.
+
+Audit reports for reviewed corpora live in the repository's `audit/` directory, outside
+this skill; they are evidence, not part of the package.
 
 ## Usage
 
@@ -20,6 +22,9 @@ python3 check.py --skill <dir-or-package> [--root <dir> ...] [--policy policy.ya
                  [--expect-revision <sha>] [--edit-manifest map.json]
                  [--self-test] [--strict-major]
 ```
+
+From the skill root, use `python3 scripts/check.py ...`; from this directory,
+`python3 check.py ...`. The default policy resolves to `policy.yaml` next to the checker.
 
 Exit codes: `0` pass (no blockers, no incomplete checks); `1` BLOCKER; `2` incomplete/error
 (missing policy, unreadable skill, internal failure, revision mismatch, mandatory check not run);
@@ -95,8 +100,9 @@ controlled Architect deployment. The Solar Mini 4.5 smoke is outside Architect a
 ## Trust and promotion
 
 - Every promotion verdict records the checker and policy versions and their SHA-256 digests.
-- The candidate must not modify the trusted checker/policy/hook; CI/hook use the base-revision or
-  protected copy.
+- The reviewed skill bundle at the base revision (including these files) is the trusted
+  checker/policy/hook; a candidate cannot modify them without a reviewed PR. CI/hook use
+  that base revision; hashes are recorded.
 - Promotion re-runs on complete content (including deletions/renames) and stops on any failed,
   unavailable, or mismatched check.
 - Local hashes are integrity evidence, not access control; separate controls prevent replacement

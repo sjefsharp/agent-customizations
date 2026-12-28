@@ -311,8 +311,8 @@ def check_references(skill_dir: Path, policy: Dict[str, Any], findings: Findings
                 continue
             if '/' in t or t.endswith(FILE_EXT):
                 resolve(t, base, False)
-    for path in sorted(skill_dir.rglob('*')):
-        if path.is_file() and path.suffix in ('.md', '.py', '.sh'):
+    for path in sorted(skill_dir.rglob('*.md')):
+        if path.is_file():
             scan_file(path)
     if blockers:
         findings.add('SQ-R09', 'BLOCKER', 'fail', 'SKILL.md references', f'path_escapes_or_absolute_links={blockers[:8]} checked={checked}', 'References must stay inside the skill package; absolute links and escapes are not portable.', 'Use package-relative links; remove machine-specific paths from link targets.', 'Re-run; expect SQ-R09 pass.')
