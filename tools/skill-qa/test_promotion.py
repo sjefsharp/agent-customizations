@@ -541,6 +541,46 @@ def main() -> int:
               and active_of(lib2, 'demo-skill') == lib2_rel / revA / 'demo-skill'
               and (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revA)
 
+        policy2 = tmp / 'policy2.yaml'
+        policy2.write_text(policy.read_text().replace('qa-1.0.0', 'qa-2.0.0'), encoding='utf-8')
+        lib3 = tmp / 'lib3'
+        lib3.mkdir()
+        lib3_rel = tmp / 'lib3.releases'
+
+        def run_policy(rev: str, pol: Path) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, str(QA / 'promote.py'), '--candidate', str(skill),
+                                   '--expect-revision', rev, '--published', str(lib3),
+                                   '--verdict', str(lib3_rel / rev / 'demo-skill.verdict.json'),
+                                   '--releases', str(lib3_rel), '--archive', str(tmp / 'lib3.archive'),
+                                   '--checker', str(checker), '--policy', str(pol)],
+                                  capture_output=True, text=True)
+
+        def active3() -> Path | None:
+            link = lib3 / 'demo-skill'
+            return Path(os.path.realpath(link)) if link.is_symlink() else None
+
+        def verdict3() -> dict | None:
+            target = active3()
+            if target is None:
+                return None
+            v = target.parent / 'demo-skill.verdict.json'
+            return json.loads(v.read_text()) if v.is_file() else None
+
+        reset(repo, revA)
+        check('publish under policy qa-1.0.0', run_policy(revA, policy).returncode == 0)
+        p_identity = run_policy(revA, policy2)
+        check('changed policy rebuilds fresh evidence, not a stale no-op',
+              p_identity.returncode == 0 and json.loads(p_identity.stdout).get('no_op') is not True)
+        check('active verdict carries qa-2.0.0', (verdict3() or {}).get('policy_version') == 'qa-2.0.0')
+        check('release verdict carries qa-2.0.0',
+              json.loads((lib3_rel / revA / 'demo-skill.verdict.json').read_text())['policy_version'] == 'qa-2.0.0')
+        check('pointer stays at revA with fresh evidence', active3() == lib3_rel / revA / 'demo-skill')
+        p_noop2 = run_policy(revA, policy2)
+        check('identical approved inputs allow genuine no-op',
+              p_noop2.returncode == 0 and json.loads(p_noop2.stdout).get('no_op') is True
+              and (verdict3() or {}).get('policy_version') == 'qa-2.0.0'
+              and active3() == lib3_rel / revA / 'demo-skill')
+
     ok = True
     for name, passed in results:
         if not passed:

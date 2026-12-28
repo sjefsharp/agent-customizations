@@ -244,6 +244,8 @@ def main(argv: Optional[list] = None) -> int:
             existing_entries, existing_sha = _checker_module(checker).content_manifest(release_content)
             return (existing.get('candidate_revision') == args.expect_revision
                     and existing.get('candidate_manifest_sha256') == report.get('manifest_sha256')
+                    and existing.get('checker_version') == report.get('checker_version')
+                    and existing.get('policy_version') == report.get('policy_version')
                     and existing_sha == report.get('manifest_sha256')
                     and manifest_data.get('files') == entries
                     and not manifest_data.get('truncated'))
@@ -310,6 +312,9 @@ def main(argv: Optional[list] = None) -> int:
         resolved = _resolve_active(published, name)
         already = (active is not None and old_verdict is not None
                   and old_verdict.get('candidate_revision') == args.expect_revision
+                  and old_verdict.get('candidate_manifest_sha256') == report.get('manifest_sha256')
+                  and old_verdict.get('checker_version') == report.get('checker_version')
+                  and old_verdict.get('policy_version') == report.get('policy_version')
                   and active.get('manifest_sha256') == report.get('manifest_sha256')
                   and resolved is not None
                   and resolved[0] == release_content
