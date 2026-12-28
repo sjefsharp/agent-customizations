@@ -1,0 +1,47 @@
+version: 1
+contexts:
+  - name: Sales
+  - name: Billing
+relationships:
+  - source: Sales
+    target: Missing
+    pattern: anticorruption-layer
+    direction: upstream-to-downstream
+    mechanism: API
+    owner: Team
+    status: proposed
+  - source: Sales
+    target: Billing
+    pattern: anticorruption-layer
+    direction: upstream-to-downstream
+    mechanism: REST API with translation
+    owner: Integration Team
+    status: approved
+  - source: Sales
+    target: Billing
+    pattern: anticorruption-layer
+    direction: upstream-to-downstream
+    mechanism: duplicate fixture
+    owner: Team
+    status: proposed
+  - source: Sales
+    target: Billing
+    pattern: shared-kernel
+    direction: upstream-to-downstream
+    mechanism: shared model
+    owner: Team
+    status: proposed
+  - source: Sales
+    target: Sales
+    pattern: separate-ways
+    direction: mutual
+    mechanism: none
+    owner: Team
+    status: proposed
+  - source: Sales
+    target: Billing
+    pattern: unsupported-pattern
+    direction: upstream-to-downstream
+    mechanism: API
+    owner: Team
+    status: proposed

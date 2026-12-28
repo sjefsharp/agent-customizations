@@ -1,0 +1,188 @@
+{
+  "tool": "ddd-ul-evaluation",
+  "version": "1.0.0",
+  "status": "PASS",
+  "summary": {
+    "total": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0
+  },
+  "tool_versions": {
+    "python": "3.14.9",
+    "cue": "cue version (devel)",
+    "vale": "vale version 3.29.0"
+  },
+  "fixtures": {
+    "vocabulary": "test/fixtures/vocabulary-valid.yaml",
+    "docs": [
+      "ambiguous.md",
+      "case.md",
+      "deprecated.md",
+      "valid.md"
+    ],
+    "naming": [
+      "bad.py",
+      "exception.py",
+      "good.py",
+      "tech.py"
+    ]
+  },
+  "cases": [
+    {
+      "name": "valid vocabulary passes with CUE",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "CUE skipped is DEGRADED, not PASS",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "exporter derives artifacts and check is idempotent",
+      "kind": "export",
+      "status": "PASS"
+    },
+    {
+      "name": "missing definition",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "duplicate concept ID",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "unknown bounded context",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "duplicate term in same context",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "deprecated without replacement",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "approved without approval",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "ambiguous without note",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "unresolved related target",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "unresolved deprecated_by",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "placeholder in definition",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "CUE schema violation",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "Vale: accepted terminology is clean",
+      "kind": "vale",
+      "status": "PASS"
+    },
+    {
+      "name": "Vale: deprecated term is rejected",
+      "kind": "vale",
+      "status": "PASS"
+    },
+    {
+      "name": "Vale: ambiguous term is flagged",
+      "kind": "vale",
+      "status": "PASS"
+    },
+    {
+      "name": "Vale: case variant is rejected",
+      "kind": "vale",
+      "status": "PASS"
+    },
+    {
+      "name": "Naming: meaningless function/variable names are detected",
+      "kind": "naming",
+      "status": "PASS"
+    },
+    {
+      "name": "Naming: meaningful domain names pass",
+      "kind": "naming",
+      "status": "PASS"
+    },
+    {
+      "name": "Naming: legitimate technical identifiers pass",
+      "kind": "naming",
+      "status": "PASS"
+    },
+    {
+      "name": "Naming: exceptions suppress a flagged identifier",
+      "kind": "naming",
+      "status": "PASS"
+    },
+    {
+      "name": "naming parse error fails closed (exit 2)",
+      "kind": "naming",
+      "status": "PASS"
+    },
+    {
+      "name": "context map valid passes",
+      "kind": "context-map",
+      "status": "PASS"
+    },
+    {
+      "name": "context map invalid references fail",
+      "kind": "context-map",
+      "status": "PASS"
+    },
+    {
+      "name": "hook allows clean valid vocabulary and source",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook blocks invalid vocabulary",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook blocks naming findings",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook allows non-DDD project",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook fails closed when validators are missing",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook blocks on malformed payload",
+      "kind": "hook",
+      "status": "PASS"
+    }
+  ]
+}

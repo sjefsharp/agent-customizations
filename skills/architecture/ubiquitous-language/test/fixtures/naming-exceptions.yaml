@@ -1,0 +1,3 @@
+allow:
+  - symbol: data1
+    reason: Synthetic exception fixture for validator testing.
