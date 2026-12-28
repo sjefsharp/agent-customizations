@@ -9,6 +9,17 @@ from unittest.mock import patch
 
 
 class SkillTargetTests(unittest.TestCase):
+    def test_file_creation_cannot_add_profile_local_customizations(self):
+        hook = Path(__file__).resolve().parents[1] / "hooks" / "repository_workflow_guard.py"
+        with TemporaryDirectory() as folder:
+            with patch.dict(os.environ, {"HERMES_HOME": folder, "HERMES_WORKFLOW_REPOSITORY": folder,
+                                         "HERMES_WORKFLOW_ORIGIN": "example/customizations",
+                                         "HERMES_WORKFLOW_AUTHOR_SKILLS": "1"}):
+                guard = runpy.run_path(str(hook))["pre_tool"]
+            for path in ("skills/new-skill/SKILL.md", "hooks/new_hook.py"):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "linked feature worktree"):
+                    guard({"tool_name": "write_file", "cwd": folder, "tool_input": {"path": path}})
+
     def test_existing_skill_must_resolve_inside_selected_worktree(self):
         hook = Path(__file__).resolve().parents[1] / "hooks" / "repository_workflow_guard.py"
         with TemporaryDirectory() as folder:

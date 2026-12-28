@@ -49,6 +49,28 @@ def has_independent_review(reviews, author, expected):
     return False
 
 
+def has_clean_codex_receipt(comments, expected):
+    prefix = "<!-- codex-review-state:v1 "
+    for comment in reversed(comments):
+        user = comment.get("user") or {}
+        if user.get("type") != "Bot" or user.get("login") != "chatgpt-codex-connector[bot]":
+            continue
+        lines = comment.get("body", "").splitlines()
+        if not lines or lines[0] != "<!-- codex-pull-request-review-summary -->":
+            continue
+        for line in lines[1:3]:
+            if line.startswith(prefix) and line.endswith(" -->"):
+                try:
+                    summary = json.loads(line[len(prefix):-4])
+                    review = summary.get("code_review") or {}
+                except (ValueError, AttributeError):
+                    return False
+                return (review.get("commit_sha") == expected and review.get("status") == "completed"
+                        and review.get("has_unresolved_findings") is False)
+        return False
+    return False
+
+
 def verify(repo, number, expected):
     owner, name = repo.split("/")
     fields = "state,isDraft,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest,author"
@@ -117,7 +139,10 @@ def verify(repo, number, expected):
 
     reviews = [review for page in pages(f"repos/{repo}/pulls/{number}/reviews?per_page=100") for review in page]
     if not has_independent_review(reviews, author, expected):
-        raise Block("No independent code review on the exact pull request head")
+        comments = [comment for page in pages(f"repos/{repo}/issues/{number}/comments?per_page=100")
+                    for comment in page]
+        if not has_clean_codex_receipt(comments, expected):
+            raise Block("No independent code review on the exact pull request head")
 
     query = """query($owner:String!,$name:String!,$n:Int!,$cursor:String) {
       repository(owner:$owner,name:$name) { pullRequest(number:$n) {

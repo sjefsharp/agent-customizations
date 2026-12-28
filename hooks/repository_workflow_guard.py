@@ -18,6 +18,7 @@ PROFILE = Path(os.environ["HERMES_HOME"]).resolve()
 HERMES_ROOT = PROFILE.parents[1] if PROFILE.parent.name == "profiles" else PROFILE
 RELEASE = Path(__file__).resolve().parents[1]
 AUTHOR_SKILLS = os.environ.get("HERMES_WORKFLOW_AUTHOR_SKILLS") == "1"
+LOCAL_CUSTOMIZATION_ROOTS = (PROFILE / "skills", PROFILE / "hooks", HERMES_ROOT / "hooks")
 PR_LOCK = "Keep worktree while its pull request is open"
 LEGACY_PR_LOCK = "Keep Architect worktree while its pull request is open"
 MANAGED_WORKTREES = REPO / ".worktrees"
@@ -128,7 +129,8 @@ def pre_tool(payload):
     if name in {"write_file", "patch", "apply_patch", "edit_file"}:
         for target in file_targets(args):
             path = (Path(args.get("workdir") or cwd) / Path(target).expanduser()).resolve()
-            if path.is_relative_to(RELEASE) or checkout(path) == REPO:
+            if (path.is_relative_to(RELEASE) or checkout(path) == REPO
+                    or (AUTHOR_SKILLS and any(path.is_relative_to(root) for root in LOCAL_CUSTOMIZATION_ROOTS))):
                 raise ValueError("Write repository files in the linked feature worktree.")
         return
     if name not in {"terminal", "execute_code"}:

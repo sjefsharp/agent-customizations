@@ -127,6 +127,19 @@ class GuardTests(unittest.TestCase):
             with self.subTest(review=review), self.assertRaisesRegex(guard.Block, "independent code review"):
                 self.verify_with(review=review)
 
+    def test_codex_clean_receipt_requires_verified_bot_and_exact_completed_head(self):
+        def receipt(login="chatgpt-codex-connector[bot]", revision=SHA, state="completed", unresolved=False):
+            evidence = json.dumps({"code_review": {"commit_sha": revision, "status": state,
+                                                   "has_unresolved_findings": unresolved}})
+            return {"user": {"type": "Bot", "login": login},
+                    "body": "<!-- codex-pull-request-review-summary -->\n"
+                            f"<!-- codex-review-state:v1 {evidence} -->"}
+
+        self.assertTrue(guard.has_clean_codex_receipt([receipt()], SHA))
+        for item in (receipt(login="other[bot]"), receipt(revision="b" * 40),
+                     receipt(state="in_progress"), receipt(unresolved=True)):
+            self.assertFalse(guard.has_clean_codex_receipt([item], SHA))
+
     def test_requirements_come_from_the_target_branch_in_each_repository(self):
         for repo, check in (("example/service", "integration-tests"),
                             ("other/documentation", "build-docs")):
