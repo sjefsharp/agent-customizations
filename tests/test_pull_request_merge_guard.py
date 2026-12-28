@@ -52,6 +52,7 @@ class GuardTests(unittest.TestCase):
     def test_verified_merges_default_to_auto(self):
         cmd = COMMAND
         with patch.object(guard, "verify") as verify:
+            verify.return_value = None
             self.assertEqual(guard.inspect(payload(cmd)),
                              {"action": "modify", "args": {"command": cmd + " --auto"}})
             verify.assert_called_once_with(REPO, 149, SHA)
@@ -59,6 +60,16 @@ class GuardTests(unittest.TestCase):
         with patch.object(guard, "verify", side_effect=guard.Block("failed checks")):
             with self.assertRaises(guard.Block):
                 guard.inspect(payload(cmd))
+
+    def test_auto_merge_already_enabled_is_allowed(self):
+        self.verify_with(auto=True)
+        with patch.object(guard, "verify", return_value={"enabled": True}) as verify:
+            self.assertIsNone(guard.inspect(payload(COMMAND)))
+            verify.assert_called_once_with(REPO, 149, SHA)
+
+    def test_auto_merge_already_enabled_with_explicit_auto_is_allowed(self):
+        with patch.object(guard, "verify", return_value={"enabled": True}):
+            self.assertIsNone(guard.inspect(payload(COMMAND + " --auto")))
 
     def test_merge_requires_live_verification(self):
         with patch.object(guard, "verify") as verify:

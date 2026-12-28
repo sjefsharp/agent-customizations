@@ -49,8 +49,6 @@ def verify(repo, number, expected):
         raise Block("GitHub merge state is not CLEAN / MERGEABLE")
     if pr.get("reviewDecision") == "CHANGES_REQUESTED":
         raise Block("Changes were requested")
-    if pr.get("autoMergeRequest"):
-        raise Block("Auto-merge is already enabled; inspect the current checks and leave the request in place")
     base = quote(pr["baseRefName"], safe="")
     rules = gh("api", f"repos/{repo}/rules/branches/{base}")
     requirements = [r for rule in rules if rule.get("type") == "required_status_checks"
@@ -126,6 +124,7 @@ def verify(repo, number, expected):
         cursor = info["endCursor"]
     if view() != pr:
         raise Block("PR state changed during verification; recheck")
+    return pr.get("autoMergeRequest")
 
 
 def inspect(payload):
@@ -173,8 +172,8 @@ def inspect(payload):
         raise Block("An explicit owner/repository is required")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise Block("A literal full verified head SHA is required")
-    verify(repo.lower(), int(number), sha)
-    if not auto:
+    auto_merge_request = verify(repo.lower(), int(number), sha)
+    if not auto and not auto_merge_request:
         return {"action": "modify", "args": {"command": shlex.join([*words, "--auto"])}}
 
 
