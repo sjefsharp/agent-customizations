@@ -55,14 +55,16 @@ jobs:
           set -euo pipefail
           tmp1="$(mktemp -d)"
           tmp2="$(mktemp -d)"
+          out1="$(mktemp)"
+          out2="$(mktemp)"
           git archive HEAD skills/skill-quality-assurance | tar -x -C "$tmp1"
           git archive HEAD skills/skill-quality-assurance | tar -x -C "$tmp2"
           before="$(find "$tmp1" -type f -print0 | sort -z | xargs -0 sha256sum)"
-          (cd "$tmp1/skills/skill-quality-assurance" && PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate_skill_md.py --skill . --self-test --strict-major --format json > "$tmp1/out.json")
+          (cd "$tmp1/skills/skill-quality-assurance" && PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate_skill_md.py --skill . --self-test --strict-major --format json > "$out1")
           after="$(find "$tmp1" -type f -print0 | sort -z | xargs -0 sha256sum)"
           test "$before" = "$after"
-          (cd "$tmp2/skills/skill-quality-assurance" && PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate_skill_md.py --skill . --self-test --strict-major --format json > "$tmp2/out.json")
-          cmp "$tmp1/out.json" "$tmp2/out.json"
+          (cd "$tmp2/skills/skill-quality-assurance" && PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate_skill_md.py --skill . --self-test --strict-major --format json > "$out2")
+          cmp "$out1" "$out2"
           echo "clean-room-and-determinism-ok"
 
       - name: Report pre-existing skill structure findings
