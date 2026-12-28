@@ -1,0 +1,121 @@
+version: 1
+contexts:
+- name: Cross-context
+  description: Meaning intended to span bounded contexts.
+- name: Claims
+  description: Claims handling domain.
+- name: Billing
+  description: Billing domain.
+concepts:
+- id: arch.principle
+  term: Architecture Principle
+  definition: A durable rule guiding architecture decisions.
+  context: Cross-context
+  status: approved
+  aliases:
+  - Architectural Principle
+  examples:
+  - Apply the architecture principle in design review.
+  source: Decision log 2026-12-28
+  provenance: Architecture Authority review
+  approved_by: Architecture Authority
+  approved_at: 2026-12-28
+  related:
+  - context.bounded-context
+  ambiguous: false
+- id: context.bounded-context
+  term: Bounded Context
+  definition: An explicit boundary within which a domain model and language apply
+    consistently.
+  context: Cross-context
+  status: approved
+  examples:
+  - Model each bounded context with its own language.
+  source: DDD reference material
+  provenance: Synthesized for evaluation fixtures
+  approved_by: Architecture Authority
+  approved_at: 2026-12-28
+  related:
+  - arch.principle
+  ambiguous: false
+- id: claims.claim
+  term: Claim
+  definition: A requested entitlement or compensation event recorded by the claims
+    domain.
+  context: Claims
+  status: approved
+  aliases:
+  - Request
+  examples:
+  - Register the claim after the incident review.
+  source: Domain expert session 2026-12-28
+  provenance: Domain expert workshop
+  approved_by: Domain Expert
+  approved_at: 2026-12-28
+  related:
+  - billing.invoice
+  ambiguous: false
+- id: claims.claim-status
+  term: Claim Status
+  definition: The lifecycle state of a claim within the claims context.
+  context: Claims
+  status: provisional
+  examples:
+  - Move the claim to under review.
+  source: Domain expert session 2026-12-28
+  provenance: Draft for review
+  ambiguous: false
+- id: claims.legacy-term
+  term: Obsolete Record
+  definition: A deprecated term for a record created under the legacy process.
+  context: Claims
+  status: deprecated
+  deprecated_by: claims.claim
+  source: Historical process document
+  provenance: Migration fixture
+  ambiguous: false
+- id: billing.invoice
+  term: Invoice
+  definition: A document requesting payment for goods or services.
+  context: Billing
+  status: approved
+  aliases:
+  - Bill
+  examples:
+  - Issue the invoice after the claim is settled.
+  source: Domain expert session 2026-12-28
+  provenance: Domain expert workshop
+  approved_by: Domain Expert
+  approved_at: 2026-12-28
+  related:
+  - claims.claim
+  ambiguous: false
+- id: billing.mode
+  term: Mode
+  definition: A synthetic ambiguous term used to test qualification requirements.
+  context: Billing
+  status: approved
+  ambiguous: true
+  ambiguous_note: Qualify whether this means billing mode or display mode.
+  examples:
+  - Select the billing mode for the account.
+  source: Synthetic fixture
+  provenance: Evaluation fixture
+  approved_by: Fixture Authority
+  approved_at: 2026-12-28
+  context_map:
+  - term: Mode
+    context: Claims
+    note: In Claims, Mode means claim processing mode; qualify explicitly.
+- id: claims.mode
+  term: Mode
+  definition: The claim processing mode within the claims context.
+  context: Claims
+  status: approved
+  examples:
+  - Set the claim processing mode.
+  source: Synthetic fixture
+  provenance: Evaluation fixture
+  approved_by: Fixture Authority
+  approved_at: 2026-12-28
+  ambiguous: false

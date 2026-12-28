@@ -215,6 +215,22 @@ When the installed skill must not be modified, copy the verifier to a scratch di
 
 Interactive human acceptance (level 3) is separate from automated verification (level 1). Automated checks never substitute for human acceptance, and neither substitutes for end-to-end operational acceptance (level 4).
 
+## Related skills and responsibility boundaries
+
+- `ubiquitous-language` owns terminology discovery, preferred/deprecated/ambiguous
+  terms, context-specific definitions, aliases, and deterministic terminology/naming
+  validation. Use it when elicitation produces or changes domain vocabulary; do not
+  duplicate its lifecycle/approval rules here.
+- `domain-driven-design` owns bounded-context/context-map analysis and strategic/tactical
+  modeling decisions. Use it when the interview must distinguish semantic boundaries from
+  workflow phases/roles or when tactical modeling is in scope.
+- `archimate` owns ArchiMate semantics, derivation, viewpoints, and model validation. Keep
+  elicitation/motivation artifacts distinct from ArchiMate element/relationship semantics;
+  apply approved terminology to typed elements through `archimate`.
+- This skill owns stakeholder/domain knowledge discovery and its elicitation protocols. It
+  does not own the full DDD methodology, ArchiMate semantics, or operational terminology
+  lifecycle.
+
 ## File map
 
 ```

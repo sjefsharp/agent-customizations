@@ -1,0 +1,20 @@
+version: 1
+
+contexts:
+  - name: Cross-context
+    description: Meaning intended to span bounded contexts.
+
+concepts:
+  - id: example.principle
+    term: Example Principle
+    definition: A synthetic example definition used to show the record shape.
+    context: Cross-context
+    status: provisional
+    aliases: [Example Principle (abbreviated)]
+    examples:
+      - "Use the term in domain-facing documentation."
+    source: Synthetic fixture
+    provenance: Created for schema/evaluation fixtures.
+    related: []
+    ambiguous: false
+

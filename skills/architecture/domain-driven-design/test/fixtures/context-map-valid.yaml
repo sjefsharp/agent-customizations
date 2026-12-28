@@ -1,0 +1,23 @@
+version: 1
+contexts:
+  - name: Sales
+    description: Order capture.
+  - name: Billing
+    description: Invoicing and payment.
+  - name: Fulfillment
+    description: Order fulfillment.
+relationships:
+  - source: Sales
+    target: Billing
+    pattern: anticorruption-layer
+    direction: upstream-to-downstream
+    mechanism: REST API with translation
+    owner: Integration Team
+    status: approved
+  - source: Sales
+    target: Fulfillment
+    pattern: customer-supplier
+    direction: upstream-to-downstream
+    mechanism: published events
+    owner: Sales Platform
+    status: proposed
