@@ -1,0 +1,44 @@
+name: Customizations
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Customizations quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Install validator dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/customizations-qa"
+          "$RUNNER_TEMP/customizations-qa/bin/python" -m pip install PyYAML==6.0.3 Pygments==2.21.0
+          echo "$RUNNER_TEMP/customizations-qa/bin" >> "$GITHUB_PATH"
+      - name: Test hooks and publication
+        run: |
+          python -B -m unittest discover -s tests
+          python -B tools/skill-qa/hook_qa_gate.py --self-test
+          python -B tools/skill-qa/test_composition.py
+          python -B tools/skill-qa/test_promotion.py
+      - name: Check source comments
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python -B hooks/check_code_comments.py --base "$BASE" --target "$HEAD"
+      - name: Check skill packages at the pull request revision
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          while IFS= read -r -d '' manifest; do
+            result=0
+            python -B tools/skill-qa/check.py --skill "$(dirname "$manifest")" --expect-revision "$HEAD" || result=$?
+            if [ "$result" -ne 0 ] && [ "$result" -ne 3 ]; then
+              exit "$result"
+            fi
+          done < <(find skills -name SKILL.md -print0)
