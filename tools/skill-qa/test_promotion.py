@@ -159,6 +159,19 @@ def main() -> int:
             d = published / 'demo-skill.refusals'
             return sorted(d.glob('*.json')) if d.exists() else []
 
+        def under_rev(root: Path, name: str, rel: Path, rev: str) -> bool:
+            link = root / name
+            if not link.is_symlink():
+                return False
+            return Path(os.path.realpath(link)).parent.parent == rel / rev
+
+        def vrev(root: Path, name: str) -> str | None:
+            link = root / name
+            if not link.is_symlink():
+                return None
+            v = Path(os.path.realpath(link)).parent / f'{name}.verdict.json'
+            return json.loads(v.read_text())['candidate_revision'] if v.is_file() else None
+
         reset(repo, revA)
         p = promote(revA)
         check('publish A succeeds', p.returncode == 0)
@@ -170,7 +183,9 @@ def main() -> int:
         check('normal A-to-B update succeeds on first attempt', p.returncode == 0)
         check('B active and consistent with its fresh verdict', consistency(revB))
         check('B verdict supersedes A without refusal', 'refused' not in p.stdout)
-        check('A archived outside the discovery root', (releases / revA / 'demo-skill').exists())
+        check('A archived outside the discovery root',
+              any((b / 'demo-skill' / 'SKILL.md').is_file() and (b / 'demo-skill.verdict.json').is_file()
+                  for b in (releases / revA).iterdir() if b.is_dir()))
         check('still exactly one candidate after update', one_candidate())
 
         fresh = tmp / 'fresh'
@@ -287,8 +302,7 @@ def main() -> int:
         p = subprocess.run(hard_cmd(revA, fresh2, rel2), capture_output=True, text=True)
         check('retry after hard stop before swap publishes A', p.returncode == 0)
         check('retry after hard stop before swap is consistent',
-              (fresh2 / 'demo-skill').is_symlink()
-              and Path(os.path.realpath(fresh2 / 'demo-skill')) == rel2 / revA / 'demo-skill')
+              under_rev(fresh2, 'demo-skill', rel2, revA) and vrev(fresh2, 'demo-skill') == revA)
 
         reset(repo, revB)
         check('B ready for hard-stop update', promote(revB).returncode == 0 and consistency(revB))
@@ -449,7 +463,9 @@ def main() -> int:
         check('rehearsal update to B', promote(revB).returncode == 0 and consistency(revB) and one_candidate())
         reset(repo, revA)
         check('rehearsal rollback to A', promote(revA).returncode == 0 and consistency(revA) and one_candidate())
-        check('rehearsal rollback archives B outside discovery root', (releases / revB / 'demo-skill').exists())
+        check('rehearsal rollback archives B outside discovery root',
+              any((b / 'demo-skill' / 'SKILL.md').is_file() and (b / 'demo-skill.verdict.json').is_file()
+                  for b in (releases / revB).iterdir() if b.is_dir()))
         check('rehearsal archive is outside the discovery root', releases != published and published not in releases.parents)
 
         def pair_cmd(skill_path: Path, rev: str, root: Path, rel: Path) -> list[str]:
@@ -504,8 +520,9 @@ def main() -> int:
         check('publish first skill from shared commit', run_pair(skill, revTwo).returncode == 0)
         check('publish second skill from same commit', run_pair(other, revTwo).returncode == 0)
         check('both links resolve to shared-commit releases',
-              active_of(lib, 'demo-skill') == lib_rel / revTwo / 'demo-skill'
-              and active_of(lib, 'other-skill') == lib_rel / revTwo / 'other-skill')
+              under_rev(lib, 'demo-skill', lib_rel, revTwo)
+              and under_rev(lib, 'other-skill', lib_rel, revTwo)
+              and vrev(lib, 'demo-skill') == revTwo and vrev(lib, 'other-skill') == revTwo)
         check('both verdicts match shared commit',
               (verdict_of(lib, 'demo-skill') or {}).get('candidate_revision') == revTwo
               and (verdict_of(lib, 'other-skill') or {}).get('candidate_revision') == revTwo)
@@ -516,17 +533,20 @@ def main() -> int:
         revThree = git(repo, 'rev-parse', 'HEAD').strip()
         reset(repo, revThree)
         check('update first skill from shared commit', run_pair(skill, revThree).returncode == 0)
-        check('first skill active at revThree', active_of(lib, 'demo-skill') == lib_rel / revThree / 'demo-skill'
-              and (verdict_of(lib, 'demo-skill') or {}).get('candidate_revision') == revThree)
-        check('second skill preserved at revTwo', active_of(lib, 'other-skill') == lib_rel / revTwo / 'other-skill'
-              and (verdict_of(lib, 'other-skill') or {}).get('candidate_revision') == revTwo)
+        check('first skill active at revThree',
+              under_rev(lib, 'demo-skill', lib_rel, revThree)
+              and vrev(lib, 'demo-skill') == revThree)
+        check('second skill preserved at revTwo',
+              under_rev(lib, 'other-skill', lib_rel, revTwo)
+              and vrev(lib, 'other-skill') == revTwo)
 
         reset(repo, revTwo)
         check('rollback first skill to shared commit', run_pair(skill, revTwo).returncode == 0)
-        check('first skill rolled back to revTwo', active_of(lib, 'demo-skill') == lib_rel / revTwo / 'demo-skill'
-              and (verdict_of(lib, 'demo-skill') or {}).get('candidate_revision') == revTwo)
-        check('second skill still preserved at revTwo', active_of(lib, 'other-skill') == lib_rel / revTwo / 'other-skill'
-              and (verdict_of(lib, 'other-skill') or {}).get('candidate_revision') == revTwo)
+        check('first skill rolled back to revTwo',
+              under_rev(lib, 'demo-skill', lib_rel, revTwo) and vrev(lib, 'demo-skill') == revTwo)
+        check('second skill still preserved at revTwo',
+              under_rev(lib, 'other-skill', lib_rel, revTwo)
+              and vrev(lib, 'other-skill') == revTwo)
 
         reset(repo, revA)
         lib2 = tmp / 'lib2'
@@ -543,21 +563,20 @@ def main() -> int:
         revB2 = git(repo, 'rev-parse', 'HEAD').strip()
         check('publish equal-manifest B2', run_pair2(revB2).returncode == 0)
         check('active is B2 after equal-manifest publish',
-              active_of(lib2, 'demo-skill') == lib2_rel / revB2 / 'demo-skill'
-              and (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revB2)
+              under_rev(lib2, 'demo-skill', lib2_rel, revB2) and vrev(lib2, 'demo-skill') == revB2)
         reset(repo, revA)
         p_equal = run_pair2(revA)
         check('request A with identical manifest succeeds', p_equal.returncode == 0
               and json.loads(p_equal.stdout)['revision'] == revA)
         check('actual pointer is A after identical-manifest request',
-              active_of(lib2, 'demo-skill') == lib2_rel / revA / 'demo-skill')
+              under_rev(lib2, 'demo-skill', lib2_rel, revA) and vrev(lib2, 'demo-skill') == revA)
         check('active verdict is A after identical-manifest request',
               (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revA)
         p_noop = run_pair2(revA)
         check('A no-op keeps A and reports A', p_noop.returncode == 0
               and json.loads(p_noop.stdout).get('no_op') is True
-              and active_of(lib2, 'demo-skill') == lib2_rel / revA / 'demo-skill'
-              and (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revA)
+              and under_rev(lib2, 'demo-skill', lib2_rel, revA)
+              and vrev(lib2, 'demo-skill') == revA)
 
         policy2 = tmp / 'policy2.yaml'
         policy2.write_text(policy.read_text().replace('qa-1.0.0', 'qa-2.0.0'), encoding='utf-8')
@@ -590,14 +609,15 @@ def main() -> int:
         check('changed policy rebuilds fresh evidence, not a stale no-op',
               p_identity.returncode == 0 and json.loads(p_identity.stdout).get('no_op') is not True)
         check('active verdict carries qa-2.0.0', (verdict3() or {}).get('policy_version') == 'qa-2.0.0')
-        check('release verdict carries qa-2.0.0',
-              json.loads((lib3_rel / revA / 'demo-skill.verdict.json').read_text())['policy_version'] == 'qa-2.0.0')
-        check('pointer stays at revA with fresh evidence', active3() == lib3_rel / revA / 'demo-skill')
+        check('release verdict carries qa-2.0.0', (verdict3() or {}).get('policy_version') == 'qa-2.0.0')
+        check('pointer stays at revA with fresh evidence',
+              under_rev(lib3, 'demo-skill', lib3_rel, revA) and vrev(lib3, 'demo-skill') == revA)
         p_noop2 = run_policy(revA, policy2)
         check('identical approved inputs allow genuine no-op',
               p_noop2.returncode == 0 and json.loads(p_noop2.stdout).get('no_op') is True
               and (verdict3() or {}).get('policy_version') == 'qa-2.0.0'
-              and active3() == lib3_rel / revA / 'demo-skill')
+              and under_rev(lib3, 'demo-skill', lib3_rel, revA)
+              and vrev(lib3, 'demo-skill') == revA)
 
     ok = True
     for name, passed in results:
