@@ -1,5 +1,23 @@
-# Personal agent skills
+# Agent Customizations
 
-`skills/` is the native Hermes skill root. The `skills/architecture/` category groups `archi`, `archimate`, and `architecture-elicitation`. Each remains discoverable by its existing skill name. Each `SKILL.md` describes the skill and its supporting resources. See [AGENTS.md](AGENTS.md) for the Git and validation workflow.
+`skills/` contains the skills loaded by Hermes. `hooks/` contains the shared tool and repository guards. `tests/` verifies the guards and release activation, and `tools/skill-qa/` owns skill quality checks. [AGENTS.md](AGENTS.md) defines the Git and review workflow.
 
-Profiles that use this working tree can set native `skills.create_dir` to the absolute path of this checkout's `skills/` directory, not the repository root; check for higher-precedence project or profile copies. Create and refine skills in place with Hermes, then follow the Git workflow in AGENTS.md. No installation copy, synchronization script, or package manager is required. Git commits identify content revisions. The native ArchiMate model, not this repository, remains authoritative for architecture data.
+## Authoring
+
+Use the task's existing linked worktree, branch and pull request. For new work, start one worktree from synchronized `main`. Set `skills.create_dir` for the authoring profile to that worktree's `skills/` directory with `hermes config set`. The repository hook rejects skill mutations that resolve to any other skill directory. The authoring profile sees the selected working copies first. Other profiles continue to load the approved release.
+
+Write hook changes under the same worktree's `hooks/` directory. Run the tests and open or update the task's pull request. Record the change, rationale, verification and exact head in the PR. Use squash auto-merge after successful checks and review.
+
+## Use an approved revision
+
+The working checkout and the shared runtime release have different paths. Configure all consuming Hermes profiles to load `<release-root>/current/skills` through `skills.external_dirs` and register shell hooks that point to `<release-root>/current/hooks`. The Skill QA adapter lives in `<release-root>/current/tools/skill-qa`. Use the native Hermes runner and profile approvals. Keep the live profile settings, credentials and approvals outside Git.
+
+After confirming the merge and fast-forwarding the primary checkout, activate the exact merged commit:
+
+```sh
+python3 tools/activate-release.py --repository <checkout> --release-root <release-root> --revision <merge-sha>
+```
+
+Activation checks that the revision is in the fetched protected branch history. It prepares the Git snapshot outside discovery, makes the release files read-only, then swaps a single symlink to expose skills and hooks together. Keep release activation with the operator who verifies the merge and the active hook approvals. Approve the reviewed hook commands per profile and run `hermes hooks doctor` in a fresh launch. To roll back, run the same activation command with the previous approved SHA and verify its approvals. The current version can be inspected with `readlink <release-root>/current`.
+
+The existing repository maintenance task removes clean merged worktrees and local branches and fast-forwards `main`. Close the authoring session and clear its temporary `skills.create_dir` selection when the task is done. A selection pointing to a removed worktree cannot authorize skill writes.

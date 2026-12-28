@@ -127,7 +127,7 @@ Record false positives, false negatives, execution overhead, and limitations.
 - Are subdomains classified with rationale and evidence?
 - Are bounded contexts justified by model/language consistency, not org or tech?
 - Is each context map entry explicit about pattern, direction, mechanism, and owner?
-  The integrated suite also runs `scripts/validate-context-map.py` on valid/invalid fixtures and asserts the expected error codes; see `../../ubiquitous-language/test/run-tests.py`.
+  The integrated suite also runs `scripts/validate-context-map.py` on valid and invalid fixtures and checks the expected error codes. Run the integrated suite from the Ubiquitous Language skill when both packages are available.
 - Are invariants identified and protected without unnecessary aggregate size?
 - Are tactical patterns justified, or is the simpler model preferable?
 - Is terminology authoritative, context-specific, and free of invented definitions?
