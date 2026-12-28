@@ -13,8 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-VERSION = '1.1.0'
-SCHEMA = 'sqa-promote/2'
+VERSION = '1.2.0'
+SCHEMA = 'sqa-promote/3'
 MAX_MANIFEST_FILES = 200
 
 
@@ -131,22 +131,34 @@ def _refuse(published: Path, name: str, reason: str, report: Optional[Dict[str, 
     return 1
 
 
-def _active_snapshot(published: Path, name: str, verdict: Path, checker: Path, policy: Path) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
-    active_pkg = published / name
-    if not active_pkg.exists():
-        return None, None
+def _resolve_active(published: Path, name: str) -> Optional[Tuple[Path, Path, Path]]:
+    link = published / name
+    if not link.is_symlink():
+        return None
+    content = Path(os.path.realpath(link))
+    release = content.parent
+    verdict = release / f'{name}.verdict.json'
+    if not content.is_dir() or not verdict.is_file():
+        return None
+    return content, release, verdict
+
+
+def _active_snapshot(published: Path, name: str, checker: Path, policy: Path) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]], Optional[Tuple[Path, Path, Path]]]:
+    resolved = _resolve_active(published, name)
+    if resolved is None:
+        return None, None, None
+    content, release, verdict = resolved
     try:
         checker_lib = _checker_module(checker)
-        entries, sha = checker_lib.content_manifest(active_pkg)
+        entries, sha = checker_lib.content_manifest(content)
     except Exception:
-        return {'package_exists': True, 'manifest_sha256': None, 'error': 'active package manifest unavailable'}, None
-    verdict_data = None
-    if verdict.exists():
-        try:
-            verdict_data = json.loads(verdict.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            verdict_data = None
-    return {'package_exists': True, 'manifest_sha256': sha, 'file_count': len(entries), 'revision': verdict_data.get('candidate_revision') if verdict_data else None}, verdict_data
+        return {'package_exists': True, 'manifest_sha256': None, 'error': 'active package manifest unavailable'}, None, resolved
+    try:
+        verdict_data = json.loads(verdict.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        verdict_data = None
+    return {'package_exists': True, 'manifest_sha256': sha, 'file_count': len(entries),
+            'revision': verdict_data.get('candidate_revision') if verdict_data else None}, verdict_data, resolved
 
 
 def main(argv: Optional[list] = None) -> int:
@@ -154,7 +166,8 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument('--candidate', required=True)
     ap.add_argument('--expect-revision', required=True)
     ap.add_argument('--published', required=True)
-    ap.add_argument('--verdict', required=True)
+    ap.add_argument('--verdict', required=True, help='release verdict path outside the discovery root')
+    ap.add_argument('--releases', default=None, help='release root outside the discovery root (default: sibling <published>.releases)')
     ap.add_argument('--archive', default=None)
     ap.add_argument('--checker', default=str(Path(__file__).with_name('check.py')))
     ap.add_argument('--policy', default=str(Path(__file__).with_name('policy.yaml')))
@@ -163,6 +176,7 @@ def main(argv: Optional[list] = None) -> int:
     candidate = Path(args.candidate).resolve()
     published = Path(args.published).resolve()
     verdict = Path(args.verdict).resolve()
+    releases = Path(args.releases).resolve() if args.releases else published.parent / (published.name + '.releases')
     archive = Path(args.archive).resolve() if args.archive else published.parent / (published.name + '.archive')
     checker = Path(args.checker).resolve()
     policy = Path(args.policy).resolve()
@@ -174,10 +188,12 @@ def main(argv: Optional[list] = None) -> int:
         return _refuse(published, name, 'trusted checker or policy missing', None, 2, None)
 
     published.mkdir(parents=True, exist_ok=True)
-    if verdict.exists() and verdict.is_dir():
-        return _refuse(published, name, 'verdict destination is a directory', None, 2, None)
-    if not verdict.parent.is_dir() or not os.access(verdict.parent, os.W_OK):
-        return _refuse(published, name, 'verdict destination unavailable', None, 2, None)
+    if published == verdict or published in verdict.parents:
+        return _refuse(published, name, 'verdict must be outside the discovery root', None, 2, None)
+    if releases not in verdict.parents:
+        return _refuse(published, name, 'verdict must live inside the release root', None, 2, None)
+    if not releases.parent.exists() or not os.access(releases.parent, os.W_OK):
+        return _refuse(published, name, 'release destination unavailable', None, 2, None)
     if not archive.parent.exists() or not os.access(archive.parent, os.W_OK):
         return _refuse(published, name, 'archive destination unavailable', None, 2, None)
 
@@ -188,13 +204,14 @@ def main(argv: Optional[list] = None) -> int:
     except OSError:
         lock.close()
 
-    active, old_verdict = _active_snapshot(published, name, verdict, checker, policy)
+    active, old_verdict, resolved = _active_snapshot(published, name, checker, policy)
     if active is None and old_verdict is not None:
         return _refuse(published, name, 'verdict exists without an active package', old_verdict, 2, None)
     if active is not None and old_verdict is not None and old_verdict.get('candidate_manifest_sha256') != active.get('manifest_sha256'):
         return _refuse(published, name, 'active package and verdict disagree', old_verdict, 2, {'active': active})
     if active is not None and old_verdict is None:
-        old_verdict = {'status': 'published', 'candidate_revision': None, 'candidate_manifest_sha256': active.get('manifest_sha256'), 'promoter_version': VERSION}
+        old_verdict = {'status': 'published', 'candidate_revision': None,
+                       'candidate_manifest_sha256': active.get('manifest_sha256'), 'promoter_version': VERSION}
 
     manifest = Path(tempfile.mkdtemp(prefix='sqa-promote-manifest-')) / 'candidate.manifest.json'
     report, code = _run(checker, candidate, policy, args.expect_revision, manifest)
@@ -213,23 +230,43 @@ def main(argv: Optional[list] = None) -> int:
     if not entries:
         return _refuse(published, name, 'candidate manifest is empty', report, code, active)
 
-    staging = Path(tempfile.mkdtemp(prefix=f'.sqa-staging-{name}-', dir=published.parent))
-    staging_pkg = staging / name
+    release = releases / args.expect_revision
+    release_content = release / name
+    release_verdict = release / f'{name}.verdict.json'
+    release_manifest = release / 'manifest.json'
+
+    if release.is_dir() and release_content.is_dir() and release_verdict.is_file():
+        try:
+            existing = json.loads(release_verdict.read_text(encoding='utf-8'))
+            existing_entries, existing_sha = _checker_module(checker).content_manifest(release_content)
+        except Exception:
+            existing = None
+        if (existing and existing.get('candidate_revision') == args.expect_revision
+                and existing.get('candidate_manifest_sha256') == report.get('manifest_sha256')
+                and existing_sha == report.get('manifest_sha256')
+                and active is not None and active.get('manifest_sha256') == report.get('manifest_sha256')):
+            print(json.dumps({'status': 'published', 'revision': args.expect_revision, 'no_op': True,
+                             'release': str(release), 'verdict': str(release_verdict),
+                             'manifest_sha256': report.get('manifest_sha256'), 'file_count': len(entries)}))
+            return 0
+
+    staging = Path(tempfile.mkdtemp(prefix=f'.sqa-release-{name}-{uuid.uuid4().hex[:8]}', dir=releases.parent))
+    staging_content = staging / name
     staging_verdict = staging / f'{name}.verdict.json'
+    staging_manifest = staging / 'manifest.json'
     try:
-        if not _copy_verified(candidate, staging_pkg, entries):
+        if not _copy_verified(candidate, staging_content, entries):
             return _refuse(published, name, 'staging copy did not match verified entries', report, code, active)
-        staged_manifest = staging / 'staged.manifest.json'
-        staged_report, staged_code = _run(checker, staging_pkg, policy, None, staged_manifest)
+        staged_report, staged_code = _run(checker, staging_content, policy, None, staging_manifest)
         if staged_report is None or staged_report.get('exit_code') != 0:
             return _refuse(published, name, 'staged copy did not revalidate', staged_report, staged_code, active)
-        staged_entries, staged_truncated = _manifest_entries(staged_manifest)
+        staged_entries, staged_truncated = _manifest_entries(staging_manifest)
         if staged_truncated:
-            return _refuse(published, name, 'staged manifest truncated', staged_report, staged_code, active)
+            return _refuse(published, name, 'staged manifest truncated', staged_report, active)
         if staged_report.get('manifest_sha256') != report.get('manifest_sha256') or staged_entries != entries:
             return _refuse(published, name, 'staged manifest differs from validated manifest', staged_report, code, active)
         if os.environ.get('SQA_TEST_FAIL_AFTER_STAGE'):
-            raise OSError('simulated interruption after staging')
+            raise OSError('simulated interruption after staging, before activation')
 
         verdict_payload = {
             'schema_version': SCHEMA,
@@ -246,40 +283,40 @@ def main(argv: Optional[list] = None) -> int:
         }
         staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
-        moved_old = False
-        activated_new = False
-        if active is not None and (published / name).exists():
-            backup = archive / name / (old_verdict.get('candidate_revision') or 'unversioned')
+        if release.exists():
+            backup = archive / name / (args.expect_revision + '.old')
             backup.parent.mkdir(parents=True, exist_ok=True)
             if backup.exists():
                 shutil.rmtree(backup)
-            shutil.move(str(published / name), str(backup))
-            moved_old = True
-        shutil.move(str(staging_pkg), published / name)
-        activated_new = True
-        if os.environ.get('SQA_TEST_FAIL_AFTER_PACKAGE_MOVE'):
-            raise OSError('simulated interruption after package activation')
-        shutil.move(str(staging_verdict), verdict)
-        shutil.rmtree(staging, ignore_errors=True)
+            shutil.move(str(release), str(backup))
+        shutil.move(str(staging), str(release))
+
+        if os.environ.get('SQA_TEST_STOP_BEFORE_SWAP'):
+            marker = Path(os.environ['SQA_TEST_STOP_BEFORE_SWAP'])
+            marker.write_text('before swap\n', encoding='utf-8')
+            os._exit(9)
+
+        tmp_link = published / f'.{name}.{args.expect_revision}.link'
+        if tmp_link.exists() or tmp_link.is_symlink():
+            tmp_link.unlink()
+        os.symlink(os.path.relpath(release_content, published), tmp_link)
+        os.replace(tmp_link, published / name)
+        if os.environ.get('SQA_TEST_STOP_AFTER_SWAP'):
+            marker = Path(os.environ['SQA_TEST_STOP_AFTER_SWAP'])
+            marker.write_text('after swap\n', encoding='utf-8')
+            os._exit(9)
+
         print(json.dumps({'status': 'published', 'revision': args.expect_revision,
+                         'release': str(release), 'verdict': str(release_verdict),
                          'manifest_sha256': report.get('manifest_sha256'), 'file_count': len(entries)}))
         return 0
     except OSError as exc:
         if active is None:
-            shutil.rmtree(published / name, ignore_errors=True)
-            if verdict.exists():
-                verdict.unlink(missing_ok=True)
-        else:
-            if moved_old:
-                backup = archive / name / (old_verdict.get('candidate_revision') or 'unversioned')
-                if backup.exists():
+            if (published / name).exists() or (published / name).is_symlink():
+                if (published / name).is_symlink():
+                    (published / name).unlink(missing_ok=True)
+                else:
                     shutil.rmtree(published / name, ignore_errors=True)
-                    shutil.move(str(backup), str(published / name))
-            if verdict.exists() and old_verdict is not None and old_verdict.get('status') == 'published':
-                try:
-                    verdict.write_text(json.dumps(old_verdict, indent=2, sort_keys=True) + '\n', encoding='utf-8')
-                except OSError:
-                    pass
         shutil.rmtree(staging, ignore_errors=True)
         return _refuse(published, name, f'publication interrupted: {exc}', None, 2, active)
     finally:

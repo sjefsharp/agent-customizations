@@ -145,6 +145,10 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
     blockers = [r for r in report.get('results', []) if isinstance(r, dict) and r.get('status') == 'fail' and r.get('severity') == 'BLOCKER']
     detail = '; '.join(f"{r.get('rule')} {r.get('location')}" for r in blockers[:5]) or 'none'
     direct = tool_name in {'write_file', 'patch', 'apply_patch', 'edit_file'}
+    authorized = [Path(p) for p in os.environ.get('SQA_AUTHORIZED_ROOTS', '').split(os.pathsep) if p]
+    if direct and blockers and any(str(skill.resolve()) == str(r.resolve()) or str(skill.resolve()).startswith(str(r.resolve()) + os.sep) for r in authorized):
+        return {'action': 'allow', 'message': 'QA repair allowed in an authorized worktree (logged, not a directive); promotion binds the complete check.',
+                'skill': str(skill), 'manifest_sha256': report.get('manifest_sha256'), 'revision': report.get('revision')}
     if direct and blockers:
         return {'action': 'block', 'message': f'QA BLOCKER: {detail}. Promotion would refuse this content.'}
     return {'action': 'allow', 'message': f'QA feedback (logged, not a directive): blockers={detail}. Promotion binds the complete check.',
@@ -224,6 +228,13 @@ def self_test() -> int:
                       and 'logged' in evaluate({'tool_name': 'skill_manage', 'tool_input': {'operations': [
                           {'action': 'patch', 'name': 'broken-skill', 'path': str(broken / 'SKILL.md')},
                       ]}})['message']))
+        os.environ['SQA_AUTHORIZED_ROOTS'] = str(broken)
+        cases.append(('allow direct repair in authorized worktree (logged)',
+                      evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['action'] == 'allow'
+                      and 'authorized worktree' in evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['message']))
+        os.environ.pop('SQA_AUTHORIZED_ROOTS', None)
+        cases.append(('block direct repair outside authorized worktree',
+                      evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['action'] == 'block'))
         cases.append(('block malformed payload', evaluate({})['action'] == 'block'))
 
         real_checker, real_policy = CHECKER, POLICY
