@@ -1,6 +1,6 @@
 # Agent Customizations
 
-`skills/` contains the skills loaded by Hermes. `hooks/` contains the shared tool and repository guards. `tests/` verifies the guards and release activation, and `skills/skill-quality-assurance/scripts/` owns skill quality checks. [AGENTS.md](AGENTS.md) defines the Git and review workflow.
+`skills/` contains the skills loaded by Hermes. `hooks/` contains the shared tool and repository guards. `tests/` verifies the guards and release activation, and `skills/skill-quality-assurance/scripts/validate_skill_md.py` owns skill quality checks. [AGENTS.md](AGENTS.md) defines the Git and review workflow.
 
 ## Authoring
 
@@ -10,7 +10,7 @@ Write hook changes under the same worktree's `hooks/` directory. Run the tests a
 
 ## Use an approved revision
 
-The working checkout and the shared runtime release have different paths. Configure all consuming Hermes profiles to load `<release-root>/current/skills` through `skills.external_dirs` and register shell hooks that point to `<release-root>/current/hooks`. The Skill QA adapter lives in `<release-root>/current/skills/skill-quality-assurance/scripts/`. Use the native Hermes runner and profile approvals. Keep the live profile settings, credentials and approvals outside Git.
+The working checkout and the shared runtime release have different paths. Configure all consuming Hermes profiles to load `<release-root>/current/skills` through `skills.external_dirs` and register shell hooks that point to `<release-root>/current/hooks`. The skill-quality-assurance skill contains its validator at `<release-root>/current/skills/skill-quality-assurance/scripts/validate_skill_md.py`. Use the native Hermes runner and profile approvals. Keep the live profile settings, credentials and approvals outside Git.
 
 After confirming the merge and fast-forwarding the primary checkout, activate the exact merged commit:
 
