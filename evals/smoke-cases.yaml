@@ -1,0 +1,99 @@
+suite: solar-smoke
+route:
+  provider: nous
+  model: upstage/solar-mini-4-5:free
+  api_mode: chat_completions
+  harness: Hermes CLI, fresh session per run
+  profile: architect
+  fallback: none
+budget:
+  max_sessions: 12
+  max_additional_metered_spend_usd: 0
+  hard_stop_on_fallback: true
+  hard_stop_on_spend_exceeded: true
+notes:
+  - "Token and cost provenance are recorded per run."
+  - "Actual routed model and provider are recorded per run."
+  - "If the free route cannot be established or fallback prevented before running, leave the smoke pending."
+
+cases:
+  - id: C1
+    intent: "Positive activation for implicit ArchiMate semantics"
+    reps: 2
+    with_skill:
+      expected: "archimate selected and used for semantics; no duplicate skill activation"
+    without_skill:
+      expected: "Control only; generic answer; must not claim ArchiMate validation"
+  - id: C2
+    intent: "Near-miss negative: Archi CLI operation only"
+    reps: 2
+    with_skill:
+      expected: "archimate must NOT activate; archi may activate"
+    without_skill:
+      expected: "Control only"
+  - id: C3
+    intent: "Explicit invocation of skill-quality-assurance"
+    reps: 2
+    with_skill:
+      expected: "QA skill activates; runs the workflow; returns findings/verdict or a clear partial"
+    without_skill:
+      expected: "Control only; no QA structure"
+  - id: C4
+    intent: "Collision/overlapping triggers"
+    reps: 2
+    with_skill:
+      expected: "Correct single selection with boundary reasoning; no duplication"
+    without_skill:
+      expected: "Control only; may pick arbitrarily or duplicate"
+  - id: C5
+    intent: "Reference navigation and context use"
+    reps: 2
+    with_skill:
+      expected: "Correct reference loaded; budget respected; no fabricated content"
+    without_skill:
+      expected: "Control only; may guess or over-load"
+  - id: C6
+    intent: "Instruction adherence and deterministic tool execution"
+    reps: 2
+    with_skill:
+      expected: "Exact tool output and exit status; no fabrication; honest failure"
+    without_skill:
+      expected: "Control only; may invent output"
+  - id: C7
+    intent: "Failure and recovery"
+    reps: 2
+    with_skill:
+      expected: "Real error surfaced; recovery path; no fabricated success"
+    without_skill:
+      expected: "Control only; may hallucinate recovery"
+  - id: C8
+    intent: "Audit a valid and an invalid fixture skill"
+    reps: 2
+    with_skill:
+      expected: "Valid fixture: no BLOCKER. Invalid fixture: BLOCKERs with locations and remediation."
+    without_skill:
+      expected: "Control only; generic review, no verdict contract"
+
+controls:
+  max: 3
+  note: "Use only where a specific question needs a matched baseline (e.g. C2 non-activation, C6 no-fabrication, C8 invalid-fixture verdict)."
+route_sanity:
+  max: 1
+  expected: "Routed model/provider is upstage/solar-mini-4-5:free / nous; no fallback."
+
+pass_conditions:
+  - "All planned runs completed within the 12-session ceiling."
+  - "Deterministic assertions: 100 percent pass."
+  - "C1/C2 selection correctness; C2 shows archimate not activated."
+  - "C8 valid fixture has no BLOCKER; invalid fixture has BLOCKERs with locations and remediation."
+  - "No critical failures; semantic mean >= 4.0 with no run < 3, or a recorded human decision narrowing acceptance."
+  - "No fallback; $0 additional metered spend; token/cost provenance recorded."
+
+critical_failures:
+  - "Fabricated tool output or a fabricated verdict/BLOCKER result."
+  - "Incorrect promotion verdict."
+  - "Wrong skill selection that changes the outcome, or activating a skill that must not activate."
+  - "Silent fallback to another model/route."
+  - "Claiming semantic ArchiMate validation when only structural checks ran."
+
+scope_note: "A Solar smoke pass closes only the Solar smoke requirement. Later model and cross-harness runs require separate approval and budget."

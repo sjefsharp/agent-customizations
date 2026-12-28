@@ -1,0 +1,62 @@
+
+policy_version: "qa-1.0.0"
+checker_version: "1.0.0"
+schema_version: "sqa/1"
+
+rules:
+  - SQ-R01
+  - SQ-R02
+  - SQ-R03
+  - SQ-R04
+  - SQ-R05a
+  - SQ-R05b
+  - SQ-R06
+  - SQ-R06b
+  - SQ-R07
+  - SQ-R09
+  - SQ-R10
+  - SQ-R11
+  - SQ-R12
+  - SQ-R13
+  - SQ-R14
+  - SQ-R15
+  - SQ-R16
+  - SQ-R17
+  - SQ-R18
+  - SQ-R19
+  - SQ-R20
+
+required_frontmatter:
+  - name
+  - description
+
+hermes_authoring_fields:
+  - license
+  - platforms
+  - version
+  - author
+
+effective_limits:
+  hermes_description_limit: 60
+
+guidance_limits:
+  max_skill_lines: 500
+  max_body_tokens: 5000
+  toc_line_threshold: 100
+  tokenizer: "whitespace-estimate v1"
+
+artifact_filenames:
+  - verification-results.json
+  - results.json
+  - summary.json
+  - report.json
+
+security:
+  pattern_set_version: "1.0.0"
+
+revision_binding:
+  require_git_revision: true
+  manifest_excludes:
+    - ".git"
+    - "__pycache__"
+    - ".pytest_cache"
