@@ -1,235 +1,126 @@
 ---
 name: skill-quality-assurance
-description: Assess skills for quality, conformance, promotion readiness.
-version: 0.1.0
-author: Architect profile (Hermes)
+description: Check SKILL.md line limits, TOC, and references.
 license: MIT
-platforms: [linux]
+compatibility: Requires Python 3.10+ and PyYAML.
 metadata:
-  hermes:
-    tags: [skill-quality, qa, promotion, conformance, audit]
-    related_skills: [archi, archimate, architecture-elicitation]
+  version: "1.0.0"
 ---
 
 # Skill Quality Assurance
 
-`skill-quality-assurance` is a reusable, model-independent capability for auditing
-skills before they enter an approved library. It produces findings with evidence,
-applicability, rationale, a proposed improvement and a verification step, and it
-binds any verdict to an exact content revision, checker version and policy version.
-It does not edit approved skills and does not replace domain semantics owned by
-other skills.
+`skill-quality-assurance` checks a skill package's SKILL.md for structural quality: line limits, table-of-contents completeness/accuracy, and package-relative references. It is a standalone, repository-agnostic reviewer. It does not execute skill code, validate domain semantics, publish, hook into a tool runtime, or bind Git revisions.
+
+Every finding has a rule ID, severity, status, location, evidence, applicability, rationale/authority, proposed improvement, and verification. Structural findings are separate from semantic judgments; a WARN is never a PASS, and a SKIP/N/A always carries a reason.
 
 ## Table of Contents
 
 - [1. When to Use](#1-when-to-use)
 - [2. Do not activate](#2-do-not-activate)
-- [3. Responsibility and boundaries](#3-responsibility-and-boundaries)
-- [4. Assessment domains](#4-assessment-domains)
-- [5. Workflow: Trigger → Action → Expected Outcome → Verification](#5-workflow-trigger--action--expected-outcome--verification)
+- [3. Scope and portability](#3-scope-and-portability)
+- [4. What it checks](#4-what-it-checks)
+- [5. Workflow](#5-workflow)
 - [6. Finding format](#6-finding-format)
-- [7. Deterministic checker and exit codes](#7-deterministic-checker-and-exit-codes)
-- [8. Promotion, publication and trusted versions](#8-promotion-publication-and-trusted-versions)
-- [9. Hook integration and enforcement coverage](#9-hook-integration-and-enforcement-coverage)
-- [10. Limitations, non-goals and sources](#10-limitations-non-goals-and-sources)
+- [7. Script naming](#7-script-naming)
+- [8. Deterministic checker and exit codes](#8-deterministic-checker-and-exit-codes)
+- [9. Non-goals and sources](#9-non-goals-and-sources)
 
 ## 1. When to Use
 
 Use this skill when:
 
-- A new skill is drafted, imported, refined or re-organized, and its package must be
-  assessed before use or promotion.
-- A skill needs a conformance and quality review independent of its domain subject.
-- A promotion, publication or published-view refresh needs a deterministic verdict
-  bound to a revision.
-- A hook, CI job or evaluator needs one documented assessment entry point.
-- A reviewer needs to distinguish portable conformance, Hermes extension requirements,
-  guidance limits and semantic/judgement calls.
+- A skill package is drafted, imported, refined, or reorganized and its SKILL.md needs a structural review.
+- You need a deterministic check of line limits, TOC completeness/accuracy, and package-relative references.
+- You are preparing a skill for review and need a repeatable, package-local verdict.
 
-Typical triggers: "audit this skill", "is this skill ready to promote?", "check this
-package against the QA policy", "prepare a promotion verdict", "review this refinement".
+Do not use it to model a domain, operate a tool, elicit requirements, publish a skill, hook into a runtime, or enforce a repository workflow. Those belong to their own owners.
 
 ## 2. Do not activate
 
 Do not activate this skill when:
 
-- The task is to operate Archi, run a model, or perform ArchiMate semantic
-  validation — `archi` and `archimate` own those, and this skill must not duplicate
-  or override them.
-- The task is stakeholder elicitation or approval — `architecture-elicitation` owns it.
-- The task is to edit an approved production skill without a separate scoped change
-  and owner approval; this skill assesses, it does not silently modify.
-- The task is a one-off question that a single read of the file answers; use the
-  lighter read-only path and record why no full assessment was needed.
+- The task is domain modeling, tool operation, or stakeholder elicitation/approval; those have their own owners.
+- The task is to execute the skill or its scripts; this skill reviews, it does not run the skill's code.
+- The task is a one-off question answered by reading one file; use a lighter read-only path and record why no full assessment was needed.
+- The task is to edit an approved production skill without a separate scoped change and owner approval; this skill assesses, it does not silently modify.
 
-## 3. Responsibility and boundaries
+## 3. Scope and portability
 
-| Concern | This skill | Owner |
-|---|---|---|
-| Package anatomy, metadata, references, structure | Assesses deterministically | `skill-quality-assurance` |
-| Portable vs Hermes extension fields | Separates and reports | `skill-quality-assurance` |
-| ArchiMate semantics, relationship validity, model validation | Does not assess | `archimate` |
-| Archi CLI/jArchi operation and tool evidence | Does not assess | `archi` |
-| Stakeholder elicitation and human approval | Does not assess | `architecture-elicitation` |
-| Promotion execution and publication | Binds and reports; a human or controlled automation executes | Owner / controlled pipeline |
+- This skill is independent of any repository, other skill, agent profile, CI job, hook, or release workflow. Do not add references to paths, profiles, tools, or other skills outside the package.
+- A skill package is a directory containing SKILL.md and optional scripts, references, and assets directories. References must be relative to the skill root and resolve from a copy of the skill alone.
+- Every script and reference documented in SKILL.md must resolve from a skill-only copy. If a tool is genuinely external, declare it in compatibility and show the command from the skill root.
+- Keep SKILL.md under 500 lines and 5,000 estimated tokens; move detail to references. Keep references one level deep. For any markdown file over 100 lines, include a TOC at the top.
+- Authority order: Agent Skills specification (portable conformance), official vendor best practices (agentskills.io, Claude Code, GitHub Docs, Microsoft Learn), explicitly approved user policy, reproducible experiments, and session/repository conventions (context only).
+- The portable contract is SKILL.md, the checker, and the references this SKILL.md names. Promotion, hook, and repository-tooling files are not part of that contract; do not invoke them from SKILL.md or count them as skill content.
 
-The skill is a reviewer and gatekeeper, not an author of record. It preserves the
-behavior and evidence of the skills it audits.
+## 4. What it checks
 
-## 4. Assessment domains
+1. **Frontmatter and name** — valid YAML, unique keys, name matches the parent directory, lowercase kebab 1–64, description non-empty and ≤1,024 characters.
+2. **Line/token limits** — SKILL.md ≤500 physical lines and ≤5,000 estimated tokens (estimate labeled).
+3. **Table of contents** — if SKILL.md or references/*.md >100 lines, a TOC heading within the first 100 lines; every TOC entry resolves to a heading; every H2 heading appears in the TOC.
+4. **References** — every Markdown link and inline-code file reference is package-relative, exists, has no .. escape, and is not absolute/home; URLs, mailto:, and #anchors are ignored.
+5. **Self-test** — the --self-test boundary fixtures pass; a failure fails the verdict.
 
-Each domain is reported separately so a structural pass is never read as semantic
-acceptance:
+See references/rules.md for the full algorithms, boundary cases, and non-goals. Script naming conformance (section 7) is a separate audit and is not one of S01–S05. Context cost and duplicate-heading checks are out of scope.
 
-1. **Anatomy and metadata** — valid frontmatter, portable name/directory match,
-   required and optional fields, Hermes extension isolation.
-2. **Activation** — positive triggers, anti-triggers, responsibility separation,
-   granularity and collisions.
-3. **Composability** — shadowing across effective roots, overlap, ambiguous names.
-4. **Progressive disclosure** — body size, TOC navigability, reference navigation,
-   context cost (estimates labeled as estimates).
-5. **Clarity and testability** — actionable findings, verifiable procedures,
-   boundary cases, no unsupported claims.
-6. **Discretion and portability** — appropriate specificity, package-relative
-   references, no path escapes or machine-specific dependencies.
-7. **Knowledge preservation** — edit-mode mapping of requirements, procedures,
-   examples, constraints and evidence before reorganization.
-8. **Maintainability and traceability** — source traceability, dependency
-   justification, script syntax, stable revisions.
-9. **Security and dependency justification** — credential/remote-pipe patterns within
-   a documented scope, bundled dependencies referenced and justified.
-10. **Promotion integrity** — exact-revision binding, complete-content re-run, trusted
-    checker/policy versions, stop conditions.
+## 5. Workflow
 
-## 5. Workflow: Trigger → Action → Expected Outcome → Verification
+1. Resolve the candidate skill directory; do not rely on the current working directory or a repo-root path.
+2. Run the checker from the skill directory or an absolute path:
 
-**Trigger.** A request to assess, review, promote, publish or gate a skill package,
-or a hook/evaluator invocation that needs a deterministic verdict.
+```text
+python3 scripts/validate_skill_md.py --skill <dir> --format json
+```
 
-**Action.**
+3. Capture the JSON verdict and summary; map each failure to its rule and a concrete fix.
+4. Re-run after edits; confirm the self-test and boundary fixtures pass.
+5. Before publication, copy the skill to an empty directory and run the documented command from inside the copy. A command that works only from the repository root is a BLOCKER.
 
-1. Resolve the exact candidate: worktree/commit, content manifest, and the effective
-   skill roots for collision/overlap checks.
-2. Run the single checker entry point with the pinned policy; capture machine-readable
-   JSON and the content manifest.
-3. For edits, first build the knowledge-preservation map (requirements, procedures,
-   examples, constraints, evidence), then reorganize, then reconcile links and re-check.
-4. For promotion, re-run the checker on the complete content being published, with the
-   trusted checker/policy versions and the expected revision.
-5. Record findings, dispositions and the bound verdict; do not edit approved skills.
-
-**Expected Outcome.** A machine-readable verdict with one result per mandatory rule,
-explicit `not_applicable` reasons, blocker/major/minor/advisory separation, a content
-manifest, and a clear statement of what was not checked. Promotion proceeds only when
-there are no blockers, every mandatory check ran, and the verdict matches the exact
-revision and trusted tool versions.
-
-**Verification.** Re-run the checker on the exact revision; confirm the manifest and
-revision match the recorded verdict; confirm the self-test suite passes; for a
-promotion, confirm the complete content (including deletions/renames) was checked and
-that the trusted files were not replaced. Any failed, unavailable or mismatched check
-stops the promotion.
+Expected outcome: a machine-readable verdict with one result per mandatory rule, explicit not-applicable reasons, severity separation, and a clear statement of what was not checked. Promotion and publication are outside this skill.
 
 ## 6. Finding format
 
 Every actionable finding contains:
 
-- **Rule ID** and **severity** (BLOCKER, MAJOR, MINOR, ADVISORY).
-- **Status** (pass, fail, warn, not_applicable, error).
-- **Location** (file and section/line where applicable).
-- **Evidence** (observed value, count, hash or command output).
-- **Applicability** (why it applies, or an explicit not-applicable reason).
-- **Rationale** and **authority** (portable spec, Hermes native behavior, local policy).
-- **Proposed improvement** and **how to verify it**.
-- **Revision binding** (commit, manifest hash, checker/policy versions).
+- Rule ID and severity (BLOCKER, MAJOR, MINOR, ADVISORY).
+- Status (pass, fail, warn, not_applicable, error).
+- Location (file and section/line).
+- Evidence (observed value, count, or command output).
+- Applicability (why it applies, or an explicit not-applicable reason).
+- Rationale and authority (portable spec or vendor best practice).
+- Proposed improvement and how to verify it.
+- No content hash or Git revision binding is produced by this validator.
 
-Structural findings are distinct from semantic judgements: a deterministic check may
-fail while a semantic question remains open, and vice versa. Never convert a WARN
-into a PASS or a SKIP into a PASS.
+Structural findings are distinct from semantic judgments. Never convert a WARN into a PASS or a SKIP into a PASS.
 
-## 7. Deterministic checker and exit codes
+## 7. Script naming
 
-Single entry point (bundled with this skill under `scripts/`):
+When reviewing executable scripts inside a skill, apply these standards:
 
+- File names describe the script's specific action/domain (validate_schema.py, fetch_weather_forecast.sh), not generic names (script.py, utils.py, run.sh).
+- Functions use verb_noun or action_target (parse_markdown_headers, not process or handle_data).
+- Variables/parameters express intent, units, or state, not types; avoid single letters except trivial loop indices; avoid unexplained abbreviations (retry_timeout_seconds, not t or tmout).
+- Booleans read as predicates (is_valid_skill_format, not valid or flag).
+- Use the language's standard casing (snake_case for Python/Bash, camelCase for JS/TS).
+
+If a script fails, report a Naming Violations list: original identifier, why it is unclear, and the exact semantic replacement. The full rubric is in this section.
+
+## 8. Deterministic checker and exit codes
+
+Single entry point (bundled under scripts/):
+
+```text
+python3 scripts/validate_skill_md.py --skill <dir> [--format json|text] [--self-test] [--strict-major]
 ```
-python3 scripts/check.py --skill <dir> [--root <dir> ...] \
-  [--policy scripts/policy.yaml] [--format json] \
-  [--manifest out.json] [--expect-revision <sha>] [--edit-manifest map.json] \
-  [--self-test] [--strict-major]
-```
 
-Run it from the skill directory; the default policy resolves to `scripts/policy.yaml`
-next to the checker, so the package works when copied without the repository.
+Run it from the skill directory; the checker's limits are inline defaults or CLI flags, so the package works when copied without the repository. Exit codes: 0 pass; 1 BLOCKER(s) (or MAJOR under --strict-major); 2 incomplete/error (missing skill, unreadable file, internal failure, mandatory check not run); 3 no blockers but MAJOR/MINOR findings need disposition.
 
-Exit codes: `0` pass with no blockers and no incomplete checks; `1` BLOCKER(s);
-`2` incomplete/error (missing policy, unreadable skill, internal failure, revision
-mismatch, mandatory check not run); `3` no blockers but MAJOR/MINOR findings need
-disposition.
+The checker is deterministic, uses Python plus PyYAML (documented dependency; exit 2 if unavailable), never executes skill code, and does not write bytecode into a package. Its reference scan covers inline code and links, not fenced command blocks; run documented commands from a skill-only copy to verify those. The --self-test suite proves boundary fixtures (100/101 lines, 499/500/501, duplicate keys, name mismatch, broken references, path escapes); a failing self-test fails the verdict. Token figures are estimates.
 
-The checker is deterministic and uses the Python standard library plus PyYAML (required; a missing
-dependency is reported as a JSON error with exit code 2). It never executes skill code and does not
-write bytecode into a package: Python syntax uses the built-in `compile()`, shell uses `bash -n`.
-The `--self-test` suite proves the boundary fixtures (100/101 lines, 499/500/501 lines, duplicate keys,
-name mismatch, broken references, path escapes); a failing required self-test fails the verdict (SQ-R08).
-Token and line figures carry their counting convention and estimator; token figures are estimates.
+## 9. Non-goals and sources
 
-## 8. Promotion, publication and trusted versions
+Non-goals: domain semantics, tool operation, stakeholder elicitation, skill execution, promotion/publication, hook integration, profiles, CI, Git revisions, content manifests, edit-mode manifests, cross-skill collision/overlap, security scanning, dependency justification, and script syntax. Those belong to their own owners or to a separate repository harness.
 
-Promotion uses a controlled publication step (`scripts/promote.py`): validate the candidate against the
-exact reviewed Git tree (tracked changes, untracked additions, deletions and renames all refuse),
-stage a copy under the skill name, revalidate it, compare manifests, and only then swap the
-published package. The verdict is bound to (revision, manifest, checker/policy versions, schema).
-A mandatory check that fails, is unavailable, or covers a different revision stops publication and
-leaves the previous published revision in place. The controlled step is transactional: preflight the
-verdict/archive destinations, stage only the verified manifest entries (no `__pycache__`, preserving
-modes and symlinks), revalidate the staged copy, then activate content and verdict through one
-boundary with rollback; refusal evidence is stored separately under `<published>/<name>.refusals/`
-and previous versions in an archive outside the discovery root. A normal A-to-B update succeeds on
-the first attempt; an inconsistent active package/verdict or an interrupted activation preserves the
-previous content and its successful verdict. The companion hook is feedback-only for content:
-repairs, multi-file edits, new skills and unrelated writes are allowed in `pre_tool_call`, while the
-complete check binds at promotion. See
-`references/promotion-and-publication.md` for the write-access matrix, the proposed read-only
-published view, and the approval record.
+Sources: Agent Skills specification and best practices (agentskills.io), Claude Code skill authoring best practices, GitHub Docs agent skills, and Microsoft Learn agent skills. Use them for portable structure and authoring guidance; do not treat vendor-specific behavior as portable conformance.
 
-The checker, policy, hook adapter and promotion step ship under `scripts/` inside this
-skill. The gate treats the reviewed Git revision's skill bundle — including those files —
-as the trusted artifact: a candidate cannot replace them without a reviewed PR, and every
-verdict binds their SHA-256. Local hashes are evidence of integrity, not proof of access
-control; protected branches and CI are the access control. The initial trusted
-checker/policy is approved once and recorded; later policy changes follow the same reviewed
-promotion path with a new policy version.
-See `references/promotion-and-publication.md` for the write-access matrix, the proposed
-read-only published view, and the approval record.
-
-## 9. Hook integration and enforcement coverage
-
-The narrow companion hook is a `pre_tool_call` adapter for reliably decidable
-preconditions: it invokes the checker, blocks on BLOCKER, and fails closed on timeout,
-missing checker or malformed output. Full-candidate validation is bound at promotion;
-`pre_verify` findings are feedback, not the sole gate. It composes with the existing
-worktree guard (guard first, checker second) and does not weaken it.
-
-Coverage is reported per operation: `skill_manage`, supporting-file writes, deletes,
-native batches, approval replay, installation/sync, promotion, `/learn`, explicit
-`/refine`, automatic background review, Curator, and task completion. Any uncovered
-write path is named with the control that keeps it outside the approved library or is
-reported as a blocker. See `references/hook-integration.md`.
-
-## 10. Limitations, non-goals and sources
-
-- This skill does not validate ArchiMate semantics, operate Archi, or elicit
-  requirements; those remain with `archimate` and `architecture-elicitation`.
-- It does not execute skill code, models or external tools; it syntax-checks scripts.
-- Token counts are estimates; line counts are physical lines with a stated convention.
-- The 500-line, 5,000-token and 100-line TOC rules are guidance for the first pilot.
-- Security checks are pattern-based within a declared scope, not a substitute for a
-  dedicated secret scanner or human review.
-- Authority order: Agent Skills specification (portable conformance), official vendors
-  (model/harness behavior), official Hermes docs/source at the installed revision
-  (native integration), explicitly approved user policy (local requirements),
-  reproducible experiments (observed behavior), and session/repository conventions
-  (context only).
-
-References: `references/rule-catalogue.md`, `references/promotion-and-publication.md`,
-`references/audit-method.md`, `references/hook-integration.md`.
+References: references/rules.md for S01–S05 algorithms, boundary cases, and non-goals.
