@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -123,24 +124,47 @@ def render_reject(data: dict) -> str:
     for concept in data.get("concepts") or []:
         if not isinstance(concept, dict) or concept.get("status") != "deprecated":
             continue
-        term = str(concept.get("term", "")).strip()
-        if term and term.casefold() not in seen:
-            seen.add(term.casefold())
-            entries.append(term)
+        values = [concept.get("term", "")] + list(concept.get("aliases") or [])
+        for value in values:
+            if not isinstance(value, str) or not value.strip():
+                continue
+            key = value.strip().casefold()
+            if key and key not in seen:
+                seen.add(key)
+                entries.append(value.strip())
     return "\n".join(entries) + ("\n" if entries else "")
+
+
+def _yaml_scalar(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
 
 
 def render_ambiguous_rule(term: str, note: str) -> str:
     pattern = r"\b" + re.escape(term) + r"\b"
-
+    message = f"Ambiguous term '{term}': {note}"
     return (
         "extends: existence\n"
-        f"message: \"Ambiguous term '{term}': {note}\"\n"
+        f"message: {_yaml_scalar(message)}\n"
         "level: warning\n"
         "vocab: false\n"
         "tokens:\n"
-        f"  - '{pattern}'\n"
+        f"  - {_yaml_scalar(pattern)}\n"
     )
+
+
+def _unique_ambiguous_rel(term: str, used: set[str]) -> str:
+    base = slugify(term)
+    if base not in used and base != "term":
+        used.add(base)
+        return f"vale/Terminology/ambiguous/{base}.yml"
+    digest = hashlib.sha1(term.casefold().encode("utf-8")).hexdigest()[:10]
+    candidate = f"{base}-{digest}"
+    suffix = 0
+    while candidate in used:
+        suffix += 1
+        candidate = f"{base}-{digest}-{suffix}"
+    used.add(candidate)
+    return f"vale/Terminology/ambiguous/{candidate}.yml"
 
 
 def generate(vocabulary: Path, out_root: Path) -> dict[str, str]:
@@ -154,6 +178,7 @@ def generate(vocabulary: Path, out_root: Path) -> dict[str, str]:
         "vale/config/vocabularies/project/accept.txt": render_accept(data),
         "vale/config/vocabularies/project/reject.txt": render_reject(data),
     }
+    used: set[str] = set()
     for concept in data.get("concepts") or []:
         if not isinstance(concept, dict) or not concept.get("ambiguous"):
             continue
@@ -161,14 +186,27 @@ def generate(vocabulary: Path, out_root: Path) -> dict[str, str]:
         if not term:
             continue
         note = str(concept.get("ambiguous_note") or "This term is ambiguous.")
-        rel = f"vale/Terminology/ambiguous/{slugify(term)}.yml"
+        rel = _unique_ambiguous_rel(term, used)
         files[rel] = render_ambiguous_rule(term, note)
     return files
 
 
+def stale_ambiguous(out_root: Path, files: dict[str, str]) -> list[str]:
+    ambiguous_dir = out_root / "vale/Terminology/ambiguous"
+    if not ambiguous_dir.is_dir():
+        return []
+    current = {Path(rel).name for rel in files if rel.startswith("vale/Terminology/ambiguous/")}
+    return sorted(path.name for path in ambiguous_dir.glob("*.yml") if path.name not in current)
+
+
 def write_files(files: dict[str, str], out_root: Path) -> None:
+    root = out_root.resolve()
+    for name in stale_ambiguous(out_root, files):
+        (out_root / "vale/Terminology/ambiguous" / name).unlink()
     for rel, content in files.items():
-        target = out_root / rel
+        target = (out_root / rel).resolve()
+        if not target.is_relative_to(root):
+            raise ValueError(f"refusing to write outside output root: {rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
 
@@ -188,12 +226,15 @@ def main() -> int:
 
     if args.check:
         diffs = []
+        out_root = args.out or args.vocabulary.parent
         for rel, content in files.items():
-            target = args.out / rel if args.out else args.vocabulary.parent / rel
+            target = out_root / rel
             if not target.is_file():
                 diffs.append(f"missing: {rel}")
             elif target.read_text(encoding="utf-8") != content:
                 diffs.append(f"differs: {rel}")
+        for name in stale_ambiguous(out_root, files):
+            diffs.append(f"stale ambiguous rule: {name}")
         if diffs:
             print(f"{TOOL} {VERSION}: CHECK FAILED", file=sys.stderr)
             for item in diffs:

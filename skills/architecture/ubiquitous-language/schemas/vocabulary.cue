@@ -1,9 +1,3 @@
-// CUE schema/constraints for the canonical project vocabulary.
-// Usage: cue vet schemas/vocabulary.cue vocabulary.yaml
-// This file constrains structure, types, enums, and simple patterns.
-// Uniqueness, cross-reference resolution, scope, and approval rules are
-// enforced by scripts/validate-vocabulary.py.
-
 version: int
 
 contexts: [...#Context]

@@ -121,6 +121,28 @@ def _context_set(data: dict, report: Report) -> set[str]:
     return allowed
 
 
+def _split_target_ref(target: str) -> tuple[str, str] | None:
+    text = target.strip()
+    if not text.endswith(")"):
+        return None
+    best = -1
+    best_marker = ""
+    for marker in (" (@ ", " ("):
+        pos = text.rfind(marker)
+        if pos > best:
+            best = pos
+            best_marker = marker
+    if best < 0:
+        return None
+    term = text[:best].strip()
+    context = text[best + len(best_marker):]
+    if context.endswith(")"):
+        context = context[:-1]
+    if not term or not context:
+        return None
+    return term, context
+
+
 def _resolve_target(data: dict, target: str, contexts: set[str]) -> str | None:
     if not isinstance(target, str) or not target.strip():
         return None
@@ -129,10 +151,9 @@ def _resolve_target(data: dict, target: str, contexts: set[str]) -> str | None:
         if isinstance(concept, dict) and concept.get("id") == target:
             return str(index)
 
-    match = re.match(r"^(.*?)\s*(?:\(@\s*(.+?)\)|\((.+?)\))$", target)
-    if match:
-        term, ctx1, ctx2 = match.groups()
-        context = (ctx1 or ctx2 or "").strip()
+    parsed = _split_target_ref(target)
+    if parsed:
+        term, context = parsed
         for index, concept in enumerate(data.get("concepts") or []):
             if not isinstance(concept, dict):
                 continue
@@ -240,6 +261,9 @@ def validate(data: Any, schema_path: Path | None, run_cue: bool, require_cue: bo
                 report.error("APPROVAL_REQUIRED", f"approved concept {concept_id or index!r} must declare 'approved_by'", index=str(index))
             if not _optional_string(concept, "provenance"):
                 report.error("PROVENANCE_REQUIRED", f"approved concept {concept_id or index!r} must declare 'provenance'", index=str(index))
+            approved_at = concept.get("approved_at")
+            if approved_at is None or (isinstance(approved_at, str) and not approved_at.strip()):
+                report.error("APPROVAL_REQUIRED", f"approved concept {concept_id or index!r} must declare 'approved_at'", index=str(index))
         if status == "provisional" and _optional_string(concept, "approved_by"):
             report.warn("PROVISIONAL_APPROVED", f"provisional concept {concept_id or index!r} declares an approver; consider status 'approved' with full provenance", index=str(index))
 
@@ -259,6 +283,18 @@ def validate(data: Any, schema_path: Path | None, run_cue: bool, require_cue: bo
                         report.error("INVALID_MAPPING", f"context_map[{item_index}] must contain non-empty 'term', 'context', and 'note'", index=str(index), item=str(item_index))
                     elif item.get("context") not in contexts:
                         report.error("UNKNOWN_CONTEXT", f"context_map[{item_index}] references unknown context {item.get('context')!r}", context=item.get("context"), index=str(index))
+                    else:
+                        matched = any(
+                            isinstance(candidate, dict)
+                            and candidate.get("term", "").strip().casefold() == str(item.get("term", "")).strip().casefold()
+                            and (
+                                candidate.get("context", "").strip().casefold() == str(item.get("context", "")).strip().casefold()
+                                or str(item.get("context", "")).strip().casefold() == CONTEXT_SHARED.casefold()
+                            )
+                            for candidate in concepts
+                        )
+                        if not matched:
+                            report.error("UNRESOLVED_MAPPING", f"context_map[{item_index}] term {item.get('term')!r} not found in context {item.get('context')!r}", index=str(index), item=str(item_index))
 
         if values.get("definition") and PLACEHOLDER_RE.search(values["definition"]):
             report.error("PLACEHOLDER", f"definition for {concept_id or index!r} contains an unresolved placeholder", index=str(index))
@@ -272,10 +308,9 @@ def validate(data: Any, schema_path: Path | None, run_cue: bool, require_cue: bo
         if len(indexes) < 2:
             continue
         contexts_here = {(concepts[i].get("context") or "").strip() for i in indexes if isinstance(concepts[i], dict)}
-        if CONTEXT_SHARED.casefold() in {c.casefold() for c in contexts_here} and len(contexts_here) > 1:
-            definitions = {concepts[i].get("definition", "").strip() for i in indexes if isinstance(concepts[i], dict)}
-            if len(definitions) > 1:
-                report.warn("CROSS_CONTEXT_DIFFERENCE", "a term has both a shared and a scoped definition with different text; add an explicit context_map if the difference is intentional", term=_term, indexes=", ".join(str(i) for i in indexes))
+        definitions = {concepts[i].get("definition", "").strip() for i in indexes if isinstance(concepts[i], dict)}
+        if len(contexts_here) > 1 and len(definitions) > 1:
+            report.warn("CROSS_CONTEXT_DIFFERENCE", "term used across contexts with different definitions; confirm the difference is intentional", term=_term, indexes=", ".join(str(i) for i in indexes))
 
     if run_cue:
         report = _run_cue(report, data, schema_path, require_cue)
@@ -312,7 +347,9 @@ def _run_cue(report: Report, data: dict, schema_path: Path | None, require_cue: 
         tmp_path = Path(tmp)
         data_path = tmp_path / "vocabulary.json"
         data_path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        result = subprocess.run([cue, "vet", str(schema_path), str(data_path)], text=True, capture_output=True)
+        schema_arg = schema_path.resolve()
+        data_arg = data_path.resolve()
+        result = subprocess.run([cue, "vet", "--", str(schema_arg), str(data_arg)], text=True, capture_output=True)
         if result.returncode != 0:
             for line in (result.stderr or result.stdout).splitlines():
                 if line.strip():
@@ -344,7 +381,7 @@ def main() -> int:
         report.errors.extend(report.warnings)
 
     status = "PASS" if report.ok else "FAIL"
-    if report.skipped and not report.errors and not args.strict:
+    if report.skipped and not report.errors:
         status = "DEGRADED"
     if args.require_cue and any(s["code"] == "CUE_SKIPPED" for s in report.skipped):
         status = "FAIL"

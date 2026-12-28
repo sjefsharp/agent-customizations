@@ -94,7 +94,8 @@ Optional fields:
 
 - `aliases`: accepted alternative names/abbreviations.
 - `deprecated_by`: concept or term that replaces it.
-- `ambiguous`: why the term is ambiguous and what qualification is needed.
+- `ambiguous`: boolean; true when the term legitimately has more than one meaning.
+- `ambiguous_note`: why the term is ambiguous and what qualification is needed; required when `ambiguous` is true.
 - `examples`: correct usage examples.
 - `source`: authoritative origin (document, decision, expert, standard).
 - `provenance`: who/where the entry came from and when.

@@ -69,7 +69,8 @@ provide list uniqueness or arbitrary cross-file reference resolution by
 itself; the Python validator handles those and emits actionable diagnostics.
 If CUE is unavailable, the Python validator can run in a degraded mode that
 reports CUE as skipped (not passed) and still performs its checks. Do not
-translate a skipped CUE check into PASS.
+translate a skipped CUE check into PASS. The schema file intentionally carries
+no comments per repository policy; this section is its documentation.
 
 ## 3. Python vocabulary validator
 
@@ -113,7 +114,9 @@ Vale is used for prose terminology, not as a programming-language parser.
 Configuration:
 
 ```ini
-StylesPath = vale
+# When the config is the shipped <project>/vale/.vale.ini, styles are relative
+# to that file, so the path is ".":
+StylesPath = .
 MinAlertLevel = suggestion
 
 [*.md]
@@ -121,7 +124,7 @@ BasedOnStyles = Vale, Terminology
 Vocab = project
 ```
 
-Vale vocabulary layout (with `StylesPath = vale`):
+Vale vocabulary layout (with the shipped `StylesPath = .` config in `vale/`):
 
 ```text
 vale/Terminology/ambiguous/<slug>.yml     # generated from ambiguous entries

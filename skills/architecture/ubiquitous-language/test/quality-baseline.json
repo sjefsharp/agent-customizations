@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "status": "PASS",
   "summary": {
-    "total": 31,
-    "passed": 31,
+    "total": 47,
+    "passed": 47,
     "failed": 0,
     "skipped": 0
   },
@@ -23,6 +23,7 @@
     ],
     "naming": [
       "bad.py",
+      "conventions_ok.py",
       "exception.py",
       "good.py",
       "tech.py"
@@ -182,6 +183,86 @@
     {
       "name": "hook blocks on malformed payload",
       "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "related target with (Context) resolves",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "context map term not in context",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "--strict with skipped CUE is DEGRADED, not PASS",
+      "kind": "validator",
+      "status": "PASS"
+    },
+    {
+      "name": "hook relative path (relative) bad.py -> block",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook relative path (absolute) bad.py -> block",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook relative path (relative) good.py -> continue",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook blocks on naming validator crash",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook blocks on naming validator malformed",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "hook honors project naming exceptions",
+      "kind": "hook",
+      "status": "PASS"
+    },
+    {
+      "name": "exporter collision-safe ambiguous rule filenames",
+      "kind": "export",
+      "status": "PASS"
+    },
+    {
+      "name": "exporter YAML-escapes quotes/apostrophes in ambiguous rules",
+      "kind": "export",
+      "status": "PASS"
+    },
+    {
+      "name": "exporter detects and prunes stale ambiguous rules",
+      "kind": "export",
+      "status": "PASS"
+    },
+    {
+      "name": "Naming conventions: conventions_ok.py (clean)",
+      "kind": "naming",
+      "status": "PASS"
+    },
+    {
+      "name": "Vale shipped config (valid.md)",
+      "kind": "vale",
+      "status": "PASS"
+    },
+    {
+      "name": "Vale shipped config (deprecated.md)",
+      "kind": "vale",
+      "status": "PASS"
+    },
+    {
+      "name": "vocabulary.cue carries no source comments",
+      "kind": "source",
       "status": "PASS"
     }
   ]

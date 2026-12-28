@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "status": "PASS",
   "summary": {
-    "total": 31,
-    "passed": 31,
+    "total": 47,
+    "passed": 47,
     "failed": 0,
     "skipped": 0
   },
@@ -16,7 +16,7 @@
       "actual": "exit=0 status=PASS skipped=0",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "validate-vocabulary.py 1.0.0: PASS (8 concept(s), 0 error(s), 0 warning(s), 0 skipped)"
+      "detail": "WARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "CUE skipped is DEGRADED, not PASS",
@@ -25,7 +25,7 @@
       "actual": "exit=0 status=DEGRADED",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "SKIP  [CUE_SKIPPED] CUE validation was not run"
+      "detail": "WARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional\nSKIP  [CUE_SKIPPED] CUE validation was not run"
     },
     {
       "name": "exporter derives artifacts and check is idempotent",
@@ -34,7 +34,7 @@
       "actual": "exit=0/0 missing=[] ambiguous_rules=1",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-jzrd3hwn"
+      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-l6x7p6tk"
     },
     {
       "name": "missing definition",
@@ -43,7 +43,7 @@
       "actual": "exit=1 status=FAIL codes=['MISSING_FIELD', 'CUE_VIOLATION', 'CUE_VIOLATION']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'definition'\nERROR [CUE_VIOLATION] concepts.0.definition: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ./skills/architecture/ubiquitous-language/schemas/vocabulary.cue:21:24"
+      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'definition'\nERROR [CUE_VIOLATION] concepts.0.definition: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ./schemas/vocabulary.cue:15:24\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "duplicate concept ID",
@@ -52,7 +52,7 @@
       "actual": "exit=1 status=FAIL codes=['UNRESOLVED_RELATED', 'DUPLICATE_ID']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [UNRESOLVED_RELATED] related target 'context.bounded-context' does not resolve to a concept\nERROR [DUPLICATE_ID] concept ID 'arch.principle' is duplicated"
+      "detail": "ERROR [UNRESOLVED_RELATED] related target 'context.bounded-context' does not resolve to a concept\nERROR [DUPLICATE_ID] concept ID 'arch.principle' is duplicated\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "unknown bounded context",
@@ -61,7 +61,7 @@
       "actual": "exit=1 status=FAIL codes=['UNKNOWN_CONTEXT']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [UNKNOWN_CONTEXT] unknown context 'Unknown'; use a declared context or 'Cross-context'"
+      "detail": "ERROR [UNKNOWN_CONTEXT] unknown context 'Unknown'; use a declared context or 'Cross-context'\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "duplicate term in same context",
@@ -70,7 +70,7 @@
       "actual": "exit=1 status=FAIL codes=['DUPLICATE_TERM_CONTEXT']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [DUPLICATE_TERM_CONTEXT] term 'Architecture Principle' is duplicated in context 'Cross-context'"
+      "detail": "ERROR [DUPLICATE_TERM_CONTEXT] term 'Architecture Principle' is duplicated in context 'Cross-context'\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "deprecated without replacement",
@@ -79,7 +79,7 @@
       "actual": "exit=1 status=FAIL codes=['DEPRECATED_WITHOUT_REPLACEMENT']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [DEPRECATED_WITHOUT_REPLACEMENT] deprecated concept 'claims.claim-status' must declare 'deprecated_by'"
+      "detail": "ERROR [DEPRECATED_WITHOUT_REPLACEMENT] deprecated concept 'claims.claim-status' must declare 'deprecated_by'\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "approved without approval",
@@ -88,7 +88,7 @@
       "actual": "exit=1 status=FAIL codes=['APPROVAL_REQUIRED']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [APPROVAL_REQUIRED] approved concept 'arch.principle' must declare 'approved_by'"
+      "detail": "ERROR [APPROVAL_REQUIRED] approved concept 'arch.principle' must declare 'approved_by'\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "ambiguous without note",
@@ -97,7 +97,7 @@
       "actual": "exit=1 status=FAIL codes=['AMBIGUOUS_NOTE_REQUIRED']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [AMBIGUOUS_NOTE_REQUIRED] ambiguous concept 'billing.mode' must declare why it is ambiguous"
+      "detail": "ERROR [AMBIGUOUS_NOTE_REQUIRED] ambiguous concept 'billing.mode' must declare why it is ambiguous\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "unresolved related target",
@@ -106,7 +106,7 @@
       "actual": "exit=1 status=FAIL codes=['UNRESOLVED_RELATED']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [UNRESOLVED_RELATED] related target 'does.not.exist' does not resolve to a concept"
+      "detail": "ERROR [UNRESOLVED_RELATED] related target 'does.not.exist' does not resolve to a concept\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "unresolved deprecated_by",
@@ -115,7 +115,7 @@
       "actual": "exit=1 status=FAIL codes=['UNRESOLVED_DEPRECATED_BY']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [UNRESOLVED_DEPRECATED_BY] deprecated_by 'does.not.exist' does not resolve to a concept"
+      "detail": "ERROR [UNRESOLVED_DEPRECATED_BY] deprecated_by 'does.not.exist' does not resolve to a concept\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "placeholder in definition",
@@ -124,7 +124,7 @@
       "actual": "exit=1 status=FAIL codes=['PLACEHOLDER']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [PLACEHOLDER] concept at index 0 field 'definition' contains an unresolved placeholder"
+      "detail": "ERROR [PLACEHOLDER] concept at index 0 field 'definition' contains an unresolved placeholder\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "CUE schema violation",
@@ -133,7 +133,7 @@
       "actual": "exit=1 status=FAIL codes=['MISSING_FIELD', 'CUE_VIOLATION', 'CUE_VIOLATION']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'context'\nERROR [CUE_VIOLATION] concepts.0.context: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ./skills/architecture/ubiquitous-language/schemas/vocabulary.cue:22:21"
+      "detail": "ERROR [MISSING_FIELD] concept at index 0 is missing required field 'context'\nERROR [CUE_VIOLATION] concepts.0.context: incomplete value =~\"\\\\S\":\nERROR [CUE_VIOLATION] ./schemas/vocabulary.cue:16:21\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
     },
     {
       "name": "Vale: accepted terminology is clean",
@@ -214,7 +214,7 @@
       "actual": "exit=2",
       "status": "PASS",
       "exit_code": 2,
-      "detail": "ERROR: cannot parse Python file <tmp>/parse-4yxc6thf/src/broken.py: invalid syntax (broken.py, line 1)"
+      "detail": "ERROR: cannot parse Python file <tmp>/parse-wl4hfmu0/src/broken.py: invalid syntax (broken.py, line 1)"
     },
     {
       "name": "context map valid passes",
@@ -229,10 +229,10 @@
       "name": "context map invalid references fail",
       "kind": "context-map",
       "expected": "FAIL with ['DUPLICATE_RELATIONSHIP', 'INVALID_PATTERN', 'SELF_RELATIONSHIP', 'UNKNOWN_TARGET']",
-      "actual": "exit=1 status=FAIL codes=['DUPLICATE_RELATIONSHIP', 'INVALID_PATTERN', 'SELF_RELATIONSHIP', 'UNKNOWN_TARGET']",
+      "actual": "exit=1 status=FAIL codes=['DUPLICATE_RELATIONSHIP', 'INVALID_PATTERN', 'PLACEHOLDER_FIELD', 'SELF_RELATIONSHIP', 'UNKNOWN_TARGET']",
       "status": "PASS",
       "exit_code": 1,
-      "detail": "ERROR [UNKNOWN_TARGET] relationships[0].target 'Missing' is not a declared context\nERROR [DUPLICATE_RELATIONSHIP] relationships[2] duplicates an existing relationship\nERROR [SELF_RELATIONSHIP] relationships[4] source and target are the same context\nERROR [INVALID_PATTERN] relationships[5].pattern 'unsupported-pattern' is not a supported pattern\nWARN  [SHARED_KERNEL_COUPLING] relationships[3] uses a shared kernel; record coordinated-change ownership and stability"
+      "detail": "ERROR [UNKNOWN_TARGET] relationships[0].target 'Missing' is not a declared context\nERROR [DUPLICATE_RELATIONSHIP] relationships[2] duplicates an existing relationship\nERROR [PLACEHOLDER_FIELD] relationships[4].mechanism contains a placeholder value\nERROR [SELF_RELATIONSHIP] relationships[4] source and target are the same context\nERROR [INVALID_PATTERN] relationships[5].pattern 'unsupported-pattern' is not a supported pattern\nWARN  [PATTERN_DIRECTION_MISMATCH] relationships[3] pattern 'shared-kernel' normally pairs with direction 'mutual'; confirm the direction is intentional\nWARN  [SHARED_KERNEL_COUPLING] relationships[3] uses a shared kernel; record coordinated-change ownership and stability"
     },
     {
       "name": "hook allows clean valid vocabulary and source",
@@ -250,7 +250,7 @@
       "actual": "action=block message=DDD/UL validation blocked the change.\nVocabulary validation failed:\nERROR [UNRESOLVED_RELATED] related target 'context.bounded-context' does not resolve to a concept\nERROR [DUPLICATE_ID] concept ID 'a",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "{\"action\": \"block\", \"message\": \"DDD/UL validation blocked the change.\\nVocabulary validation failed:\\nERROR [UNRESOLVED_RELATED] related target 'context.bounded-context' does not resolve to a concept\\nERROR [DUPLICATE_ID] concept ID 'arch.principle' is duplicated\\n\\nCorrect the violations (or record a justified exception) and re-run the validators.\"}"
+      "detail": "{\"action\": \"block\", \"message\": \"DDD/UL validation blocked the change.\\nVocabulary validation failed:\\nERROR [UNRESOLVED_RELATED] related target 'context.bounded-context' does not resolve to a concept\\nERROR [DUPLICATE_ID] concept ID 'arch.principle' is duplicated\\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional\\n\\nCorrect the violations (or record a justified exception) and re-run the validators.\"}"
     },
     {
       "name": "hook blocks naming findings",
@@ -287,6 +287,150 @@
       "status": "PASS",
       "exit_code": 0,
       "detail": "{\"action\": \"block\", \"message\": \"DDD/UL hook could not read its payload; validation could not execute.\"}"
+    },
+    {
+      "name": "related target with (Context) resolves",
+      "kind": "validator",
+      "expected": "PASS with no unresolved-target errors",
+      "actual": "exit=0 status=PASS codes=[]",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "WARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
+    },
+    {
+      "name": "context map term not in context",
+      "kind": "validator",
+      "expected": "FAIL with UNRESOLVED_MAPPING",
+      "actual": "exit=1 status=FAIL codes=['UNRESOLVED_MAPPING']",
+      "status": "PASS",
+      "exit_code": 1,
+      "detail": "ERROR [UNRESOLVED_MAPPING] context_map[0] term 'Ghost' not found in context 'Claims'\nWARN  [CROSS_CONTEXT_DIFFERENCE] term used across contexts with different definitions; confirm the difference is intentional"
+    },
+    {
+      "name": "--strict with skipped CUE is DEGRADED, not PASS",
+      "kind": "validator",
+      "expected": "DEGRADED with CUE_SKIPPED under --strict",
+      "actual": "exit=0 status=DEGRADED",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "SKIP  [CUE_SKIPPED] CUE validation was not run"
+    },
+    {
+      "name": "hook relative path (relative) bad.py -> block",
+      "kind": "hook",
+      "expected": "block",
+      "actual": "action=block",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation blocked the change.\nNaming findings:\nsrc/bad.py:1:1: data1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:5:1: result2 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:9:1: processSomething [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nsrc/bad.py:12:1: handleData [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nsrc/bad.py:2:5: data123 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:6:5: value1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:13:5: temp1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+    },
+    {
+      "name": "hook relative path (absolute) bad.py -> block",
+      "kind": "hook",
+      "expected": "block",
+      "actual": "action=block",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation blocked the change.\nNaming findings:\nsrc/bad.py:1:1: data1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:5:1: result2 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:9:1: processSomething [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nsrc/bad.py:12:1: handleData [generic_verb]: Identifier is a generic/numbered/placeholder value. Suggestion: Use a specific domain verb and object.\nsrc/bad.py:2:5: data123 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:6:5: value1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\nsrc/bad.py:13:5: temp1 [generic_numbered]: Identifier is a generic/numbered/placeholder value. Suggestion: Replace the numbered placeholder with a domain term.\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+    },
+    {
+      "name": "hook relative path (relative) good.py -> continue",
+      "kind": "hook",
+      "expected": "continue",
+      "actual": "action=continue",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation passed for changed artifact(s)."
+    },
+    {
+      "name": "hook blocks on naming validator crash",
+      "kind": "hook",
+      "expected": "block",
+      "actual": "action=block",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation blocked the change.\nNaming validation could not execute (missing/invalid report or unexpected exit 1):\n\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+    },
+    {
+      "name": "hook blocks on naming validator malformed",
+      "kind": "hook",
+      "expected": "block",
+      "actual": "action=block",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation blocked the change.\nNaming validation could not execute (missing/invalid report or unexpected exit 0):\n\n\nCorrect the violations (or record a justified exception) and re-run the validators."
+    },
+    {
+      "name": "hook honors project naming exceptions",
+      "kind": "hook",
+      "expected": "continue",
+      "actual": "action=continue",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation passed for changed artifact(s)."
+    },
+    {
+      "name": "exporter collision-safe ambiguous rule filenames",
+      "kind": "export",
+      "expected": "3 unique rules incl. claim-type pair and hashed non-Latin",
+      "actual": "exit=0 rules=['claim-type-dab7ce8a38.yml', 'claim-type.yml', 'term-fb6f06ae0f.yml'] parsed=3",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": ""
+    },
+    {
+      "name": "exporter YAML-escapes quotes/apostrophes in ambiguous rules",
+      "kind": "export",
+      "expected": "rules parse and preserve quotes/apostrophes",
+      "actual": "exit=0/0 parsed=True",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": ""
+    },
+    {
+      "name": "exporter detects and prunes stale ambiguous rules",
+      "kind": "export",
+      "expected": "check fails on stale, write prunes, recheck passes",
+      "actual": "check_failed=True stale_removed=True recheck_exit=0",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": ""
+    },
+    {
+      "name": "Naming conventions: conventions_ok.py (clean)",
+      "kind": "naming",
+      "expected": "clean",
+      "actual": "exit=0 identifiers=[]",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": ""
+    },
+    {
+      "name": "Vale shipped config (valid.md)",
+      "kind": "vale",
+      "expected": "exit=0 with shipped vale/.vale.ini (StylesPath=.)",
+      "actual": "exit=0",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "\u2714 0 errors, 0 warnings and 0 suggestions in 1 file."
+    },
+    {
+      "name": "Vale shipped config (deprecated.md)",
+      "kind": "vale",
+      "expected": "exit=1 with shipped vale/.vale.ini (StylesPath=.)",
+      "actual": "exit=1",
+      "status": "PASS",
+      "exit_code": 1,
+      "detail": "docs/deprecated.md\n 3:5  error  Avoid using 'Obsolete Record'.  Vale.project.Avoid \n\n\u2716 1 error, 0 warnings and 0 suggestions in 1 file."
+    },
+    {
+      "name": "vocabulary.cue carries no source comments",
+      "kind": "source",
+      "expected": "no // or /* comments in vocabulary.cue",
+      "actual": "clean",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": ""
     }
   ]
 }

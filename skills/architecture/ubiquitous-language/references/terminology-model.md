@@ -30,7 +30,8 @@ Optional fields:
 |---|---|---|
 | `aliases` | Accepted alternative names/abbreviations | List of non-empty strings; aliases are accepted variants, not competing preferred terms |
 | `deprecated_by` | Replacement concept ID or term | Must resolve to an existing concept/term; deprecated entries should declare a replacement |
-| `ambiguous` | Why the term is ambiguous and what qualification is needed | Non-empty when `ambiguous` is true; otherwise optional |
+| `ambiguous` | Boolean; true when the term legitimately has more than one meaning | `true` when ambiguous; otherwise absent or `false` |
+| `ambiguous_note` | Why the term is ambiguous and what qualification is needed | Required when `ambiguous` is `true`; otherwise optional |
 | `examples` | Correct usage examples | List of non-empty strings; examples should be realistic |
 | `source` | Authoritative origin | Document, decision, expert, standard, or observation with reference |
 | `provenance` | Who/where the entry came from and when | Non-empty for approved/provisional entries; include author/source and date where available |
@@ -46,7 +47,7 @@ Additional constraints:
   deleted.
 - `status: approved` should have `approved_by` and `provenance`. Provisional
   entries are explicitly labeled and must not be presented as authoritative.
-- `ambiguous: true` should include an `ambiguous` explanation and, where
+- `ambiguous: true` should include an `ambiguous_note` explanation and, where
   possible, guidance on qualification or a preferred scoped term.
 - Aliases should not duplicate the preferred term case-insensitively within the
   same context unless explicitly justified; duplicates are detected and reported.

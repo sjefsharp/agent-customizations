@@ -176,6 +176,19 @@ right business design. Semantic review must confirm:
 - the translation or contract is defined and testable;
 - the consequences for change and consistency are understood.
 
+### 3.5 Validator scope and limits
+
+The context-map validator (`scripts/validate-context-map.py`) checks a structural subset of the full map-entry standard: declared contexts, unique context names, relationship references, direction validity, statuses, duplicate relationships (same source+target+pattern), placeholder values (`tbd`, `none`, `n/a`, `-`, `unknown`, `todo`, `placeholder`), `pattern: other` requiring a `pattern_note`, shared-kernel coupling warnings, pattern/direction warnings, and orphan-context warnings. It does not check `contract`, `consistency`, `constraints/risks`, `change implications`, or `provenance`; those are reviewed semantically.
+
+Known limits:
+- The validator has no CUE schema; structural YAML parsing plus the checks above is the contract.
+- It does not cross-check the vocabulary, so it cannot detect `Claim`/`Policy`/`Mode` ambiguity across contexts (a `ubiquitous-language` concern).
+- Approval evidence/provenance for map entries is not verified by the tool.
+- Deprecated relationships remain in counts with no replacement requirement.
+- Warnings are non-blocking; there is no `--strict`.
+- Duplicate relationships are keyed on source+target+pattern, so multiple distinct mechanisms on the same pair are flagged as duplicates; use distinct directions/mechanisms in the mechanism field and treat the finding as a review prompt.
+- Arbitrary extra fields are ignored; case-sensitive context names; no cycle or reciprocal-interaction check.
+
 ## 4. Common modeling mistakes
 
 - Creating contexts around technical layers or deployable units.

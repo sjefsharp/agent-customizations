@@ -20,6 +20,23 @@ DIRECTIONS = {"upstream-to-downstream", "downstream-to-upstream", "mutual"}
 STATUSES = {"proposed", "approved", "deprecated"}
 
 
+PLACEHOLDER_VALUES = {"tbd", "none", "n/a", "na", "-", "unknown", "todo", "placeholder"}
+
+def _trim(value: Any) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    return str(value).strip() if value is not None else ""
+
+KNOWN_DIRECTIONS = {
+    "shared-kernel": "mutual",
+    "partner": "mutual",
+    "separate-ways": "mutual",
+    "customer-supplier": "upstream-to-downstream",
+    "conformist": "upstream-to-downstream",
+    "anticorruption-layer": "upstream-to-downstream",
+    "published-language": "upstream-to-downstream",
+}
+
 def validate(data: Any) -> tuple[list[dict], list[dict], int]:
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -67,36 +84,51 @@ def validate(data: Any) -> tuple[list[dict], list[dict], int]:
         if not isinstance(rel, dict):
             error("INVALID_RELATIONSHIP", f"{prefix} must be a mapping")
             continue
-        source = rel.get("source")
-        target = rel.get("target")
-        pattern = rel.get("pattern")
-        direction = rel.get("direction")
-        status = rel.get("status")
-        for field, value in (("source", source), ("target", target), ("pattern", pattern), ("direction", direction), ("status", status)):
-            if not isinstance(value, str) or not value.strip():
+        source = _trim(rel.get("source"))
+        target = _trim(rel.get("target"))
+        pattern = _trim(rel.get("pattern"))
+        direction = _trim(rel.get("direction"))
+        status = _trim(rel.get("status"))
+        mechanism = _trim(rel.get("mechanism"))
+        owner = _trim(rel.get("owner"))
+        pattern_note = _trim(rel.get("pattern_note"))
+        for field, value in (("source", rel.get("source")), ("target", rel.get("target")), ("pattern", rel.get("pattern")), ("direction", rel.get("direction")), ("status", rel.get("status")), ("mechanism", rel.get("mechanism")), ("owner", rel.get("owner"))):
+            if not isinstance(value, str) or not str(value).strip():
                 error("MISSING_FIELD", f"{prefix} is missing non-empty {field!r}", field=field)
+                continue
+            if str(value).strip().casefold() in PLACEHOLDER_VALUES:
+                error("PLACEHOLDER_FIELD", f"{prefix}.{field} contains a placeholder value", field=field, value=str(value))
         if source not in context_names:
-            error("UNKNOWN_SOURCE", f"{prefix}.source {source!r} is not a declared context", source=str(source))
+            error("UNKNOWN_SOURCE", f"{prefix}.source {rel.get('source')!r} is not a declared context", source=str(rel.get("source")))
         if target not in context_names:
-            error("UNKNOWN_TARGET", f"{prefix}.target {target!r} is not a declared context", target=str(target))
+            error("UNKNOWN_TARGET", f"{prefix}.target {rel.get('target')!r} is not a declared context", target=str(rel.get("target")))
         if source == target:
-            error("SELF_RELATIONSHIP", f"{prefix} source and target are the same context", source=str(source))
+            error("SELF_RELATIONSHIP", f"{prefix} source and target are the same context", source=source)
         if pattern not in PATTERNS:
-            error("INVALID_PATTERN", f"{prefix}.pattern {pattern!r} is not a supported pattern", pattern=str(pattern))
+            error("INVALID_PATTERN", f"{prefix}.pattern {rel.get('pattern')!r} is not a supported pattern", pattern=str(rel.get("pattern")))
+        elif pattern == "other" and not pattern_note:
+            error("MISSING_FIELD", f"{prefix} pattern 'other' requires a non-empty 'pattern_note'", field="pattern_note")
         if direction not in DIRECTIONS:
-            error("INVALID_DIRECTION", f"{prefix}.direction {direction!r} is not supported", direction=str(direction))
+            error("INVALID_DIRECTION", f"{prefix}.direction {rel.get('direction')!r} is not supported", direction=str(rel.get("direction")))
+        elif pattern in KNOWN_DIRECTIONS and direction != KNOWN_DIRECTIONS[pattern]:
+            warn("PATTERN_DIRECTION_MISMATCH", f"{prefix} pattern '{pattern}' normally pairs with direction '{KNOWN_DIRECTIONS[pattern]}'; confirm the direction is intentional", index=str(index))
         if status is not None and status not in STATUSES:
-            error("INVALID_STATUS", f"{prefix}.status {status!r} is not supported", status=str(status))
-        key = (str(source), str(target), str(pattern))
+            error("INVALID_STATUS", f"{prefix}.status {rel.get('status')!r} is not supported", status=str(rel.get("status")))
+        key = (source, target, pattern)
         if key in seen:
-            error("DUPLICATE_RELATIONSHIP", f"{prefix} duplicates an existing relationship", source=str(source), target=str(target), pattern=str(pattern))
+            error("DUPLICATE_RELATIONSHIP", f"{prefix} duplicates an existing relationship", source=source, target=target, pattern=pattern)
         seen.add(key)
-        if not isinstance(rel.get("mechanism"), str) or not rel.get("mechanism", "").strip():
-            error("MISSING_FIELD", f"{prefix} is missing non-empty 'mechanism'", field="mechanism")
-        if not isinstance(rel.get("owner"), str) or not rel.get("owner", "").strip():
-            error("MISSING_FIELD", f"{prefix} is missing non-empty 'owner'", field="owner")
         if pattern == "shared-kernel":
             warn("SHARED_KERNEL_COUPLING", f"{prefix} uses a shared kernel; record coordinated-change ownership and stability", index=str(index))
+
+    context_with_relationships: set[str] = set()
+    for rel in relationships:
+        if isinstance(rel, dict):
+            context_with_relationships.add(_trim(rel.get("source")))
+            context_with_relationships.add(_trim(rel.get("target")))
+    for context in contexts or []:
+        if isinstance(context, dict) and _trim(context.get("name")) and _trim(context.get("name")) not in context_with_relationships:
+            warn("CONTEXT_ORPHAN", f"context {_trim(context.get('name'))!r} has no relationships; confirm it is intentional", context=_trim(context.get("name")))
 
     return errors, warnings, len(context_names)
 

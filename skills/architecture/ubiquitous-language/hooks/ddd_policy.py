@@ -17,6 +17,7 @@ SCHEMA = SKILL_ROOT / "schemas" / "vocabulary.cue"
 SOURCE_SUFFIXES = {
     ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rs", ".cs",
     ".php", ".rb", ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".kt", ".swift",
+    ".mjs", ".cjs", ".mts", ".cts",
 }
 
 
@@ -82,7 +83,6 @@ def summarize_report(report: dict[str, Any], limit: int = 12) -> str:
 def main() -> int:
     data = payload_input()
     if data is None:
-
         emit({"action": "block", "message": "DDD/UL hook could not read its payload; validation could not execute."})
         return 0
     event = data.get("hook_event_name") or data.get("event")
@@ -105,7 +105,10 @@ def main() -> int:
     paths: list[Path] = []
     for item in raw_paths:
         try:
-            paths.append(Path(str(item)).resolve())
+            candidate = Path(str(item))
+            if not candidate.is_absolute():
+                candidate = cwd / candidate
+            paths.append(candidate.resolve())
         except (OSError, ValueError):
             continue
     files = existing_files(paths)
@@ -122,17 +125,16 @@ def main() -> int:
     diagnostics: list[str] = []
     blocked = False
 
-
-
     if not VALIDATOR.is_file():
         blocked = True
         diagnostics.append("DDD validator not found; validation could not execute.")
+    elif not SCHEMA.is_file():
+        blocked = True
+        diagnostics.append("CUE schema not found; validation could not execute.")
     else:
         with tempfile.TemporaryDirectory(prefix="ddd-hook-") as tmp:
             report_path = Path(tmp) / "report.json"
-            command = [sys.executable, str(VALIDATOR), str(vocabulary), "--json", str(report_path)]
-            if SCHEMA.is_file():
-                command += ["--schema", str(SCHEMA), "--require-cue"]
+            command = [sys.executable, str(VALIDATOR), str(vocabulary), "--schema", str(SCHEMA), "--require-cue", "--json", str(report_path)]
             result = run(command, root, timeout=60)
             report: dict[str, Any] = {}
             if report_path.is_file():
@@ -140,27 +142,27 @@ def main() -> int:
                     report = json.loads(report_path.read_text(encoding="utf-8"))
                 except (OSError, json.JSONDecodeError):
                     report = {}
-            if result.returncode != 0 or report.get("status") not in {"PASS", "DEGRADED"}:
+            if result.returncode != 0 or report.get("status") != "PASS":
                 blocked = True
                 if report.get("status") == "DEGRADED":
-                    diagnostics.append("Vocabulary validation DEGRADED (a required check was skipped):\n" + summarize_report(report))
+                    diagnostics.append("Vocabulary validation DEGRADED (a required check was skipped, not PASS):\n" + summarize_report(report))
+                elif not report:
+                    diagnostics.append("Vocabulary validation could not execute (no report; exit " + str(result.returncode) + "):\n" + (result.stderr or result.stdout).strip()[:2000])
                 else:
                     diagnostics.append("Vocabulary validation failed:\n" + summarize_report(report))
-            elif report.get("status") != "PASS":
-                diagnostics.append("Vocabulary validation is not fully PASS (see report).")
 
-
-
-
-    source_files = [path for path in files if path.suffix.lower() in SOURCE_SUFFIXES]
+    source_files = [path for path in files if path.suffix.lower() in SOURCE_SUFFIXES and path.is_relative_to(root)]
     if source_files:
         if not NAMING.is_file():
             blocked = True
             diagnostics.append("Naming validator not found; validation could not execute.")
         else:
+            config_path = next((root / name for name in ("naming-exceptions.yaml", "naming-exceptions.yml") if (root / name).is_file()), None)
             with tempfile.TemporaryDirectory(prefix="ddd-naming-") as tmp:
                 report_path = Path(tmp) / "report.json"
                 command = [sys.executable, str(NAMING), *(str(path) for path in source_files), "--json", str(report_path)]
+                if config_path is not None:
+                    command += ["--config", str(config_path)]
                 result = run(command, root, timeout=60)
                 report: dict[str, Any] = {}
                 if report_path.is_file():
@@ -168,12 +170,13 @@ def main() -> int:
                         report = json.loads(report_path.read_text(encoding="utf-8"))
                     except (OSError, json.JSONDecodeError):
                         report = {}
-                if result.returncode == 2:
+                results = report.get("results") or []
+                if result.returncode == 2 or (result.returncode != 0 and not report) or not report:
                     blocked = True
-                    diagnostics.append("Naming validation could not execute (parse/usage error):\n" + (result.stderr or result.stdout).strip()[:2000])
-                elif result.returncode == 1 and report.get("results"):
+                    diagnostics.append("Naming validation could not execute (missing/invalid report or unexpected exit " + str(result.returncode) + "):\n" + (result.stderr or result.stdout).strip()[:2000])
+                elif results:
                     blocked = True
-                    lines = [f"{item['file']}:{item['line']}:{item['column']}: {item['identifier']} [{item['rule']}]: {item['message']} Suggestion: {item['suggestion']}" for item in report["results"][:20]]
+                    lines = [f"{item['file']}:{item['line']}:{item['column']}: {item['identifier']} [{item['rule']}]: {item['message']} Suggestion: {item['suggestion']}" for item in results[:20]]
                     diagnostics.append("Naming findings:\n" + "\n".join(lines))
 
     if blocked:
