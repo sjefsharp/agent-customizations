@@ -149,14 +149,17 @@ into a PASS or a SKIP into a PASS.
 
 ## 7. Deterministic checker and exit codes
 
-Single entry point (repository-supported component):
+Single entry point (bundled with this skill under `scripts/`):
 
 ```
-python3 tools/skill-qa/check.py --skill <dir> [--root <dir> ...] \
-  [--policy tools/skill-qa/policy.yaml] [--format json] \
+python3 scripts/check.py --skill <dir> [--root <dir> ...] \
+  [--policy scripts/policy.yaml] [--format json] \
   [--manifest out.json] [--expect-revision <sha>] [--edit-manifest map.json] \
   [--self-test] [--strict-major]
 ```
+
+Run it from the skill directory; the default policy resolves to `scripts/policy.yaml`
+next to the checker, so the package works when copied without the repository.
 
 Exit codes: `0` pass with no blockers and no incomplete checks; `1` BLOCKER(s);
 `2` incomplete/error (missing policy, unreadable skill, internal failure, revision
@@ -172,7 +175,7 @@ Token and line figures carry their counting convention and estimator; token figu
 
 ## 8. Promotion, publication and trusted versions
 
-Promotion uses a controlled publication step (`promote.py`): validate the candidate against the
+Promotion uses a controlled publication step (`scripts/promote.py`): validate the candidate against the
 exact reviewed Git tree (tracked changes, untracked additions, deletions and renames all refuse),
 stage a copy under the skill name, revalidate it, compare manifests, and only then swap the
 published package. The verdict is bound to (revision, manifest, checker/policy versions, schema).
@@ -189,10 +192,13 @@ complete check binds at promotion. See
 `references/promotion-and-publication.md` for the write-access matrix, the proposed read-only
 published view, and the approval record.
 
-Local hashes are evidence of integrity, not proof of access control. Separate controls
-must prevent the candidate or agent process from replacing the trusted checker, policy,
-hook or verdict. The initial trusted checker/policy is approved once and recorded;
-later policy changes follow the same reviewed promotion path with a new policy version.
+The checker, policy, hook adapter and promotion step ship under `scripts/` inside this
+skill. The gate treats the reviewed Git revision's skill bundle — including those files —
+as the trusted artifact: a candidate cannot replace them without a reviewed PR, and every
+verdict binds their SHA-256. Local hashes are evidence of integrity, not proof of access
+control; protected branches and CI are the access control. The initial trusted
+checker/policy is approved once and recorded; later policy changes follow the same reviewed
+promotion path with a new policy version.
 See `references/promotion-and-publication.md` for the write-access matrix, the proposed
 read-only published view, and the approval record.
 

@@ -1,6 +1,6 @@
 # Rule catalogue — skill-quality-assurance policy `qa-1.0.0`
 
-One owning implementation: `tools/skill-qa/check.py`. One policy: `tools/skill-qa/policy.yaml`.
+One owning implementation: `scripts/check.py`. One policy: `scripts/policy.yaml`.
 Every rule has a stable ID, an authority, a scope, a severity, an algorithm or rubric,
 examples, boundary tests, and (where relevant) an approved exception.
 
