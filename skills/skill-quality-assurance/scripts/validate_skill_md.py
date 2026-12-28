@@ -16,10 +16,10 @@ MAX_SKILL_TOKENS = 5000
 MAX_DESCRIPTION_CHARS = 1024
 MAX_NAME_CHARS = 64
 TOC_LINE_LIMIT = 100
-TOC_HEADING_RE = re.compile(r'^#{1,3}\s+(?:Table of Contents|Contents)\s*:?\s*$', re.IGNORECASE)
+TOC_HEADING_RE = re.compile(r'^#{1,3}\s+(?:Table of Contents|Contents):?\s*$', re.IGNORECASE)
 HEADING_RE = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
 TOC_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\[([^\]]*)\]\(#([^)]+)\)')
-TOC_PLAIN_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(.*?)\s*$')
+TOC_PLAIN_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(.+)$')
 LINK_RE = re.compile(r'\[([^\]]*)\]\(([^)]+)\)')
 INLINE_CODE_RE = re.compile(r'`([^`]*)`')
 COMMAND_PATH_RE = re.compile(r'^\s*(?P<interp>python3?|bash|sh|node|deno|bun)\s+(?P<target>\S+\.(?:py|sh|js|ts|mjs|cjs))\b')
@@ -480,6 +480,18 @@ def load_evals(path: Path) -> Dict[str, Any]:
     return data
 
 
+EVALS_BASENAME_RE = re.compile(r'^[A-Za-z0-9._-]+\.(?:yaml|yml|json)$')
+
+
+def resolve_evals_path(evals: Optional[Path], root: Path) -> Optional[Path]:
+    if evals is None:
+        return None
+    candidate = (evals if evals.is_absolute() else root / evals).resolve()
+    if candidate.parent != root or not EVALS_BASENAME_RE.fullmatch(candidate.name):
+        raise ValueError('evals file must be a simple yaml/yml/json filename directly inside the skill root')
+    return candidate
+
+
 def audit_evals(findings: Findings, evals_path: Optional[Path]) -> None:
     if evals_path is None:
         findings.add('S09', 'BLOCKER', 'not_applicable', 'evals', 'evals_not_supplied', 'Evaluation coverage is optional; supply an eval file to check case count and model metadata.', 'Run with --evals <path> or omit the optional check.', 'Re-run; expect S09 not_applicable.')
@@ -645,11 +657,7 @@ def validate_symlink_safety(markdown_path: Path, skill_root: Path, findings: Fin
 def evaluate_skill(skill_root: Path, self_test: bool = False, evals: Optional[Path] = None, skip_scripts: bool = False, include_root: bool = False, fail_on: str = 'any', strict_major: bool = False) -> Dict[str, Any]:
     findings = Findings()
     root = skill_root.resolve()
-    if evals is not None:
-        try:
-            evals.resolve().relative_to(root)
-        except ValueError as exc:
-            raise ValueError('evals file must be inside the skill root') from exc
+    evals = resolve_evals_path(evals, root)
     skill_md = root / 'SKILL.md'
     if not skill_md.is_file():
         findings.add('S01', 'BLOCKER', 'error', 'SKILL.md', 'missing=SKILL.md', 'A skill package must contain SKILL.md.', 'Add SKILL.md.', 'Re-run; expect S01 pass.')
@@ -706,10 +714,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--evals', type=Path)
     parser.add_argument('--include-root', action='store_true')
     args = parser.parse_args(argv)
-    evals_path = args.evals
-    if evals_path is not None and not evals_path.is_absolute():
-        evals_path = (args.skill / evals_path).resolve()
     try:
+        evals_path = resolve_evals_path(args.evals, args.skill.resolve())
         report = evaluate_skill(args.skill, self_test=args.self_test, evals=evals_path, skip_scripts=args.skip_scripts, include_root=args.include_root, fail_on=args.fail_on, strict_major=args.strict_major)
     except (OSError, ValueError, yaml.YAMLError, json.JSONDecodeError) as exc:
         print(json.dumps({'schema_version': SCHEMA_VERSION, 'validator_version': VALIDATOR_VERSION, 'error': f'validator input failed: {exc}', 'exit_code': 2}, indent=2))
