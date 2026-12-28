@@ -44,6 +44,6 @@ jobs:
               echo "STRUCTURE_FINDING exit=$result skill=$skill"
               sed -n '1,60p' /tmp/skill-structure.out
             fi
-          done < <(find skills -name SKILL.md -print0 | xargs -0 -n1 dirname | sort -u)
+          done < <(find skills -name SKILL.md -print0)
           echo "Pre-existing findings are reported above; this report step does not gate the skill-quality-assurance skill."
           exit 0
