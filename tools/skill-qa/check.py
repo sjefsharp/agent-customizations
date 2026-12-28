@@ -458,7 +458,7 @@ def check_revision_binding(skill_dir: Path, manifest_path: Optional[str], expect
         elif rev:
             findings.add('SQ-R16', 'BLOCKER', 'pass', 'revision binding', f'revision={rev} manifest_sha256={manifest_sha}', 'Content and revision are bound for this verdict.', '', 'Re-run; expect SQ-R16 pass.')
         else:
-            findings.add('SQ-R16', 'MAJOR', 'warn', 'revision binding', 'not a git worktree or no HEAD', 'Outside a reviewed revision, the verdict cannot be bound to a commit.', 'Run the check from the reviewed worktree/commit.', 'Re-run in the reviewed revision; expect SQ-R16 pass.')
+            findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', 'not a git worktree or no HEAD', 'A promotion verdict must be bound to a reviewed commit; content outside a repository cannot be bound.', 'Run the check from the reviewed worktree/commit with --expect-revision.', 'Re-run with --expect-revision <sha> in the reviewed worktree; expect SQ-R16 pass.')
     elif rev:
         findings.add('SQ-R16', 'BLOCKER', 'pass', 'revision binding', f'revision={rev} manifest_sha256={manifest_sha} bound_to_expected=off', 'Content manifest is computed; an expected revision was not supplied, so the verdict is not yet bound to a reviewed commit.', 'Pass --expect-revision with the reviewed commit for promotion.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
     else:

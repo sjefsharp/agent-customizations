@@ -28,7 +28,7 @@ Exit 3 means **no blockers, but MAJOR/MINOR findings require disposition at prom
 
 ## Findings
 
-### archi (415 physical lines, description 56 chars)
+### archi (414 physical lines, description 58 chars)
 
 | Rule | Status | Evidence | Proposed improvement (separate change) | Verification |
 |---|---|---|---|---|
@@ -36,14 +36,14 @@ Exit 3 means **no blockers, but MAJOR/MINOR findings require disposition at prom
 | SQ-R07 | MINOR fail | TOC starts line 17, 19 entries, anchors resolve; `missing_h2=['when-to-use']` — the H2 "When to Use" is absent from the TOC | Add the missing TOC entry (and any others the next run reports) | Re-run; expect SQ-R07 pass |
 | SQ-R06b / SQ-R20 | MINOR warn | `estimated_tokens=9792` (whitespace-estimate v1, words×1.35) vs 5,000 guidance / 8,000 context budget | No change required for the pilot: guidance is advisory and the estimate is labeled. If the owner later enforces 5,000, move stable detail to references | Re-run with the declared estimator; treat as an estimate |
 
-### archimate (147 physical lines, description 59 chars)
+### archimate (146 physical lines, description 59 chars)
 
 | Rule | Status | Evidence | Proposed improvement (separate change) | Verification |
 |---|---|---|---|---|
 | SQ-R09 | MAJOR fail | `checked=173`; unresolved: `scripts/cache/verify_final.json` (generated cache path) and `references/providers.md` (from `assets/refinement_report.md`; no such file in this package) | Correct the stale asset reference to the actual path, and either remove the generated-cache path or mark it as a non-reference output | Re-run; expect SQ-R09 pass |
-| SQ-R07 | MINOR fail | 147 lines; no "Table of Contents" heading within the first 100 lines | Add a TOC before line 100 | Re-run; expect SQ-R07 pass |
+| SQ-R07 | MINOR fail | 146 lines; no "Table of Contents" heading within the first 100 lines | Add a TOC before line 100 | Re-run; expect SQ-R07 pass |
 
-### architecture-elicitation (232 physical lines, description 57 chars)
+### architecture-elicitation (231 physical lines, description 59 chars)
 
 | Rule | Status | Evidence | Proposed improvement (separate change) | Verification |
 |---|---|---|---|---|

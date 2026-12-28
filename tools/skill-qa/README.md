@@ -28,9 +28,14 @@ Exit codes: `0` pass (no blockers, no incomplete checks); `1` BLOCKER; `2` incom
 `--self-test` runs the 9 boundary fixtures (100/101 TOC lines, 499/500/501 lines, duplicate key,
 name mismatch, broken reference, path escape) and reports per-case expected/actual statuses.
 
+`test_composition.py` proves guard-first composition: guard allow + clean companion = allow;
+guard allow + broken companion = block; guard block = block with the companion not consulted;
+missing policy and unavailable guard = block fail-closed.
+
 `--expect-revision` binds the verdict to a reviewed commit; `--manifest` writes the content
 manifest (sorted path → SHA-256) and its digest. A promotion must use both plus the trusted
-checker/policy versions and must re-run on the complete content.
+checker/policy versions and must re-run on the complete content. A skill outside a git
+repository with `--expect-revision` is BLOCKER (exit 1), never a pass.
 
 ## Hook adapter
 
