@@ -124,6 +124,11 @@ def main() -> int:
 
     diagnostics: list[str] = []
     blocked = False
+    outside = [path for path in paths if not path.is_relative_to(root)]
+    if outside:
+        blocked = True
+        diagnostics.append("Changed path(s) outside the project root are not validated: " + ", ".join(str(path) for path in outside[:5]))
+    files = [path for path in files if path.is_relative_to(root)]
 
     if not VALIDATOR.is_file():
         blocked = True

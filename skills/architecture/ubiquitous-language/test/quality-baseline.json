@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "status": "PASS",
   "summary": {
-    "total": 47,
-    "passed": 47,
+    "total": 48,
+    "passed": 48,
     "failed": 0,
     "skipped": 0
   },
@@ -263,6 +263,11 @@
     {
       "name": "vocabulary.cue carries no source comments",
       "kind": "source",
+      "status": "PASS"
+    },
+    {
+      "name": "hook blocks on changed paths outside project root",
+      "kind": "hook",
       "status": "PASS"
     }
   ]

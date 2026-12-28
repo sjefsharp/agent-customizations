@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "status": "PASS",
   "summary": {
-    "total": 47,
-    "passed": 47,
+    "total": 48,
+    "passed": 48,
     "failed": 0,
     "skipped": 0
   },
@@ -34,7 +34,7 @@
       "actual": "exit=0/0 missing=[] ambiguous_rules=1",
       "status": "PASS",
       "exit_code": 0,
-      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-l6x7p6tk"
+      "detail": "export-vocabulary.py 1.0.0: wrote 5 artifact(s) to <tmp>/export-s5z9upte"
     },
     {
       "name": "missing definition",
@@ -214,7 +214,7 @@
       "actual": "exit=2",
       "status": "PASS",
       "exit_code": 2,
-      "detail": "ERROR: cannot parse Python file <tmp>/parse-wl4hfmu0/src/broken.py: invalid syntax (broken.py, line 1)"
+      "detail": "ERROR: cannot parse Python file <tmp>/parse-00doz41k/src/broken.py: invalid syntax (broken.py, line 1)"
     },
     {
       "name": "context map valid passes",
@@ -431,6 +431,15 @@
       "status": "PASS",
       "exit_code": 0,
       "detail": ""
+    },
+    {
+      "name": "hook blocks on changed paths outside project root",
+      "kind": "hook",
+      "expected": "block",
+      "actual": "action=block",
+      "status": "PASS",
+      "exit_code": 0,
+      "detail": "DDD/UL validation blocked the change.\nChanged path(s) outside the project root are not validated: <tmp>/hookout-agkj6hrz/outside/bad.py\n\nCorrect the violations (or record a justified exception) and re-run the validators."
     }
   ]
 }

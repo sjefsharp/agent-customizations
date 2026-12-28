@@ -575,6 +575,34 @@ def cue_no_comments_case() -> dict:
     }
 
 
+def hook_outside_root_case() -> dict:
+    with tempfile.TemporaryDirectory(prefix="hookout-") as tmp:
+        tmp_path = Path(tmp)
+        project = tmp_path / "proj"
+        (project / "src").mkdir(parents=True)
+        (project / "vocabulary.yaml").write_text(yaml.safe_dump(load_vocab(VALID_VOCAB), sort_keys=False), encoding="utf-8")
+        (project / "src" / "good.py").write_text((FIXTURES / "naming" / "good.py").read_text(encoding="utf-8"), encoding="utf-8")
+        outside_dir = tmp_path / "outside"
+        outside_dir.mkdir()
+        (outside_dir / "bad.py").write_text((FIXTURES / "naming" / "bad.py").read_text(encoding="utf-8"), encoding="utf-8")
+        payload = _hook_payload(project, [str(outside_dir / "bad.py")])
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, check=False)
+        try:
+            directive = json.loads(result.stdout.strip().splitlines()[-1])
+        except (json.JSONDecodeError, IndexError):
+            directive = {}
+        passed = directive.get("action") == "block"
+        return {
+            "name": "hook blocks on changed paths outside project root",
+            "kind": "hook",
+            "expected": "block",
+            "actual": f"action={directive.get('action')}",
+            "status": "PASS" if passed else "FAIL",
+            "exit_code": result.returncode,
+            "detail": (directive.get("message") or "")[:2000],
+        }
+
+
 def main() -> int:
     cases: list[dict] = [valid_case(), degraded_case(), exporter_case()]
 
@@ -629,6 +657,8 @@ def main() -> int:
     cases.append(vale_shipped_case("valid.md", 0))
     cases.append(vale_shipped_case("deprecated.md", 1))
     cases.append(cue_no_comments_case())
+
+    cases.append(hook_outside_root_case())
 
     passed = sum(1 for case in cases if case["status"] == "PASS")
     failed = sum(1 for case in cases if case["status"] == "FAIL")
