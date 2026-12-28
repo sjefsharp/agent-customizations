@@ -480,16 +480,17 @@ def load_evals(path: Path) -> Dict[str, Any]:
     return data
 
 
-EVALS_BASENAME_RE = re.compile(r'^[A-Za-z0-9._-]+\.(?:yaml|yml|json)$')
-
-
 def resolve_evals_path(evals: Optional[Path], root: Path) -> Optional[Path]:
     if evals is None:
         return None
     candidate = (evals if evals.is_absolute() else root / evals).resolve()
-    if candidate.parent != root or not EVALS_BASENAME_RE.fullmatch(candidate.name):
-        raise ValueError('evals file must be a simple yaml/yml/json filename directly inside the skill root')
-    return candidate
+    if candidate.name == 'evals.yaml':
+        return root / 'evals.yaml'
+    if candidate.name == 'evals.yml':
+        return root / 'evals.yml'
+    if candidate.name == 'evals.json':
+        return root / 'evals.json'
+    raise ValueError('evals file must be evals.yaml, evals.yml, or evals.json directly inside the skill root')
 
 
 def audit_evals(findings: Findings, evals_path: Optional[Path]) -> None:
