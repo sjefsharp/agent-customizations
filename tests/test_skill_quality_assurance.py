@@ -482,6 +482,15 @@ class CliInputTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(rule_status(report, "S01")["status"], "fail")
 
+    def test_external_evals_path_is_exit_2(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill())
+            external = Path(folder) / "external-evals.yaml"
+            external.write_text("cases: []\n", encoding="utf-8")
+            result = run_validator(root, "--format", "json", "--evals", str(external))
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("error", result.stdout)
+
 
 class ManifestTests(unittest.TestCase):
     def test_manifest_matches_inline_mutations(self):

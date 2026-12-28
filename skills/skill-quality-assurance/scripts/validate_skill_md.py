@@ -535,7 +535,7 @@ def run_boundary_self_tests() -> List[Dict[str, Any]]:
                 target.write_text(content, encoding='utf-8')
             eval_path = None
             if evals is not None:
-                eval_path = Path(temp_dir) / 'evals.yaml'
+                eval_path = root / 'evals.yaml'
                 eval_path.write_text(evals, encoding='utf-8')
             report = evaluate_skill(root, evals=eval_path, skip_scripts=skip_scripts)
             actual = 'missing'
@@ -645,6 +645,11 @@ def validate_symlink_safety(markdown_path: Path, skill_root: Path, findings: Fin
 def evaluate_skill(skill_root: Path, self_test: bool = False, evals: Optional[Path] = None, skip_scripts: bool = False, include_root: bool = False, fail_on: str = 'any', strict_major: bool = False) -> Dict[str, Any]:
     findings = Findings()
     root = skill_root.resolve()
+    if evals is not None:
+        try:
+            evals.resolve().relative_to(root)
+        except ValueError as exc:
+            raise ValueError('evals file must be inside the skill root') from exc
     skill_md = root / 'SKILL.md'
     if not skill_md.is_file():
         findings.add('S01', 'BLOCKER', 'error', 'SKILL.md', 'missing=SKILL.md', 'A skill package must contain SKILL.md.', 'Add SKILL.md.', 'Re-run; expect S01 pass.')

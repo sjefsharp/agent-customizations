@@ -62,7 +62,7 @@ Authority: Agent Skills specification and best practices, Claude Code skill auth
 - Check: with `--evals`, a YAML/JSON file with a `cases` list of at least three cases and, when `models` is recorded, at least three distinct models. Missing `models` is ADVISORY; fewer than three cases or fewer than three recorded models is MAJOR. Without `--evals`, S09 is not_applicable, never PASS. Missing/unreadable/invalid eval input exits 2 as an input error, not a skill defect.
 - Severity: MAJOR for case/model coverage deficits; ADVISORY for missing model metadata; not_applicable when evals are not supplied.
 - Algorithm: load YAML/JSON; require a `cases` list; optionally require `models`; do not require specific vendor names; ignore malformed structure as an input error (exit 2).
-- Boundaries: no `--evals`; two cases; four cases with three models; missing `models`; missing file; invalid YAML.
+- Boundaries: no `--evals`; two cases; four cases with three models; missing `models`; missing file; invalid YAML; external eval path outside the skill root (exit 2).
 - Example: a two-case file fails S09 MAJOR; a four-case/three-model file passes; no `--evals` yields S09 not_applicable.
 
 Severity: BLOCKER = objective portable conformance failure; MAJOR = material quality or portability defect needing disposition; MINOR = guidance/hygiene; ADVISORY = observation. The 500-line, 5,000-token, and 100-line TOC rules are enforced here: 500+ lines and missing/incomplete TOCs are BLOCKER; token-only overflow is MAJOR.

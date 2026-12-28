@@ -17,7 +17,7 @@ Run from the skill directory or pass an absolute/relative skill path. The packag
 - `2`: incomplete/input error (missing skill, unreadable file, invalid `--format`/`--evals`, internal failure, mandatory check not run).
 - `3`: no blockers under the selected policy, but findings need disposition.
 
-`--fail-on any` (default) maps blocker 1, strict-major 1, and other failures 3. `--strict-major` is an alias for `--fail-on major`. `--fail-on none` returns 0 even with findings; use it for informational runs. `--skip-scripts` makes S06/S07 not_applicable. `--evals` makes S09 applicable. `--include-root` adds a non-portable absolute `root` for debugging; omit it for portable output.
+`--fail-on any` (default) maps blocker 1, strict-major 1, and other failures 3. `--strict-major` is an alias for `--fail-on major`. `--fail-on none` returns 0 even with findings; use it for informational runs. `--skip-scripts` makes S06/S07 not_applicable. `--evals <path>` makes S09 applicable; the eval file must resolve inside the skill root, otherwise the CLI exits 2 as an input error. `--include-root` adds a non-portable absolute `root` for debugging; omit it for portable output.
 
 ## JSON contract
 

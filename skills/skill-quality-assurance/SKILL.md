@@ -80,7 +80,7 @@ See references/rules.md for the full algorithms, boundary cases, and non-goals. 
 python3 scripts/validate_skill_md.py --skill <dir> --format json
 ```
 
-3. Add `--evals <path>` when evaluating coverage, `--skip-scripts` for a SKILL.md-only gate, and `--fail-on <policy>` to choose the exit-code policy (`any` default, `blocker`, `major`, `minor`, `advisory`, `none`).
+3. Add `--evals <path>` when evaluating coverage (the path must resolve inside the skill root) and `--skip-scripts` for a SKILL.md-only gate, and `--fail-on <policy>` to choose the exit-code policy (`any` default, `blocker`, `major`, `minor`, `advisory`, `none`).
 4. Capture the JSON verdict and summary; map each failure to its rule and a concrete fix. Check that S01–S09 are present or explicitly not_applicable with a reason.
 5. Re-run after edits; confirm the self-test (27 cases) and boundary fixtures pass.
 6. Before publication, copy the skill to an empty directory with its real directory name and run the documented command from inside the copy. A command that works only from the repository root or depends on an untracked file is a BLOCKER.
