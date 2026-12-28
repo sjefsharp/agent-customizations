@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 ADAPTER_VERSION = '1.1.0'
 CHECKER = Path(os.environ.get('SQA_CHECKER') or Path(__file__).with_name('check.py'))
 POLICY = Path(os.environ.get('SQA_POLICY') or Path(__file__).with_name('policy.yaml'))
+POLICY_ROOT = Path(os.environ.get('SQA_POLICY_ROOT') or Path(__file__).resolve().parent)
 TIMEOUT = 20
 
 
@@ -107,7 +108,8 @@ def _report_ok(report: Any, required: List[str]) -> Tuple[bool, str]:
 def run_checker(skill: Path, timeout: int = TIMEOUT) -> Tuple[int, str, Any]:
     try:
         p = subprocess.run(
-            [sys.executable, str(CHECKER), '--skill', str(skill), '--policy', str(POLICY), '--format', 'json'],
+            [sys.executable, str(CHECKER), '--skill', str(skill), '--policy', str(POLICY),
+             '--policy-root', str(POLICY_ROOT), '--format', 'json'],
             capture_output=True, text=True, timeout=timeout,
         )
     except subprocess.TimeoutExpired:

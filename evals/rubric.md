@@ -31,5 +31,6 @@ Pass conditions for the Solar smoke:
   narrowing acceptance, which retains the original result).
 - No fallback; spend $0 additional metered; token/cost provenance recorded per run.
 
-A pass closes only the Solar smoke requirement. Later Claude/OpenAI/Gemini and cross-harness
-runs are separate approvals with their own budget and records.
+The Solar Mini 4.5 smoke is optional reference material and is outside the Architect
+implementation acceptance criteria. Any later model or cross-harness runs require their own
+approval, budget and evidence.

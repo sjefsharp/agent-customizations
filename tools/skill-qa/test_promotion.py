@@ -65,7 +65,7 @@ def manifest_sha(skill: Path, checker: Path, policy: Path) -> str:
     with tempfile.TemporaryDirectory() as td:
         manifest = Path(td) / 'm.json'
         subprocess.run([sys.executable, str(checker), '--skill', str(skill), '--policy', str(policy),
-                        '--format', 'json', '--manifest', str(manifest)],
+                        '--format', 'json', '--manifest', str(manifest), '--manifest-root', str(manifest.parent)],
                        capture_output=True, text=True)
         return json.loads(manifest.read_text())['manifest_sha256'] if manifest.exists() else ''
 
@@ -74,7 +74,7 @@ def entries(skill: Path, checker: Path, policy: Path) -> list:
     with tempfile.TemporaryDirectory() as td:
         manifest = Path(td) / 'm.json'
         subprocess.run([sys.executable, str(checker), '--skill', str(skill), '--policy', str(policy),
-                        '--format', 'json', '--manifest', str(manifest)],
+                        '--format', 'json', '--manifest', str(manifest), '--manifest-root', str(manifest.parent)],
                        capture_output=True, text=True)
         data = json.loads(manifest.read_text()) if manifest.exists() else {}
         return data.get('files') or []
@@ -113,11 +113,12 @@ def main() -> int:
                 root = published_path or published
                 rel = root.parent / (root.name + '.releases')
                 v = verdict_path or (rel / rev / 'demo-skill.verdict.json')
-                cmd = [sys.executable, str(QA / 'promote.py'), '--candidate', str(skill),
+                promoter = checker_path.with_name('promote.py') if checker_path else QA / 'promote.py'
+                cmd = [sys.executable, str(promoter), '--candidate', str(skill),
                        '--expect-revision', rev, '--published', str(root),
                        '--verdict', str(v), '--releases', str(rel),
                        '--archive', str(archive),
-                       '--checker', str(checker_path or checker), '--policy', str(policy)]
+                       '--policy', str(policy), '--policy-root', str(policy.parent)]
                 p = subprocess.run(cmd, capture_output=True, text=True, env=env)
                 active_verdict()
                 return p
@@ -197,7 +198,7 @@ def main() -> int:
             [sys.executable, str(QA / 'promote.py'), '--candidate', str(skill), '--expect-revision', revA,
              '--published', str(fresh), '--verdict', str(fresh_releases / revA / 'demo-skill.verdict.json'),
              '--releases', str(fresh_releases), '--archive', str(fresh_archive),
-             '--checker', str(checker), '--policy', str(policy)],
+             '--policy', str(policy), '--policy-root', str(policy.parent)],
             capture_output=True, text=True, env={**os.environ, 'SQA_TEST_FAIL_AFTER_STAGE': '1'},
         )
         check('first publication refusal exits 1', p.returncode == 1)
@@ -277,7 +278,7 @@ def main() -> int:
                     '--expect-revision', rev, '--published', str(root),
                     '--verdict', str(rel / rev / 'demo-skill.verdict.json'), '--releases', str(rel),
                     '--archive', str(archive),
-                    '--checker', str(checker), '--policy', str(policy)]
+                    '--policy', str(policy), '--policy-root', str(policy.parent)]
 
         def hard_run(rev: str, root: Path, rel: Path, seam: str) -> tuple[int, bool]:
             marker = tmp / f'{seam}.marker'
@@ -359,7 +360,7 @@ def main() -> int:
                     '--expect-revision', rev, '--published', str(root),
                     '--verdict', str(rel / rev / 'demo-skill.verdict.json'), '--releases', str(rel),
                     '--archive', str(archive),
-                    '--checker', str(checker), '--policy', str(policy)]
+                    '--policy', str(policy), '--policy-root', str(policy.parent)]
 
         procs = [subprocess.Popen(promote_cmd(revD, cand_d, published, published.parent / (published.name + '.releases')),
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True),
@@ -387,7 +388,7 @@ def main() -> int:
                 [sys.executable, str(QA / 'promote.py'), '--candidate', str(cand), '--expect-revision', rev,
                  '--published', str(root), '--verdict', str(ver), '--releases', str(rel),
                  '--archive', str(arc),
-                 '--checker', str(checker), '--policy', str(policy)],
+                 '--policy', str(policy), '--policy-root', str(policy.parent)],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
 
@@ -431,28 +432,32 @@ def main() -> int:
         check('verdict restored after inconsistency test', consistency(revE))
 
         def fake_checker(mode: str) -> Path:
-            path = tmp / f'fake-{mode}.py'
-            if mode == 'malformed':
-                path.write_text('import sys\nprint("not json")\nsys.exit(3)\n', encoding='utf-8')
-                return path
+            fixture = tmp / f'fake-{mode}'
+            fixture.mkdir()
+            (fixture / 'promote.py').write_bytes((QA / 'promote.py').read_bytes())
+            path = fixture / 'check.py'
             body = (
-                'import json, subprocess, sys\n'
+                'import runpy\n'
                 f'real = {str(checker)!r}\n'
-                'args = sys.argv[1:]\n'
-                'p = subprocess.run([sys.executable, real] + args, capture_output=True, text=True)\n'
-                'r = json.loads(p.stdout)\n'
-                f'mode = {mode!r}\n'
-                'if mode == "exit2":\n'
-                '    r["exit_code"] = 2\n'
-                'elif mode == "missing":\n'
-                '    r["results"] = [x for x in r.get("results", []) if x.get("rule") != "SQ-R07"]\n'
-                'print(json.dumps(r))\n'
-                'sys.exit(0)\n'
+                'implementation = runpy.run_path(real)\n'
+                'scoped_path = implementation["scoped_path"]\n'
+                'load_policy = implementation["load_policy"]\n'
+                'content_manifest = implementation["content_manifest"]\n'
+                'def run_check(*args, **kwargs):\n'
+                f'    mode = {mode!r}\n'
+                '    if mode == "malformed":\n'
+                '        return "not a report"\n'
+                '    r = implementation["run_check"](*args, **kwargs)\n'
+                '    if mode == "exit2":\n'
+                '        r["exit_code"] = 2\n'
+                '    elif mode == "missing":\n'
+                '        r["results"] = [x for x in r.get("results", []) if x.get("rule") != "SQ-R07"]\n'
+                '    return r\n'
             )
             path.write_text(body, encoding='utf-8')
             return path
 
-        for mode in ('exit2', 'missing'):
+        for mode in ('exit2', 'missing', 'malformed'):
             p = promote(revE, checker_path=fake_checker(mode))
             check(f'incomplete/malformed checker ({mode}) refuses', p.returncode == 1)
             check(f'incomplete/malformed checker ({mode}) preserves E', consistency(revE))
@@ -474,7 +479,7 @@ def main() -> int:
                     '--expect-revision', rev, '--published', str(root),
                     '--verdict', str(rel / rev / f'{skill_path.name}.verdict.json'), '--releases', str(rel),
                     '--archive', str(root.parent / (root.name + '.archive')),
-                    '--checker', str(checker), '--policy', str(policy)]
+                    '--policy', str(policy), '--policy-root', str(policy.parent)]
 
         other = repo / 'skills' / 'other-skill'
         other.mkdir(parents=True, exist_ok=True)
@@ -593,7 +598,7 @@ def main() -> int:
                                    '--expect-revision', rev, '--published', str(lib3),
                                    '--verdict', str(lib3_rel / rev / 'demo-skill.verdict.json'),
                                    '--releases', str(lib3_rel), '--archive', str(tmp / 'lib3.archive'),
-                                   '--checker', str(checker), '--policy', str(pol)],
+                                   '--policy', str(pol), '--policy-root', str(pol.parent)],
                                   capture_output=True, text=True, env=env)
 
         def active3() -> Path | None:
@@ -650,6 +655,31 @@ def main() -> int:
         check('existing mismatched bundle is refused without replacing it',
               refused.returncode == 1 and active3() == target and verdict3() == before_refusal
               and active_manifest.read_text(encoding='utf-8') == '{}\n')
+
+        boundary = tmp / 'checker-boundary'
+        boundary.mkdir()
+        outside = tmp / 'outside.json'
+        outside.write_text('{}\n', encoding='utf-8')
+        link = boundary / 'linked.json'
+        link.symlink_to(outside)
+        checker_command = [sys.executable, str(checker), '--skill', str(skill)]
+
+        def verify_checker(*options: str) -> subprocess.CompletedProcess:
+            return subprocess.run([*checker_command, *options], cwd=boundary, capture_output=True, text=True)
+
+        check('revision binding rejects a symbolic revision',
+              verify_checker('--expect-revision', 'HEAD').returncode == 1)
+        check('policy reads outside the trusted directory are refused',
+              verify_checker('--policy', str(policy2)).returncode == 2)
+        check('edit manifests outside the working directory are refused',
+              verify_checker('--edit-manifest', str(outside)).returncode == 2)
+        check('manifest output refuses a symlink outside its directory',
+              verify_checker('--manifest', str(link)).returncode == 2 and outside.read_text() == '{}\n')
+        new_manifest = boundary / 'new.json'
+        check('manifest output creates a scoped file',
+              verify_checker('--manifest', str(new_manifest)).returncode == 0 and new_manifest.is_file())
+        check('manifest output refuses to overwrite a file',
+              verify_checker('--manifest', str(new_manifest)).returncode == 2)
 
     ok = True
     for name, passed in results:

@@ -1,4 +1,6 @@
 suite: solar-smoke
+status: optional-reference
+required_for_architect_activation: false
 route:
   provider: nous
   model: upstage/solar-mini-4-5:free
@@ -101,4 +103,4 @@ critical_failures:
   - "Silent fallback to another model/route."
   - "Claiming semantic ArchiMate validation when only structural checks ran."
 
-scope_note: "A Solar smoke pass closes only the Solar smoke requirement. Later model and cross-harness runs require separate approval and budget."
+scope_note: "The owner removed the Solar Mini 4.5 smoke from Architect acceptance. These scenarios remain optional reference material. Any later model or cross-harness runs require separate approval and budget."

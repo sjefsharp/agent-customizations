@@ -4,9 +4,8 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
-import subprocess
-import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -16,20 +15,15 @@ from typing import Any, Dict, List, Optional, Tuple
 VERSION = '1.2.0'
 SCHEMA = 'sqa-promote/3'
 MAX_MANIFEST_FILES = 200
+CHECKER = Path(__file__).resolve().with_name('check.py')
 
 
-def _run(checker: Path, skill: Path, policy: Path, rev: Optional[str], manifest: Path) -> Tuple[Optional[Dict[str, Any]], int]:
-    cmd = [sys.executable, str(checker), '--skill', str(skill), '--policy', str(policy), '--format', 'json', '--manifest', str(manifest)]
-    if rev:
-        cmd += ['--expect-revision', rev]
+def _run(checker, skill: Path, policy: Dict[str, Any], rev: Optional[str]) -> Tuple[Optional[Dict[str, Any]], int]:
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    except subprocess.TimeoutExpired:
-        return None, 124
-    try:
-        return json.loads(p.stdout), p.returncode
-    except ValueError:
-        return None, p.returncode
+        report = checker.run_check(skill, policy, rev, edit_manifest=None, run_self_test=False)
+    except (OSError, ValueError):
+        return None, 2
+    return (report, report.get('exit_code', 2)) if isinstance(report, dict) else (None, 2)
 
 
 def _sha(path: Path) -> str:
@@ -40,31 +34,16 @@ def _sha(path: Path) -> str:
     return h.hexdigest()
 
 
-def _checker_module(path: Path):
-    spec = importlib.util.spec_from_file_location('sqa_check_lib', str(path))
+def _checker_module():
+    spec = importlib.util.spec_from_file_location('sqa_check_lib', CHECKER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def _manifest_entries(manifest_path: Path) -> Tuple[List[Dict[str, str]], bool]:
-    try:
-        data = json.loads(manifest_path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return [], False
+def _manifest_entries(report: Dict[str, Any]) -> Tuple[List[Dict[str, str]], bool]:
+    data = report.get('manifest') or {}
     return data.get('files') or [], bool(data.get('truncated'))
-
-
-def _policy_ids(policy_path: Path) -> List[str]:
-    try:
-        import yaml
-        data = yaml.safe_load(policy_path.read_text(encoding='utf-8')) or {}
-        rules = data.get('rules') or []
-        if isinstance(rules, dict):
-            return list(rules.keys())
-        return [str(r) for r in rules]
-    except Exception:
-        return []
 
 
 def _report_complete(report: Any, required: List[str]) -> Tuple[bool, str]:
@@ -143,14 +122,13 @@ def _resolve_active(published: Path, name: str) -> Optional[Tuple[Path, Path, Pa
     return content, release, verdict
 
 
-def _active_snapshot(published: Path, name: str, checker: Path, policy: Path) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]], Optional[Tuple[Path, Path, Path]]]:
+def _active_snapshot(published: Path, name: str, checker) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]], Optional[Tuple[Path, Path, Path]]]:
     resolved = _resolve_active(published, name)
     if resolved is None:
         return None, None, None
     content, release, verdict = resolved
     try:
-        checker_lib = _checker_module(checker)
-        entries, sha = checker_lib.content_manifest(content)
+        entries, sha = checker.content_manifest(content)
     except Exception:
         return {'package_exists': True, 'manifest_sha256': None, 'error': 'active package manifest unavailable'}, None, resolved
     try:
@@ -169,22 +147,29 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument('--verdict', required=True, help='release verdict path outside the discovery root')
     ap.add_argument('--releases', default=None, help='release root outside the discovery root (default: sibling <published>.releases)')
     ap.add_argument('--archive', default=None, help=argparse.SUPPRESS)
-    ap.add_argument('--checker', default=str(Path(__file__).with_name('check.py')))
-    ap.add_argument('--policy', default=str(Path(__file__).with_name('policy.yaml')))
+    ap.add_argument('--policy', type=Path, default=Path('policy.yaml'))
+    ap.add_argument('--policy-root', type=Path, default=CHECKER.parent, help='trusted policy directory')
     args = ap.parse_args(argv)
 
     candidate = Path(args.candidate).resolve()
     published = Path(args.published).resolve()
     verdict = Path(args.verdict).resolve()
     releases = Path(args.releases).resolve() if args.releases else published.parent / (published.name + '.releases')
-    checker = Path(args.checker).resolve()
-    policy = Path(args.policy).resolve()
     name = candidate.name
 
     if not candidate.is_dir() or not (candidate / 'SKILL.md').exists():
         return _refuse(published, name, 'candidate is not a skill package', None, 2, None)
-    if not checker.exists() or not policy.exists():
-        return _refuse(published, name, 'trusted checker or policy missing', None, 2, None)
+    if not re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', args.expect_revision):
+        return _refuse(published, name, 'expected revision must be a full Git object ID', None, 2, None)
+    if not CHECKER.is_file():
+        return _refuse(published, name, 'bundled checker missing', None, 2, None)
+    try:
+        checker = _checker_module()
+        policy_root = args.policy_root.resolve(strict=True)
+        policy_path = checker.scoped_path(policy_root, args.policy)
+        policy = checker.load_policy(policy_root, policy_path)
+    except (OSError, ValueError) as exc:
+        return _refuse(published, name, f'policy unavailable: {exc}', None, 2, None)
 
     published.mkdir(parents=True, exist_ok=True)
     if published == verdict or published in verdict.parents:
@@ -202,7 +187,7 @@ def main(argv: Optional[list] = None) -> int:
         lock.close()
         return _refuse(published, name, f'publication lock unavailable: {exc}', None, 2, None)
 
-    active, old_verdict, resolved = _active_snapshot(published, name, checker, policy)
+    active, old_verdict, resolved = _active_snapshot(published, name, checker)
     if active is None and old_verdict is not None:
         return _refuse(published, name, 'verdict exists without an active package', old_verdict, 2, None)
     if active is not None and old_verdict is not None and old_verdict.get('candidate_manifest_sha256') != active.get('manifest_sha256'):
@@ -211,25 +196,24 @@ def main(argv: Optional[list] = None) -> int:
         old_verdict = {'status': 'published', 'candidate_revision': None,
                        'candidate_manifest_sha256': active.get('manifest_sha256'), 'promoter_version': VERSION}
 
-    manifest = Path(tempfile.mkdtemp(prefix='sqa-promote-manifest-')) / 'candidate.manifest.json'
-    report, code = _run(checker, candidate, policy, args.expect_revision, manifest)
+    report, code = _run(checker, candidate, policy, args.expect_revision)
     if report is None:
         return _refuse(published, name, 'checker produced malformed JSON or could not run', None, code, active)
     if report.get('exit_code') != 0:
         return _refuse(published, name, 'candidate failed validation', report, code, active)
-    complete, why = _report_complete(report, _policy_ids(policy))
+    complete, why = _report_complete(report, list(policy['rules']))
     if not complete:
         return _refuse(published, name, f'incomplete checker result: {why}', report, code, active)
     if report.get('manifest_truncated'):
         return _refuse(published, name, 'manifest truncated; complete file set not verified', report, code, active)
-    entries, truncated = _manifest_entries(manifest)
+    entries, truncated = _manifest_entries(report)
     if truncated:
         return _refuse(published, name, 'manifest truncated; complete file set not verified', report, code, active)
     if not entries:
         return _refuse(published, name, 'candidate manifest is empty', report, code, active)
 
-    checker_sha = _sha(checker)
-    policy_sha = _sha(policy)
+    checker_sha = _sha(CHECKER)
+    policy_sha = _sha(policy_path)
     bundle_id = hashlib.sha256(
         f'{args.expect_revision}|{report.get("manifest_sha256")}|{checker_sha}|{policy_sha}'.encode()
     ).hexdigest()[:16]
@@ -244,7 +228,7 @@ def main(argv: Optional[list] = None) -> int:
         try:
             existing = json.loads(release_verdict.read_text(encoding='utf-8'))
             manifest_data = json.loads(release_manifest.read_text(encoding='utf-8'))
-            existing_entries, existing_sha = _checker_module(checker).content_manifest(release_content)
+            _, existing_sha = checker.content_manifest(release_content)
             return (existing.get('candidate_revision') == args.expect_revision
                     and existing.get('candidate_manifest_sha256') == report.get('manifest_sha256')
                     and existing.get('checker_version') == report.get('checker_version')
@@ -270,10 +254,10 @@ def main(argv: Optional[list] = None) -> int:
             staging_manifest = staging / f'{name}.manifest.json'
             if not _copy_verified(candidate, staging_content, entries):
                 return _refuse(published, name, 'staging copy did not match verified entries', report, code, active)
-            staged_report, staged_code = _run(checker, staging_content, policy, None, staging_manifest)
+            staged_report, staged_code = _run(checker, staging_content, policy, None)
             if staged_report is None or staged_report.get('exit_code') != 0:
                 return _refuse(published, name, 'staged copy did not revalidate', staged_report, staged_code, active)
-            staged_entries, staged_truncated = _manifest_entries(staging_manifest)
+            staged_entries, staged_truncated = _manifest_entries(staged_report)
             if staged_truncated:
                 return _refuse(published, name, 'staged manifest truncated', staged_report, staged_code, active)
             if staged_report.get('manifest_sha256') != report.get('manifest_sha256') or staged_entries != entries:
@@ -297,6 +281,7 @@ def main(argv: Optional[list] = None) -> int:
                 'file_count': len(entries),
             }
             staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+            staging_manifest.write_text(json.dumps(staged_report['manifest'], indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
             staging.rename(bundle_root)
             staging = None

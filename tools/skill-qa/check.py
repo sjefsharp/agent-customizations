@@ -201,9 +201,12 @@ def _extract_toc(lines: List[str]) -> Tuple[Optional[int], List[str]]:
     for line in lines[start:]:
         if line.startswith('#') and (not line.startswith('###')):
             break
-        m = re.match('^\\s*(?:[-*+]|\\d+[.)])\\s+\\[.*?\\]\\(#([^)]+)\\)', line)
-        if m:
-            entries.append(m.group(1))
+        item = re.match(r'(?:[-*+]|\d+[.)])\s+', line.lstrip())
+        if item:
+            label, marker, target = line.lstrip()[item.end():].partition('](#')
+            anchor, end, _ = target.partition(')')
+            if label.startswith('[') and marker and end and anchor:
+                entries.append(anchor)
         elif line.strip() == '':
             continue
         elif line.startswith('#'):
@@ -357,7 +360,7 @@ def script_syntax(skill_dir: Path, findings: Findings) -> None:
         if path.suffix == '.sh':
             checked += 1
             ok, out, cmd = run_syntax_check(['bash', '-n', str(path)])
-            versions.append(_version(['bash', '--version']))
+            versions.append(_version('bash'))
             if not ok:
                 failures.append(f'{path.relative_to(skill_dir)}: {out[:120]}')
         elif path.suffix == '.py':
@@ -367,21 +370,21 @@ def script_syntax(skill_dir: Path, findings: Findings) -> None:
                 ok, out = True, ''
             except (SyntaxError, ValueError) as exc:
                 ok, out = False, f'{exc.__class__.__name__}: {exc}'
-            versions.append(_version([sys.executable, '--version']))
+            versions.append(_version(sys.executable))
             if not ok:
                 failures.append(f'{path.relative_to(skill_dir)}: {out[:120]}')
         elif path.suffix == '.js' or path.name.endswith('.mjs'):
             checked += 1
             ok, out, cmd = run_syntax_check(['node', '--check', str(path)])
-            versions.append(_version(['node', '--version']))
+            versions.append(_version('node'))
             if not ok:
                 failures.append(f'{path.relative_to(skill_dir)}: {out[:120]}')
     findings.add('SQ-R12', 'MAJOR', 'pass' if not failures else 'fail', 'scripts/', f'checked={checked} failures={failures[:6]} interpreters={versions[:4]}', 'Scripts must parse with their declared interpreters; reproducible versions are recorded.', 'Fix syntax or record why a file is not executed.', 'Re-run; expect SQ-R12 pass.')
 
-def _version(cmd: List[str]) -> str:
-    ok, out, _ = run_syntax_check(cmd + ['--version'] if cmd[0] != 'python3' else cmd + ['--version'], timeout=10)
-    first = (out or '').splitlines()[0][:120] if out else 'unavailable'
-    return f'{cmd[0]}: {first}'
+def _version(executable: str) -> str:
+    ok, out, _ = run_syntax_check([executable, '--version'], timeout=10)
+    first = out.splitlines()[0][:120] if ok and out else 'unavailable'
+    return f'{executable}: {first}'
 
 def check_security(skill_dir: Path, policy: Dict[str, Any], findings: Findings) -> None:
     secret_patterns = [('AKIA[0-9A-Z]{16}', 'AWS access key id'), ('-----BEGIN [A-Z ]*PRIVATE KEY-----', 'private key block'), ('gh[pousr]_[A-Za-z0-9]{36,}', 'GitHub token'), ('sk-[A-Za-z0-9]{20,}', 'model/API key shape'), ('(?i)(api[_-]?key|secret|token)\\s*[:=]\\s*[\'\\"][^\'\\"]{8,}[\'\\"]', 'inline credential assignment')]
@@ -419,7 +422,7 @@ def check_dependencies(skill_dir: Path, findings: Findings) -> None:
 def check_activation(fm: Dict[Any, Any], skill_dir: Path, findings: Findings) -> None:
     text = (skill_dir / 'SKILL.md').read_text(encoding='utf-8', errors='replace')
     has_when = bool(re.search('^#{1,6}\\s*(?:\\d+[.)]\\s*)?When to Use', text, re.M | re.I))
-    has_anti = bool(re.search('^#{0,6}\\s*(?:\\d+[.)]\\s*)?(?:[*+-]\\s*)?(?:\\*\\s*)?(?:Do not activate|Do NOT activate|Do not use|Anti-?triggers)(?![A-Za-z])', text, re.M | re.I))
+    has_anti = bool(re.search('^#{0,6}\\s*(?:\\d+[.)]\\s*)?(?:[*+-]\\s*)?(?:\\*\\s*)?(?:Do not activate|Do not use|Anti-?triggers)(?![A-Za-z])', text, re.M | re.I))
     findings.add('SQ-R18', 'MAJOR', 'pass' if has_when and has_anti else 'fail', 'SKILL.md activation', f'when_to_use={has_when} anti_trigger={has_anti}', 'Activation needs positive triggers and explicit anti-triggers so selection is unambiguous.', "Add 'When to Use' and a 'Do not activate'/anti-trigger section.", 'Re-run; expect SQ-R18 pass.')
 
 def check_overlap(skill_dirs: List[Path], findings: Findings) -> None:
@@ -435,8 +438,12 @@ def check_overlap(skill_dirs: List[Path], findings: Findings) -> None:
             text = sm.read_text(encoding='utf-8', errors='replace')
         except OSError:
             continue
-        m = re.search('^description:\\s*(.*?)\\s*$', text, re.M)
-        descriptions[d.name] = m.group(1).strip().strip('"').strip("'").lower() if m else ''
+        raw, _, error = split_frontmatter(text)
+        try:
+            description = parse_frontmatter(raw).get('description') if not error else None
+        except (ValueError, yaml.YAMLError):
+            description = None
+        descriptions[d.name] = description.strip().lower() if isinstance(description, str) else ''
     pairs = []
     names = list(descriptions)
     for i in range(len(names)):
@@ -467,13 +474,17 @@ def _ignored_runtime(rel: str) -> bool:
 
 
 def _tree_manifest(repo: Path, rev: str, rel: str) -> Optional[Dict[str, Tuple[str, str]]]:
+    commit = re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', rev)
+    if commit is None:
+        return None
     try:
-        listed = subprocess.run(['git', '-C', str(repo), 'ls-tree', '-r', rev, '--', rel], capture_output=True, text=True, timeout=10)
+        treeish = f'{commit.group()}^{{commit}}'
+        listed = subprocess.run(['git', '-C', str(repo), '--literal-pathspecs', 'ls-tree', '-rz', treeish, '--', rel], capture_output=True, text=True, timeout=10)
         if listed.returncode != 0:
             return None
         prefix = rel.rstrip('/') + '/'
         out: Dict[str, Tuple[str, str]] = {}
-        for line in listed.stdout.splitlines():
+        for line in listed.stdout.rstrip('\0').split('\0') if listed.stdout else ():
             meta, path = line.split('\t', 1)
             parts = meta.split()
             if len(parts) != 3:
@@ -495,11 +506,9 @@ def _tree_manifest(repo: Path, rev: str, rel: str) -> Optional[Dict[str, Tuple[s
     except (OSError, subprocess.SubprocessError):
         return None
 
-def check_revision_binding(skill_dir: Path, manifest_path: Optional[str], expect_revision: Optional[str], findings: Findings) -> Tuple[Dict[str, Any], str]:
+def check_revision_binding(skill_dir: Path, expect_revision: Optional[str], findings: Findings) -> Tuple[Dict[str, Any], str]:
     entries, manifest_sha = content_manifest(skill_dir)
     info: Dict[str, Any] = {'file_count': len(entries), 'manifest_sha256': manifest_sha, 'files': entries[:200], 'truncated': len(entries) > 200}
-    if manifest_path:
-        Path(manifest_path).write_text(json.dumps(info, indent=2, sort_keys=True) + '\n', encoding='utf-8')
     checked = {e['path']: ('link', os.readlink(skill_dir / e['path'])) if (skill_dir / e['path']).is_symlink() else ('blob', e['sha256']) for e in entries}
     if not expect_revision:
         rev = _git_revision(skill_dir)
@@ -541,13 +550,15 @@ def _git_revision(skill_dir: Path) -> Optional[str]:
         pass
     return None
 
-def check_edit_manifest(skill_dir: Path, manifest_path: Optional[str], findings: Findings) -> None:
-    if not manifest_path:
+def check_edit_manifest(manifest: Optional[str], findings: Findings) -> None:
+    if manifest is None:
         findings.add('SQ-R15', 'MINOR', 'not_applicable', 'edit manifest', 'no --edit-manifest supplied (create mode)', 'Knowledge-preservation mapping is required when reorganizing an existing document; create mode has no prior map.', '', 'Re-run with --edit-manifest for edit-mode audits; expect a result.')
         return
     try:
-        data = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
-    except (OSError, ValueError) as exc:
+        data = json.loads(manifest)
+        if not isinstance(data, dict):
+            raise ValueError('edit manifest must be a mapping')
+    except ValueError as exc:
         findings.add('SQ-R15', 'BLOCKER', 'error', 'edit manifest', f'unreadable: {exc}', 'An edit manifest is mandatory for edit-mode reorganization.', 'Provide a valid manifest mapping requirements, procedures, examples, constraints and evidence.', 'Re-run with a valid manifest; expect SQ-R15 pass.')
         return
     sections = data.get('sections') or {}
@@ -585,7 +596,7 @@ def run_self_tests(policy: Dict[str, Any]) -> List[Dict[str, Any]]:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / 'fixture-skill'
             _write(root / 'SKILL.md', text)
-            rep = run_check(root, policy, expect_revision=None, manifest_path=None, edit_manifest=None, run_self_test=False)
+            rep = run_check(root, policy, expect_revision=None, edit_manifest=None, run_self_test=False)
             status = next((r['status'] for r in rep['results'] if r['rule'] == expect_rule), 'missing')
             results.append({'case': name, 'rule': expect_rule, 'expected': expect_status, 'actual': status, 'pass': status == expect_status})
     case('toc-100-lines', build_skill(100, True), 'SQ-R07', 'not_applicable')
@@ -606,7 +617,7 @@ def _fm_unused(skill_dir: Path) -> Dict[Any, Any]:
     except Exception:
         return {}
 
-def run_check(skill_dir: Path, policy: Dict[str, Any], expect_revision: Optional[str], manifest_path: Optional[str], edit_manifest: Optional[str], run_self_test: bool, roots: Optional[List[str]]=None) -> Dict[str, Any]:
+def run_check(skill_dir: Path, policy: Dict[str, Any], expect_revision: Optional[str], edit_manifest: Optional[str], run_self_test: bool, roots: Optional[List[str]]=None) -> Dict[str, Any]:
     findings = Findings()
     skill_dir = skill_dir.resolve()
     skill_md = skill_dir / 'SKILL.md'
@@ -637,8 +648,8 @@ def run_check(skill_dir: Path, policy: Dict[str, Any], expect_revision: Optional
     all_dirs = [skill_dir] + [Path(r) for r in roots or []]
     check_collision(all_dirs, findings)
     check_overlap(all_dirs, findings)
-    check_revision_binding(skill_dir, manifest_path, expect_revision, findings)
-    check_edit_manifest(skill_dir, edit_manifest, findings)
+    manifest, manifest_sha = check_revision_binding(skill_dir, expect_revision, findings)
+    check_edit_manifest(edit_manifest, findings)
     self_tests = run_self_tests(policy) if run_self_test else None
     if run_self_test:
         passed = sum(1 for case in self_tests if case['pass'])
@@ -648,11 +659,7 @@ def run_check(skill_dir: Path, policy: Dict[str, Any], expect_revision: Optional
     results = findings.items
     check_no_silent_skip(results, policy_ids, findings)
     results = findings.items
-    entries, manifest_sha = _manifest(skill_dir)
-    return {'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'policy_version': policy.get('policy_version'), 'root': str(skill_dir), 'revision': _git_revision(skill_dir), 'manifest_sha256': manifest_sha, 'manifest_truncated': len(entries) > 200, 'manifest_file_count': len(entries), 'results': results, 'self_test': self_tests, 'summary': _summary(results), 'ok': _exit_code(results) == 0, 'exit_code': _exit_code(results)}
-
-def _manifest(skill_dir: Path) -> Tuple[Dict[str, Any], str]:
-    return content_manifest(skill_dir)
+    return {'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'policy_version': policy.get('policy_version'), 'root': str(skill_dir), 'revision': _git_revision(skill_dir), 'manifest_sha256': manifest_sha, 'manifest_truncated': manifest['truncated'], 'manifest_file_count': manifest['file_count'], 'manifest': manifest, 'results': results, 'self_test': self_tests, 'summary': _summary(results), 'ok': _exit_code(results) == 0, 'exit_code': _exit_code(results)}
 
 def _summary(results: List[Dict[str, Any]]) -> Dict[str, int]:
     s = {'blockers': 0, 'majors': 0, 'minors': 0, 'advisories': 0, 'not_applicable': 0, 'passes': 0, 'fails': 0, 'errors': 0}
@@ -694,8 +701,21 @@ def format_text(report: Dict[str, Any]) -> str:
             out.append(f"  fix: {r['remediation'][:300]}")
     return '\n'.join(out)
 
-def load_policy(path: Path) -> Dict[str, Any]:
-    data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+def scoped_path(root: Path, path: Path) -> Path:
+    root = root.resolve(strict=True)
+    resolved = (root / path).resolve()
+    if not root.is_dir() or not resolved.is_relative_to(root) or resolved == root:
+        raise ValueError('document path must be inside its authorized root')
+    return resolved
+
+def read_document(root: Path, path: Path, extensions: Tuple[str, ...]) -> str:
+    document = scoped_path(root, path)
+    if document.suffix not in extensions or not document.is_file():
+        raise ValueError('expected a regular document with a supported extension')
+    return document.read_text(encoding='utf-8')
+
+def load_policy(root: Path, path: Path) -> Dict[str, Any]:
+    data = yaml.safe_load(read_document(root, path, ('.yaml', '.yml'))) or {}
     if not isinstance(data, dict) or 'rules' not in data:
         raise ValueError("policy must be a mapping containing a 'rules' list")
     return data
@@ -705,21 +725,33 @@ def main(argv: Optional[List[str]]=None) -> int:
     ap.add_argument('--skill', required=True, help='skill directory')
     ap.add_argument('--root', action='append', default=[], help='additional effective root for collision/overlap scan')
     ap.add_argument('--policy', default=None, help='policy YAML (default: policy.yaml next to this script)')
+    ap.add_argument('--policy-root', type=Path, default=Path(__file__).resolve().parent, help='trusted policy directory')
     ap.add_argument('--format', choices=['json', 'text'], default='json')
     ap.add_argument('--manifest', default=None)
+    ap.add_argument('--manifest-root', type=Path, default=Path.cwd(), help='authorized directory for a new manifest file')
     ap.add_argument('--expect-revision', default=None)
     ap.add_argument('--edit-manifest', default=None)
     ap.add_argument('--self-test', action='store_true')
     ap.add_argument('--strict-major', action='store_true', help='treat MAJOR failures as exit 1')
     args = ap.parse_args(argv)
-    policy_path = Path(args.policy) if args.policy else Path(__file__).with_name('policy.yaml')
+    policy_path = Path(args.policy or 'policy.yaml')
     try:
-        policy = load_policy(policy_path)
-    except (OSError, ValueError) as exc:
-        json.dump({'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'error': f'policy load failed: {exc}', 'exit_code': 2}, sys.stdout, indent=2)
+        if args.policy and policy_path.resolve().is_relative_to(args.policy_root.resolve()):
+            policy_path = policy_path.resolve()
+        policy = load_policy(args.policy_root, policy_path)
+        edit_manifest = read_document(Path.cwd(), Path(args.edit_manifest), ('.json',)) if args.edit_manifest else None
+        skill = Path(args.skill)
+        report = run_check(skill, policy, args.expect_revision, edit_manifest, args.self_test, roots=args.root)
+        if args.manifest and 'manifest' in report:
+            output = scoped_path(args.manifest_root, Path(args.manifest))
+            if output.suffix != '.json':
+                raise ValueError('manifest output requires a .json filename')
+            with output.open('x', encoding='utf-8') as stream:
+                json.dump(report['manifest'], stream, indent=2, sort_keys=True)
+                stream.write('\n')
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        json.dump({'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'error': f'checker input/output failed: {exc}', 'exit_code': 2}, sys.stdout, indent=2)
         return 2
-    skill = Path(args.skill)
-    report = run_check(skill, policy, args.expect_revision, args.manifest, args.edit_manifest, args.self_test, roots=args.root)
     if args.strict_major and report['exit_code'] == 3:
         report['exit_code'] = 1
         report['ok'] = False

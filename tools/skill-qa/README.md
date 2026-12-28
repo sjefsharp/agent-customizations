@@ -15,8 +15,8 @@ the skill owns the semantic audit workflow and rubric.
 ## Usage
 
 ```
-python3 check.py --skill <dir-or-package> [--root <dir> ...] [--policy policy.yaml]
-                 [--format json|text] [--manifest out.json]
+python3 check.py --skill <dir-or-package> [--root <dir> ...] [--policy policy.yaml] \
+                 [--format json|text] [--manifest out.json] \
                  [--expect-revision <sha>] [--edit-manifest map.json]
                  [--self-test] [--strict-major]
 ```
@@ -32,10 +32,12 @@ name mismatch, broken reference, path escape) and reports per-case expected/actu
 guard allow + broken companion = block; guard block = block with the companion not consulted;
 missing policy and unavailable guard = block fail-closed.
 
-`--expect-revision` binds the verdict to a reviewed commit; `--manifest` writes the content
-manifest (sorted path → SHA-256) and its digest. A promotion must use both plus the trusted
-checker/policy versions and must re-run on the complete content. A skill outside a git
-repository with `--expect-revision` is BLOCKER (exit 1), never a pass.
+`--expect-revision` takes a full Git object ID. The JSON report includes the content manifest and
+digest. `--manifest` can also create a new `.json` file within the current directory or an explicit
+`--manifest-root`. Existing files are preserved. `--edit-manifest` reads a `.json` document within
+the current working directory. Policy paths resolve within the bundled policy directory unless the
+operator supplies an explicit `--policy-root`. Symlinks may resolve only within the corresponding
+authorized directory.
 
 ## Hook adapter
 
@@ -54,7 +56,7 @@ continues to apply to its own matched operations.
 
 ## Controlled promotion
 
-`promote.py` validates the candidate against the exact reviewed Git tree and stages only the
+`promote.py` runs its adjacent bundled checker, validates the candidate against the exact reviewed Git tree and stages only the
 verified manifest entries. It revalidates the staged copy, then installs the complete package,
 verdict and manifest as a bundle in a sibling release store outside discovery. The bundle identity
 includes the revision and hashes of the manifest, checker and policy. A single atomic symlink
@@ -87,8 +89,8 @@ corrected: the checker is Python standard library plus PyYAML.
   and unavailable feedback.
 
 Isolated checks used Hermes's native runner and discovery function with temporary fixtures. Live
-Architect registration, ordering and enforcement remain to be verified in a fresh session after
-Gate 2.
+Architect registration, ordering and enforcement are verified in a fresh session during the
+controlled Architect deployment. The Solar Mini 4.5 smoke is outside Architect acceptance.
 
 ## Trust and promotion
 
@@ -105,7 +107,7 @@ Gate 2.
 ## Limitations
 
 - Token figures are estimates (`whitespace-estimate v1`), not tokenizer measurements.
-- The 500-line, 5,000-token and 100-line TOC rules are advisory for the first pilot.
+- The 500-line, 5,000-token and 100-line TOC rules are advisory for the Architect deployment.
 - Security checks are pattern-based within a declared scope, not a substitute for a dedicated
   secret scanner or human review.
 - The checker does not execute skill code or validate ArchiMate semantics.
