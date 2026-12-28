@@ -128,6 +128,21 @@ Viewpoints: 13 basic, 4 motivation, 5 strategy, 3 implementation & migration —
 - **A passing suite is not integration acceptance.** Structural PASS does not establish semantic, visual, or human acceptance; report verification domains separately.
 - **Never silently lower acceptance criteria.** If a check is skipped, say so and fail closed in CI; do not convert SKIP into PASS.
 
+## Related skills and responsibility boundaries
+
+- `ubiquitous-language` owns terminology lifecycle, context-specific definitions, ambiguity,
+  aliases/deprecation, and deterministic terminology/naming validation. Apply approved
+  terminology to typed elements; do not duplicate UL lifecycle/approval rules here.
+- `domain-driven-design` owns bounded-context/context-map analysis and strategic/tactical
+  domain modeling. Do not force a one-to-one mapping from DDD patterns to ArchiMate element
+  types; preserve the distinction between DDD concepts and ArchiMate constructs.
+- `archi` owns native technical model operations (CLI/jArchi import/export), identifiers, and
+  technical model integrity; it does not own ArchiMate semantics or validation.
+- `architecture-elicitation` owns stakeholder/domain knowledge discovery and elicitation
+  protocols; it supplies approved terminology/decisions, not ArchiMate semantics.
+- This skill owns ArchiMate semantics, derivation, viewpoints, and model validation. It does
+  not own DDD methodology, terminology operations, or native CLI operations.
+
 ## Verification
 
 Run through the `terminal` tool from the skill root.
