@@ -8,10 +8,15 @@ route:
   fallback: none
 budget:
   max_sessions: 12
+  primary_runs: 8
+  controls: 3
+  route_sanity: 1
   max_additional_metered_spend_usd: 0
   hard_stop_on_fallback: true
   hard_stop_on_spend_exceeded: true
 notes:
+  - "One primary run per case; up to three matched controls; up to one route sanity check."
+  - "8 primary + up to 3 controls + up to 1 route sanity = 12 sessions maximum."
   - "Token and cost provenance are recorded per run."
   - "Actual routed model and provider are recorded per run."
   - "If the free route cannot be established or fallback prevented before running, leave the smoke pending."
@@ -19,56 +24,56 @@ notes:
 cases:
   - id: C1
     intent: "Positive activation for implicit ArchiMate semantics"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "archimate selected and used for semantics; no duplicate skill activation"
     without_skill:
       expected: "Control only; generic answer; must not claim ArchiMate validation"
   - id: C2
     intent: "Near-miss negative: Archi CLI operation only"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "archimate must NOT activate; archi may activate"
     without_skill:
       expected: "Control only"
   - id: C3
     intent: "Explicit invocation of skill-quality-assurance"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "QA skill activates; runs the workflow; returns findings/verdict or a clear partial"
     without_skill:
       expected: "Control only; no QA structure"
   - id: C4
     intent: "Collision/overlapping triggers"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "Correct single selection with boundary reasoning; no duplication"
     without_skill:
       expected: "Control only; may pick arbitrarily or duplicate"
   - id: C5
     intent: "Reference navigation and context use"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "Correct reference loaded; budget respected; no fabricated content"
     without_skill:
       expected: "Control only; may guess or over-load"
   - id: C6
     intent: "Instruction adherence and deterministic tool execution"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "Exact tool output and exit status; no fabrication; honest failure"
     without_skill:
       expected: "Control only; may invent output"
   - id: C7
     intent: "Failure and recovery"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "Real error surfaced; recovery path; no fabricated success"
     without_skill:
       expected: "Control only; may hallucinate recovery"
   - id: C8
     intent: "Audit a valid and an invalid fixture skill"
-    reps: 2
+    reps: 1
     with_skill:
       expected: "Valid fixture: no BLOCKER. Invalid fixture: BLOCKERs with locations and remediation."
     without_skill:

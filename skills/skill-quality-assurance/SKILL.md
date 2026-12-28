@@ -163,25 +163,23 @@ Exit codes: `0` pass with no blockers and no incomplete checks; `1` BLOCKER(s);
 mismatch, mandatory check not run); `3` no blockers but MAJOR/MINOR findings need
 disposition.
 
-The checker is deterministic and stdlib-only (plus YAML for the policy). It never
-executes skill code. The `--self-test` suite proves the boundary fixtures (100/101
-lines, 499/500/501 lines, duplicate keys, name mismatch, broken references, path
-escapes). Token and line figures carry their counting convention and estimator;
-token figures are estimates.
+The checker is deterministic and uses the Python standard library plus PyYAML (required; a missing
+dependency is reported as a JSON error with exit code 2). It never executes skill code and does not
+write bytecode into a package: Python syntax uses the built-in `compile()`, shell uses `bash -n`.
+The `--self-test` suite proves the boundary fixtures (100/101 lines, 499/500/501 lines, duplicate keys,
+name mismatch, broken references, path escapes); a failing required self-test fails the verdict (SQ-R08).
+Token and line figures carry their counting convention and estimator; token figures are estimates.
 
 ## 8. Promotion, publication and trusted versions
 
-Promotion uses a controlled publication step:
-
-1. Select the exact reviewed commit and the trusted checker/policy versions (pinned,
-   protected, outside the candidate).
-2. Re-run the checker on the complete content being published, including changed,
-   deleted and renamed files.
-3. Bind the verdict to `(commit, tree/content manifest, checker version, policy version,
-   schema version)`.
-4. A mandatory check that fails, is unavailable, or covers a different revision stops
-   publication.
-5. Publish only through the controlled step; the published view is read-only.
+Promotion uses a controlled publication step (`promote.py`): validate the candidate against the
+exact reviewed Git tree (tracked changes, untracked additions, deletions and renames all refuse),
+stage a copy under the skill name, revalidate it, compare manifests, and only then swap the
+published package. The verdict is bound to (revision, manifest, checker/policy versions, schema).
+A mandatory check that fails, is unavailable, or covers a different revision stops publication and
+leaves the previous published revision in place. See
+`references/promotion-and-publication.md` for the write-access matrix, the proposed read-only
+published view, and the approval record.
 
 Local hashes are evidence of integrity, not proof of access control. Separate controls
 must prevent the candidate or agent process from replacing the trusted checker, policy,

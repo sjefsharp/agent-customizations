@@ -51,6 +51,40 @@ It does not block on MAJOR/MINOR at pre_tool; those are disposition items at pro
 Terminal/execute_code are not reliably decidable and are allowed only with a coverage note; use the
 worktree guard and promotion check for those.
 
+## Controlled promotion
+
+`promote.py` runs the checker on the candidate with `--expect-revision`, stages a copy under the
+skill name, revalidates it, compares manifests, swaps the published package, and writes a verdict
+bound to (revision, manifest, checker/policy versions, schema). Any refusal leaves the previous
+published revision in place and writes a refusal artifact.
+
+```
+python3 promote.py --candidate <skill> --expect-revision <sha> --published <dir> --verdict <file>
+```
+
+The checker compares the checked package against the exact Git tree at the reviewed revision
+(`git ls-tree`/`git cat-file`), so tracked changes, untracked additions, deletions and renames are
+refused even when HEAD is unchanged.
+
+## Read-only execution and dependencies
+
+Python syntax is checked with the built-in `compile()` (no bytecode writes); shell uses `bash -n`.
+The checker does not create `__pycache__` inside a package. PyYAML is a required dependency; if it
+is unavailable the checker emits a JSON error with exit code 2. The earlier "stdlib-only" claim is
+corrected: the checker is Python standard library plus PyYAML.
+
+## Tests
+
+- `test_promotion.py`: clean promotion, tracked change with unchanged HEAD, untracked addition,
+  deletion, rename, stale verdict, and previous-revision preservation (14 checks).
+- `test_composition.py`: guard-first composition (5 checks).
+- Adapter `--self-test`: 11 checks including new-skill create, unrelated writes, supporting-file
+  additions, and incomplete/malformed/unexpected checker results.
+
+Native end-to-end dispatch through a Hermes runtime was not run: an isolated `HERMES_HOME` cannot
+bootstrap its dependencies offline, and adding the hook to the live profile requires approval.
+Registration, ordering and enforcement therefore remain open pending a fresh-session native test.
+
 ## Trust and promotion
 
 - The checker and policy are pinned by version and bound into every verdict.

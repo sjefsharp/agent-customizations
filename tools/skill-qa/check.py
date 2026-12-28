@@ -13,6 +13,7 @@ SCHEMA_VERSION = 'sqa/1'
 try:
     import yaml
 except ImportError:
+    json.dump({'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'error': 'required dependency PyYAML is unavailable', 'exit_code': 2}, sys.stdout, indent=2)
     sys.stderr.write('check.py: PyYAML is required\n')
     raise SystemExit(2)
 
@@ -361,7 +362,11 @@ def script_syntax(skill_dir: Path, findings: Findings) -> None:
                 failures.append(f'{path.relative_to(skill_dir)}: {out[:120]}')
         elif path.suffix == '.py':
             checked += 1
-            ok, out, cmd = run_syntax_check([sys.executable, '-m', 'py_compile', str(path)])
+            try:
+                compile(path.read_text(encoding='utf-8', errors='replace'), str(path), 'exec')
+                ok, out = True, ''
+            except (SyntaxError, ValueError) as exc:
+                ok, out = False, f'{exc.__class__.__name__}: {exc}'
             versions.append(_version([sys.executable, '--version']))
             if not ok:
                 failures.append(f'{path.relative_to(skill_dir)}: {out[:120]}')
@@ -446,23 +451,71 @@ def check_overlap(skill_dirs: List[Path], findings: Findings) -> None:
                 pairs.append(f'{names[i]}<->{names[j]} jaccard={jac:.2f}')
     findings.add('SQ-R19', 'MINOR', 'pass' if not pairs else 'warn', 'effective roots', f'high_overlap_pairs={pairs[:8]}', 'Composable skills should not shadow each other through near-identical descriptions.', 'Differentiate triggers or narrow scope; record the separation.', 'Re-run with the effective roots; expect SQ-R19 pass or a disposition.')
 
+def _git_root_head(skill_dir: Path) -> Tuple[Optional[Path], Optional[str]]:
+    try:
+        root = subprocess.run(['git', '-C', str(skill_dir), 'rev-parse', '--show-toplevel'], capture_output=True, text=True, timeout=5)
+        head = subprocess.run(['git', '-C', str(skill_dir), 'rev-parse', 'HEAD'], capture_output=True, text=True, timeout=5)
+        if root.returncode == 0 and head.returncode == 0:
+            return Path(root.stdout.strip()), head.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None, None
+
+def _tree_manifest(repo: Path, rev: str, rel: str) -> Optional[Dict[str, str]]:
+    try:
+        listed = subprocess.run(['git', '-C', str(repo), 'ls-tree', '-r', rev, '--', rel], capture_output=True, text=True, timeout=10)
+        if listed.returncode != 0:
+            return None
+        prefix = rel.rstrip('/') + '/'
+        out: Dict[str, str] = {}
+        for line in listed.stdout.splitlines():
+            meta, path = line.split('\t', 1)
+            parts = meta.split()
+            if len(parts) != 3 or parts[1] != 'blob':
+                continue
+            blob = subprocess.run(['git', '-C', str(repo), 'cat-file', 'blob', parts[2]], capture_output=True, timeout=10)
+            if blob.returncode != 0:
+                return None
+            out[path[len(prefix):] if path.startswith(prefix) else path] = hashlib.sha256(blob.stdout).hexdigest()
+        return out
+    except (OSError, subprocess.SubprocessError):
+        return None
+
 def check_revision_binding(skill_dir: Path, manifest_path: Optional[str], expect_revision: Optional[str], findings: Findings) -> Tuple[Dict[str, Any], str]:
     entries, manifest_sha = content_manifest(skill_dir)
     info: Dict[str, Any] = {'file_count': len(entries), 'manifest_sha256': manifest_sha, 'files': entries[:200], 'truncated': len(entries) > 200}
     if manifest_path:
         Path(manifest_path).write_text(json.dumps(info, indent=2, sort_keys=True) + '\n', encoding='utf-8')
-    rev = _git_revision(skill_dir)
-    if expect_revision:
-        if rev and rev != expect_revision:
-            findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', f'expected={expect_revision} actual={rev}', 'A promotion verdict must be bound to the exact content revision.', 'Re-run against the reviewed commit; do not publish a different revision.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
-        elif rev:
-            findings.add('SQ-R16', 'BLOCKER', 'pass', 'revision binding', f'revision={rev} manifest_sha256={manifest_sha}', 'Content and revision are bound for this verdict.', '', 'Re-run; expect SQ-R16 pass.')
+    checked = {e['path']: e['sha256'] for e in entries}
+    if not expect_revision:
+        rev = _git_revision(skill_dir)
+        if rev:
+            findings.add('SQ-R16', 'BLOCKER', 'pass', 'revision binding', f'revision={rev} manifest_sha256={manifest_sha} bound_to_expected=off', 'Content manifest is computed; an expected revision was not supplied, so the verdict is not yet bound to a reviewed commit.', 'Pass --expect-revision with the reviewed commit for promotion.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
         else:
-            findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', 'not a git worktree or no HEAD', 'A promotion verdict must be bound to a reviewed commit; content outside a repository cannot be bound.', 'Run the check from the reviewed worktree/commit with --expect-revision.', 'Re-run with --expect-revision <sha> in the reviewed worktree; expect SQ-R16 pass.')
-    elif rev:
-        findings.add('SQ-R16', 'BLOCKER', 'pass', 'revision binding', f'revision={rev} manifest_sha256={manifest_sha} bound_to_expected=off', 'Content manifest is computed; an expected revision was not supplied, so the verdict is not yet bound to a reviewed commit.', 'Pass --expect-revision with the reviewed commit for promotion.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
+            findings.add('SQ-R16', 'MAJOR', 'warn', 'revision binding', 'not a git worktree or no HEAD', 'The verdict cannot be bound to a commit outside a reviewed revision.', 'Run the check inside the reviewed worktree/commit.', 'Re-run in the reviewed revision; expect SQ-R16 pass.')
+        return (info, manifest_sha)
+    repo, head = _git_root_head(skill_dir)
+    if repo is None:
+        findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', f'expected={expect_revision} actual=not-a-git-worktree', 'A promotion verdict must be bound to content from a reviewed Git commit.', 'Run the check from the reviewed worktree/commit.', 'Re-run with --expect-revision <sha> in the reviewed worktree; expect SQ-R16 pass.')
+        return (info, manifest_sha)
+    rel = os.path.relpath(skill_dir, repo).replace(os.sep, '/')
+    tree = _tree_manifest(repo, expect_revision, rel)
+    if tree is None:
+        findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', f'expected={expect_revision} tree={rel} unreadable', 'The reviewed tree could not be read for the checked package.', 'Use a valid commit that contains the package; do not publish.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
+        return (info, manifest_sha)
+    diffs = []
+    for path in sorted(set(tree) | set(checked)):
+        if tree.get(path) != checked.get(path):
+            if path not in tree:
+                diffs.append(f'{path}: added-not-in-tree')
+            elif path not in checked:
+                diffs.append(f'{path}: deleted-in-checked')
+            else:
+                diffs.append(f'{path}: content-changed')
+    if diffs:
+        findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', f'expected={expect_revision} tree={rel} differences={diffs[:10]} count={len(diffs)}', 'The checked package must equal the exact reviewed Git tree, including untracked, deleted and renamed files.', 'Do not publish; restore the reviewed content or re-review the exact revision.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
     else:
-        findings.add('SQ-R16', 'MAJOR', 'warn', 'revision binding', 'not a git worktree or no HEAD', 'The verdict cannot be bound to a commit outside a reviewed revision.', 'Run the check inside the reviewed worktree/commit.', 'Re-run in the reviewed revision; expect SQ-R16 pass.')
+        findings.add('SQ-R16', 'BLOCKER', 'pass', 'revision binding', f'expected={expect_revision} tree={rel} head={head} manifest_sha256={manifest_sha} files={len(checked)}', 'Checked content equals the exact reviewed Git tree.', '', 'Re-run; expect SQ-R16 pass.')
     return (info, manifest_sha)
 
 def _git_revision(skill_dir: Path) -> Optional[str]:
@@ -572,14 +625,17 @@ def run_check(skill_dir: Path, policy: Dict[str, Any], expect_revision: Optional
     check_overlap(all_dirs, findings)
     check_revision_binding(skill_dir, manifest_path, expect_revision, findings)
     check_edit_manifest(skill_dir, edit_manifest, findings)
-    results = findings.items
+    self_tests = run_self_tests(policy) if run_self_test else None
     if run_self_test:
-        results = results + [{'rule': 'SQ-R08', 'severity': 'BLOCKER', 'status': 'pass', 'location': 'self-test', 'evidence': 'fixture suite executed', 'rationale': 'Boundary fixtures prove the line/TOC/frontmatter/link rules.', 'remediation': '', 'verification': 'self-test', 'applicable': True, 'self_test': run_self_tests(policy)}]
+        passed = sum(1 for case in self_tests if case['pass'])
+        failed = [case['case'] for case in self_tests if not case['pass']]
+        findings.add('SQ-R08', 'BLOCKER', 'pass' if not failed else 'fail', 'self-test', f'passed={passed} total={len(self_tests)} failed={failed[:6]}', 'Boundary fixtures prove the line/TOC/frontmatter/link rules.', 'Fix the fixture or rule implementation; a failing required self-test fails the verdict.', 'Re-run --self-test; expect SQ-R08 pass.')
     policy_ids = list(policy.get('rules') or [])
+    results = findings.items
     check_no_silent_skip(results, policy_ids, findings)
     results = findings.items
     entries, manifest_sha = _manifest(skill_dir)
-    return {'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'policy_version': policy.get('policy_version'), 'root': str(skill_dir), 'revision': _git_revision(skill_dir), 'manifest_sha256': manifest_sha, 'manifest_truncated': len(entries) > 200, 'manifest_file_count': len(entries), 'results': results, 'self_test': run_self_tests(policy) if run_self_test else None, 'summary': _summary(results), 'ok': _exit_code(results) == 0, 'exit_code': _exit_code(results)}
+    return {'schema_version': SCHEMA_VERSION, 'checker_version': CHECKER_VERSION, 'policy_version': policy.get('policy_version'), 'root': str(skill_dir), 'revision': _git_revision(skill_dir), 'manifest_sha256': manifest_sha, 'manifest_truncated': len(entries) > 200, 'manifest_file_count': len(entries), 'results': results, 'self_test': self_tests, 'summary': _summary(results), 'ok': _exit_code(results) == 0, 'exit_code': _exit_code(results)}
 
 def _manifest(skill_dir: Path) -> Tuple[Dict[str, Any], str]:
     return content_manifest(skill_dir)
