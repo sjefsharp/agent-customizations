@@ -11,6 +11,10 @@ class Block(Exception):
     pass
 
 
+MERGE_USAGE = ("Use gh pr merge N --repo OWNER/REPO --squash --match-head-commit SHA "
+               "[--auto]; admin bypass and alternate merge forms are blocked")
+
+
 def gh(*args):
     try:
         p = subprocess.run(["gh", *args], text=True, capture_output=True,
@@ -157,17 +161,36 @@ def inspect(payload):
         words = shlex.split(command)
     except ValueError as exc:
         raise Block("Malformed merge command") from exc
-    auto = words[-1:] == ["--auto"]
-    if auto:
-        words = words[:-1]
-    if words[:3] != ["gh", "pr", "merge"] or len(words) != 9:
-        raise Block("Use gh pr merge N --repo OWNER/REPO --squash --match-head-commit SHA")
+    if words[:3] != ["gh", "pr", "merge"] or len(words) < 9:
+        raise Block(MERGE_USAGE)
     number = words[3]
-    tail = words[4:]
-    if (not number.isdigit() or tail[0] != "--repo" or tail[2] != "--squash"
-            or tail[3] != "--match-head-commit"):
-        raise Block("Admin bypass and alternate merge forms are blocked")
-    repo, sha = tail[1], tail[4]
+    if not number.isdigit():
+        raise Block(MERGE_USAGE)
+    options = {}
+    auto = False
+    index = 4
+    while index < len(words):
+        flag = words[index]
+        if flag == "--auto":
+            if auto:
+                raise Block(MERGE_USAGE)
+            auto = True
+            index += 1
+        elif flag in ("--repo", "--match-head-commit"):
+            if flag in options or index + 1 >= len(words):
+                raise Block(MERGE_USAGE)
+            options[flag] = words[index + 1]
+            index += 2
+        elif flag == "--squash":
+            if "--squash" in options:
+                raise Block(MERGE_USAGE)
+            options[flag] = True
+            index += 1
+        else:
+            raise Block(MERGE_USAGE)
+    if set(options) != {"--repo", "--squash", "--match-head-commit"}:
+        raise Block(MERGE_USAGE)
+    repo, sha = options["--repo"], options["--match-head-commit"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise Block("An explicit owner/repository is required")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):

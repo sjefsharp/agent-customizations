@@ -71,6 +71,19 @@ class GuardTests(unittest.TestCase):
         with patch.object(guard, "verify", return_value={"enabled": True}):
             self.assertIsNone(guard.inspect(payload(COMMAND + " --auto")))
 
+    def test_auto_flag_in_any_position_is_accepted(self):
+        cmd = f"gh pr merge 149 --auto --repo {REPO} --squash --match-head-commit {SHA}"
+        with patch.object(guard, "verify", return_value=None) as verify:
+            self.assertIsNone(guard.inspect(payload(cmd)))
+            verify.assert_called_once_with(REPO, 149, SHA)
+
+    def test_admin_and_alternative_merge_forms_still_blocked(self):
+        for cmd in (f"gh pr merge 149 --auto --repo {REPO} --squash --admin --match-head-commit {SHA}",
+                    f"gh pr merge 149 --repo {REPO} --merge --match-head-commit {SHA}",
+                    f"gh pr merge 149 --repo {REPO} --squash --match-head-commit {SHA} --auto --auto"):
+            with self.subTest(cmd=cmd), self.assertRaises(guard.Block):
+                guard.inspect(payload(cmd))
+
     def test_merge_requires_live_verification(self):
         with patch.object(guard, "verify") as verify:
             guard.inspect(payload(COMMAND))
