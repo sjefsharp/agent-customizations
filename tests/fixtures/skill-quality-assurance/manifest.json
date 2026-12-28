@@ -1,0 +1,86 @@
+{
+  "schema_version": "skill-quality-mutations/1",
+  "cases": [
+    {
+      "case": "s01-xml",
+      "base": "base-skill",
+      "mutation": "description contains an XML tag",
+      "expected_rule": "S01",
+      "expected_status": "fail",
+      "expected_severity": "BLOCKER",
+      "expected_exit": 1
+    },
+    {
+      "case": "s01-vague",
+      "base": "base-skill",
+      "mutation": "description lacks a use-when trigger",
+      "expected_rule": "S01",
+      "expected_status": "fail",
+      "expected_severity": "MINOR",
+      "expected_exit": 3
+    },
+    {
+      "case": "s03-duplicate",
+      "base": "base-skill-long",
+      "mutation": "TOC omits one of two duplicate H2 headings",
+      "expected_rule": "S03",
+      "expected_status": "fail",
+      "expected_severity": "BLOCKER",
+      "expected_exit": 1
+    },
+    {
+      "case": "s04-windows",
+      "base": "base-skill",
+      "mutation": "link uses a Windows path",
+      "expected_rule": "S04",
+      "expected_status": "fail",
+      "expected_severity": "BLOCKER",
+      "expected_exit": 1
+    },
+    {
+      "case": "s04-command",
+      "base": "base-skill",
+      "mutation": "fenced command targets a missing script",
+      "expected_rule": "S04",
+      "expected_status": "fail",
+      "expected_severity": "MAJOR",
+      "expected_exit": 3
+    },
+    {
+      "case": "s06-script",
+      "base": "base-skill",
+      "mutation": "add scripts/utils.py with a generic stem",
+      "expected_rule": "S06",
+      "expected_status": "fail",
+      "expected_severity": "MAJOR",
+      "expected_exit": 3
+    },
+    {
+      "case": "s07-unreferenced",
+      "base": "base-skill",
+      "mutation": "add an unreferenced scripts/internal_helper.py",
+      "expected_rule": "S07",
+      "expected_status": "fail",
+      "expected_severity": "ADVISORY",
+      "expected_exit": 3
+    },
+    {
+      "case": "s08-nested",
+      "base": "base-skill",
+      "mutation": "add references/sub/deep.md at depth 2",
+      "expected_rule": "S08",
+      "expected_status": "fail",
+      "expected_severity": "MAJOR",
+      "expected_exit": 3
+    },
+    {
+      "case": "s09-two-evals",
+      "base": "base-skill",
+      "mutation": "supply two evaluation cases",
+      "expected_rule": "S09",
+      "expected_status": "fail",
+      "expected_severity": "MAJOR",
+      "expected_exit": 3
+    }
+  ]
+}
