@@ -58,7 +58,8 @@ def main():
             results.append(("allow clean worktree -> allow", r1["action"] == "allow" and r1["companion_ran"]))
 
             r2 = compose(allow_guard, broken_payload, gate.evaluate)
-            results.append(("block broken worktree -> block", r2["action"] == "block" and r2["companion_ran"]))
+            results.append(("allow broken worktree with feedback -> allow, promotion binds",
+                            r2["action"] == "allow" and r2["companion_ran"] and "QA feedback" in r2["message"]))
 
             r3 = compose(deny_guard, main_payload, gate.evaluate)
             results.append(("guard blocks main -> block, companion not consulted",
@@ -66,7 +67,8 @@ def main():
 
             gate.POLICY = Path("/nonexistent/policy.yaml")
             r4 = compose(allow_guard, clean_payload, gate.evaluate)
-            results.append(("missing policy -> block fail-closed", r4["action"] == "block" and r4["companion_ran"]))
+            results.append(("missing policy -> allow feedback-unavailable, promotion refuses",
+                            r4["action"] == "allow" and r4["companion_ran"] and "promotion will refuse" in r4["message"]))
 
             def error_guard(p):
                 raise RuntimeError("guard unavailable")

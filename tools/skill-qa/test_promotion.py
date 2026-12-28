@@ -1,5 +1,5 @@
 import json
-import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -27,19 +27,31 @@ def write_skill(root: Path, description: str) -> None:
     (skill / 'references' / 'a.md').write_text('# A\n', encoding='utf-8')
 
 
-def setup(tmp: Path) -> tuple[str, str]:
+def setup(tmp: Path) -> tuple[str, str, str, str]:
     repo = tmp / 'repo'
     (repo / 'skills').mkdir(parents=True)
-    write_skill(repo, 'Demo skill for promotion tests.')
     git(repo, 'init', '-q')
+    revs = []
+    for i, desc in enumerate([
+        'Demo skill revision A.',
+        'Demo skill revision B.',
+        'Demo skill revision C.',
+        'Demo skill revision D.',
+    ], start=1):
+        write_skill(repo, desc)
+        git(repo, 'add', '-A')
+        git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', f'rev{i}')
+        revs.append(git(repo, 'rev-parse', 'HEAD').strip())
+    (repo / 'skills' / 'demo-skill' / '__pycache__').mkdir(exist_ok=True)
+    (repo / 'skills' / 'demo-skill' / '__pycache__' / 'junk.pyc').write_bytes(b'PYC')
+    run = repo / 'skills' / 'demo-skill' / 'run.sh'
+    run.write_text('exit 0\n', encoding='utf-8')
+    run.chmod(0o755)
+    (repo / 'skills' / 'demo-skill' / 'link.md').symlink_to('SKILL.md')
     git(repo, 'add', '-A')
-    git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'rev0')
-    rev0 = git(repo, 'rev-parse', 'HEAD').strip()
-    write_skill(repo, 'Demo skill for promotion tests, revision one.')
-    git(repo, 'add', '-A')
-    git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'rev1')
-    rev1 = git(repo, 'rev-parse', 'HEAD').strip()
-    return rev0, rev1
+    git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'revE')
+    revs.append(git(repo, 'rev-parse', 'HEAD').strip())
+    return revs[0], revs[1], revs[2], revs[4]
 
 
 def reset(repo: Path, rev: str) -> None:
@@ -48,78 +60,248 @@ def reset(repo: Path, rev: str) -> None:
     subprocess.run(['git', '-C', str(repo), 'reset', '--hard', rev], check=True)
 
 
-def manifest(skill: Path) -> str:
-    return subprocess.run(['sha256sum', str(skill / 'SKILL.md')], capture_output=True, text=True).stdout.split()[0]
+def manifest_sha(skill: Path, checker: Path, policy: Path) -> str:
+    with tempfile.TemporaryDirectory() as td:
+        manifest = Path(td) / 'm.json'
+        subprocess.run([sys.executable, str(checker), '--skill', str(skill), '--policy', str(policy),
+                        '--format', 'json', '--manifest', str(manifest)],
+                       capture_output=True, text=True)
+        return json.loads(manifest.read_text())['manifest_sha256'] if manifest.exists() else ''
+
+
+def entries(skill: Path, checker: Path, policy: Path) -> list:
+    with tempfile.TemporaryDirectory() as td:
+        manifest = Path(td) / 'm.json'
+        subprocess.run([sys.executable, str(checker), '--skill', str(skill), '--policy', str(policy),
+                        '--format', 'json', '--manifest', str(manifest)],
+                       capture_output=True, text=True)
+        data = json.loads(manifest.read_text()) if manifest.exists() else {}
+        return data.get('files') or []
 
 
 def main() -> int:
     results = []
+
+    def check(name: str, passed: bool) -> None:
+        results.append((name, bool(passed)))
+        print(f"{'PASS' if passed else 'FAIL'} {name}")
+
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        rev0, rev1 = setup(tmp)
+        revA, revB, revC, revE = setup(tmp)
+        repo = tmp / 'repo'
+        skill = repo / 'skills' / 'demo-skill'
         published = tmp / 'published'
         published.mkdir()
-        verdict = tmp / 'verdict.json'
+        archive = tmp / 'archive'
+        verdict = published / 'demo-skill.verdict.json'
         checker = QA / 'check.py'
         policy = QA / 'policy.yaml'
 
-        def promote():
-            return subprocess.run(
-                [sys.executable, str(QA / 'promote.py'), '--candidate', str(tmp / 'repo' / 'skills' / 'demo-skill'),
-                 '--expect-revision', rev1, '--published', str(published), '--verdict', str(verdict),
-                 '--checker', str(checker), '--policy', str(policy)],
-                capture_output=True, text=True,
+        def promote(rev: str, extra_env: dict | None = None, verdict_path: Path | None = None,
+                            published_path: Path | None = None, checker_path: Path | None = None) -> subprocess.CompletedProcess:
+                env = dict(os.environ)
+                if extra_env:
+                    env.update(extra_env)
+                cmd = [sys.executable, str(QA / 'promote.py'), '--candidate', str(skill),
+                       '--expect-revision', rev, '--published', str(published_path or published),
+                       '--verdict', str(verdict_path or verdict), '--archive', str(archive),
+                       '--checker', str(checker_path or checker), '--policy', str(policy)]
+                return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+        def consistency(rev: str) -> bool:
+            if not verdict.exists():
+                return False
+            data = json.loads(verdict.read_text())
+            active = published / 'demo-skill'
+            return (data.get('status') == 'published'
+                    and data.get('candidate_revision') == rev
+                    and data.get('candidate_manifest_sha256') == manifest_sha(active, checker, policy)
+                    and data.get('published_manifest_sha256') == manifest_sha(active, checker, policy))
+
+        def one_candidate() -> bool:
+            return len(list(published.rglob('SKILL.md'))) == 1
+
+        def refusals() -> list:
+            d = published / 'demo-skill.refusals'
+            return sorted(d.glob('*.json')) if d.exists() else []
+
+        reset(repo, revA)
+        p = promote(revA)
+        check('publish A succeeds', p.returncode == 0)
+        check('A active and consistent with its verdict', consistency(revA))
+        check('exactly one candidate in the discovery root', one_candidate())
+
+        reset(repo, revB)
+        p = promote(revB)
+        check('normal A-to-B update succeeds on first attempt', p.returncode == 0)
+        check('B active and consistent with its fresh verdict', consistency(revB))
+        check('B verdict supersedes A without refusal', 'refused' not in p.stdout)
+        check('A archived outside the discovery root', (archive / 'demo-skill' / revA).exists())
+        check('still exactly one candidate after update', one_candidate())
+
+        (skill / 'SKILL.md').write_text((skill / 'SKILL.md').read_text() + '\nTracked.\n', encoding='utf-8')
+        before_verdict = verdict.read_text()
+        p = promote(revB)
+        check('tracked change with unchanged HEAD refuses', p.returncode == 1)
+        check('refusal preserves active B', consistency(revB))
+        check('active verdict unchanged after refusal', verdict.read_text() == before_verdict)
+        check('refusal evidence stored separately', len(refusals()) >= 1)
+        check('refusal evidence is not the active verdict', all(f != verdict for f in refusals()))
+
+        reset(repo, revB)
+        (skill / 'untracked.md').write_text('new runtime file\n', encoding='utf-8')
+        before_verdict = verdict.read_text()
+        p = promote(revB)
+        check('untracked addition refuses and preserves B', p.returncode == 1 and consistency(revB) and verdict.read_text() == before_verdict)
+
+        reset(repo, revB)
+        (skill / 'references' / 'a.md').unlink()
+        before_verdict = verdict.read_text()
+        p = promote(revB)
+        check('deletion refuses and preserves B', p.returncode == 1 and consistency(revB) and verdict.read_text() == before_verdict)
+
+        reset(repo, revB)
+        git(repo, 'mv', 'skills/demo-skill/references/a.md', 'skills/demo-skill/references/b.md')
+        before_verdict = verdict.read_text()
+        p = promote(revB)
+        check('rename refuses and preserves B', p.returncode == 1 and consistency(revB) and verdict.read_text() == before_verdict)
+
+        reset(repo, revB)
+
+        reset(repo, revB)
+        p = promote(revB)
+        check('repeated attempt after restore succeeds', p.returncode == 0)
+        check('B still consistent after repeated attempt', consistency(revB))
+        check('earlier refusal evidence retained', len(refusals()) >= 1)
+
+        blocked = tmp / 'blocked'
+        blocked.write_text('not a directory', encoding='utf-8')
+        before_pkg = manifest_sha(published / 'demo-skill', checker, policy)
+        before_verdict = verdict.read_text()
+        p = promote(revC, verdict_path=blocked / 'verdict.json')
+        check('unavailable verdict destination refuses', p.returncode == 1)
+        check('unavailable verdict destination leaves active B', consistency(revB))
+        check('unavailable destination does not expose C', manifest_sha(published / 'demo-skill', checker, policy) == before_pkg)
+        check('unavailable destination leaves verdict B unchanged', verdict.read_text() == before_verdict)
+        check('no staging residue after refusal', not list(published.glob('.staging-*')))
+
+        reset(repo, revC)
+        p = promote(revC, extra_env={'SQA_TEST_FAIL_AFTER_PACKAGE_MOVE': '1'})
+        check('interrupted activation refuses', p.returncode == 1)
+        check('interrupted activation preserves B content and verdict', consistency(revB))
+        check('interrupted activation leaves no staging residue', not list(published.glob('.staging-*')))
+        p = promote(revC)
+        check('retry after interruption succeeds', p.returncode == 0)
+        check('C active and consistent after retry', consistency(revC))
+
+        try:
+            revD = git(repo, 'rev-parse', 'revD').strip()
+        except subprocess.CalledProcessError:
+            write_skill(repo, 'Demo skill revision D.')
+            git(repo, 'add', '-A')
+            git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'revD')
+            revD = git(repo, 'rev-parse', 'HEAD').strip()
+        wt_c = tmp / 'wt-c'
+        wt_d = tmp / 'wt-d'
+        subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '-q', str(wt_c), revC], check=True)
+        subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '-q', str(wt_d), revD], check=True)
+        cand_c = wt_c / 'skills' / 'demo-skill'
+        cand_d = wt_d / 'skills' / 'demo-skill'
+
+        def promote_rev(rev: str, candidate: Path) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, str(QA / 'promote.py'), '--candidate', str(candidate),
+                                   '--expect-revision', rev, '--published', str(published),
+                                   '--verdict', str(verdict), '--archive', str(archive),
+                                   '--checker', str(checker), '--policy', str(policy)],
+                                  capture_output=True, text=True)
+
+        procs = [subprocess.Popen([sys.executable, str(QA / 'promote.py'), '--candidate', str(cand_d),
+                                  '--expect-revision', revD, '--published', str(published),
+                                  '--verdict', str(verdict), '--archive', str(archive),
+                                  '--checker', str(checker), '--policy', str(policy)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True),
+                 subprocess.Popen([sys.executable, str(QA / 'promote.py'), '--candidate', str(cand_c),
+                                  '--expect-revision', revC, '--published', str(published),
+                                  '--verdict', str(verdict), '--archive', str(archive),
+                                  '--checker', str(checker), '--policy', str(policy)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)]
+        for proc in procs:
+            proc.wait(timeout=120)
+        final = json.loads(verdict.read_text()) if verdict.exists() else {}
+        check('concurrent offers end with one active candidate', one_candidate())
+        check('concurrent offers end with consistent content and verdict',
+              final.get('status') == 'published'
+              and final.get('candidate_manifest_sha256') == manifest_sha(published / 'demo-skill', checker, policy)
+              and final.get('candidate_revision') in {revC, revD})
+
+        reset(repo, revE)
+        before_entries = entries(skill, checker, policy)
+        p = promote(revE)
+        check('publish E with runtime artifacts succeeds', p.returncode == 0)
+        check('published package has no __pycache__ or .pyc', not any(
+            '__pycache__' in str(x) or x.suffix in ('.pyc', '.pyo') for x in (published / 'demo-skill').rglob('*')))
+        check('published package manifest equals verified candidate manifest',
+              entries(published / 'demo-skill', checker, policy) == before_entries)
+        check('executable mode preserved', os.access(published / 'demo-skill' / 'run.sh', os.X_OK))
+        check('symlink preserved as a link', (published / 'demo-skill' / 'link.md').is_symlink())
+        check('E active and consistent with its verdict', consistency(revE))
+        check('exactly one candidate after verified-set promotion', one_candidate())
+
+        data = json.loads(verdict.read_text())
+        good_verdict = verdict.read_text()
+        data['candidate_manifest_sha256'] = '0' * 64
+        verdict.write_text(json.dumps(data), encoding='utf-8')
+        before_pkg = manifest_sha(published / 'demo-skill', checker, policy)
+        before_verdict = verdict.read_text()
+        p = promote(revD)
+        check('inconsistent active verdict refuses', p.returncode == 1)
+        check('inconsistent active attempt preserves package', manifest_sha(published / 'demo-skill', checker, policy) == before_pkg)
+        check('inconsistent active attempt preserves verdict', verdict.read_text() == before_verdict)
+        verdict.write_text(good_verdict, encoding='utf-8')
+        check('verdict restored after inconsistency test', consistency(revE))
+
+        def fake_checker(mode: str) -> Path:
+            path = tmp / f'fake-{mode}.py'
+            if mode == 'malformed':
+                path.write_text('import sys\nprint("not json")\nsys.exit(3)\n', encoding='utf-8')
+                return path
+            body = (
+                'import json, subprocess, sys\n'
+                f'real = {str(checker)!r}\n'
+                'args = sys.argv[1:]\n'
+                'p = subprocess.run([sys.executable, real] + args, capture_output=True, text=True)\n'
+                'r = json.loads(p.stdout)\n'
+                f'mode = {mode!r}\n'
+                'if mode == "exit2":\n'
+                '    r["exit_code"] = 2\n'
+                'elif mode == "missing":\n'
+                '    r["results"] = [x for x in r.get("results", []) if x.get("rule") != "SQ-R07"]\n'
+                'print(json.dumps(r))\n'
+                'sys.exit(0)\n'
             )
+            path.write_text(body, encoding='utf-8')
+            return path
 
-        clean = promote()
-        results.append(('clean exact-revision promotion succeeds', clean.returncode == 0))
-        published_hash = manifest(published / 'demo-skill') if (published / 'demo-skill' / 'SKILL.md').exists() else ''
-        verdict_data = json.loads(verdict.read_text()) if verdict.exists() else {}
-        results.append(('verdict bound to rev1 and published', verdict_data.get('status') == 'published' and verdict_data.get('candidate_revision') == rev1))
+        for mode in ('exit2', 'missing'):
+            p = promote(revE, checker_path=fake_checker(mode))
+            check(f'incomplete/malformed checker ({mode}) refuses', p.returncode == 1)
+            check(f'incomplete/malformed checker ({mode}) preserves E', consistency(revE))
+        check('refusal evidence for incomplete results stored separately', len(refusals()) >= 1)
 
-        def refused(name: str) -> None:
-            before = manifest(published / 'demo-skill') if (published / 'demo-skill' / 'SKILL.md').exists() else ''
-            p = promote()
-            after = manifest(published / 'demo-skill') if (published / 'demo-skill' / 'SKILL.md').exists() else ''
-            results.append((f'{name} refuses', p.returncode == 1))
-            results.append((f'{name} leaves published revision in place', before == after and before != ''))
-
-        reset(tmp / 'repo', rev1)
-        (tmp / 'repo' / 'skills' / 'demo-skill' / 'SKILL.md').write_text(
-            (tmp / 'repo' / 'skills' / 'demo-skill' / 'SKILL.md').read_text() + '\nTracked change.\n', encoding='utf-8')
-        refused('tracked change with unchanged HEAD')
-
-        reset(tmp / 'repo', rev1)
-        (tmp / 'repo' / 'skills' / 'demo-skill' / 'untracked.md').write_text('# new\n', encoding='utf-8')
-        refused('untracked addition')
-
-        reset(tmp / 'repo', rev1)
-        (tmp / 'repo' / 'skills' / 'demo-skill' / 'references' / 'a.md').unlink()
-        refused('deletion')
-
-        reset(tmp / 'repo', rev1)
-        git(tmp / 'repo', 'mv', 'skills/demo-skill/references/a.md', 'skills/demo-skill/references/b.md')
-        refused('rename')
-
-        reset(tmp / 'repo', rev1)
-        stale = {'schema_version': 'sqa-promote/1', 'status': 'published', 'candidate_revision': rev0}
-        verdict.write_text(json.dumps(stale), encoding='utf-8')
-        before = manifest(published / 'demo-skill') if (published / 'demo-skill' / 'SKILL.md').exists() else ''
-        p = promote()
-        after = manifest(published / 'demo-skill') if (published / 'demo-skill' / 'SKILL.md').exists() else ''
-        results.append(('stale verdict for another revision refuses', p.returncode == 1))
-        results.append(('stale verdict leaves published revision in place', before == after and before != ''))
-
-        reset(tmp / 'repo', rev1)
-        good = promote()
-        results.append(('clean promotion succeeds after refusals', good.returncode == 0))
-        results.append(('published content revalidated with same manifest',
-                        json.loads(verdict.read_text()).get('published_manifest_sha256') == json.loads(verdict.read_text()).get('candidate_manifest_sha256')))
+        reset(repo, revA)
+        check('rehearsal publish A', promote(revA).returncode == 0 and consistency(revA) and one_candidate())
+        reset(repo, revB)
+        check('rehearsal update to B', promote(revB).returncode == 0 and consistency(revB) and one_candidate())
+        reset(repo, revA)
+        check('rehearsal rollback to A', promote(revA).returncode == 0 and consistency(revA) and one_candidate())
+        check('rehearsal rollback archives B outside discovery root', (archive / 'demo-skill' / revB).exists())
+        check('rehearsal archive is outside the discovery root', archive != published and published not in archive.parents)
 
     ok = True
     for name, passed in results:
-        print(f"{'PASS' if passed else 'FAIL'} {name}")
-        ok = ok and passed
+        if not passed:
+            ok = False
     print(f"promotion: {sum(1 for _, p in results if p)}/{len(results)} pass")
     return 0 if ok else 1
 

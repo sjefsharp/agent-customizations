@@ -56,6 +56,8 @@ def _classify(tool_name: str, args: Dict[str, Any]) -> Tuple[str, Optional[Path]
             targets.append((args.get('action'), args.get('path'), args.get('name') or args.get('skill')))
         for action, path, name in targets:
             skill = _find_skill(path, name)
+            if action in {'patch', 'update', 'delete', 'rename', 'move'}:
+                return 'authoring', skill
             if skill is not None:
                 return 'inside', skill
             if action == 'create':
@@ -124,39 +126,26 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
     args = payload.get('tool_input') or {}
     if not isinstance(args, dict):
         return {'action': 'block', 'message': 'Malformed tool_input; fail closed.'}
+    if not tool_name and not args:
+        return {'action': 'block', 'message': 'Malformed hook payload; fail closed.'}
     scope, skill = _classify(tool_name, args)
     if scope in ('none', 'unrelated'):
         return {'action': 'allow', 'message': f'No decidable skill target ({scope}); promotion binding applies.'}
     if scope == 'new':
         return {'action': 'allow', 'message': 'New-skill creation is staging; whole-package validation binds at promotion.'}
+    if scope == 'authoring':
+        return {'action': 'allow', 'message': 'Authoring operation (patch/update/delete/rename) is feedback-only; promotion binds the complete check.'}
     if skill is None:
         return {'action': 'block', 'message': 'Resolved scope is missing a skill target; fail closed.'}
     if not CHECKER.exists() or not POLICY.exists():
-        return {'action': 'block', 'message': 'Checker or policy missing; fail closed.'}
-    required = _policy_ids()
-    if not required:
-        return {'action': 'block', 'message': 'Policy required rules unavailable; fail closed.'}
+        return {'action': 'allow', 'message': 'QA feedback unavailable (checker or policy missing); promotion will refuse.'}
     code, err, report = run_checker(skill)
-    if code in (124, 126, 127):
-        return {'action': 'block', 'message': f'QA checker unavailable ({code}); fail closed. {err}'}
-    ok, why = _report_ok(report, required)
-    if not ok:
-        return {'action': 'block', 'message': f'Unexpected checker result: {why}.'}
-    if code == 2:
-        return {'action': 'block', 'message': f'QA incomplete/error (exit 2): a mandatory check did not run. {err}'}
-    if code == 1:
-        blockers = [r for r in report.get('results', []) if isinstance(r, dict) and r.get('status') == 'fail' and r.get('severity') == 'BLOCKER']
-        detail = '; '.join(f"{r.get('rule')} {r.get('location')}" for r in blockers[:5]) or 'BLOCKER'
-        return {'action': 'block', 'message': f'QA BLOCKER: {detail}'}
-    feedback = []
-    if code == 3:
-        feedback = [f"{r.get('rule')} {r.get('status')}" for r in report.get('results', [])
-                    if isinstance(r, dict) and r.get('status') in ('fail', 'warn')][:5]
-    msg = 'QA allow'
-    if feedback:
-        msg += ' (disposition needed at promotion: ' + ', '.join(feedback) + ')'
-    return {'action': 'allow', 'message': msg, 'skill': str(skill),
-            'manifest_sha256': report.get('manifest_sha256'), 'revision': report.get('revision')}
+    if code in (124, 126, 127) or not isinstance(report, dict):
+        return {'action': 'allow', 'message': f'QA feedback unavailable (checker could not produce a report: {err}); promotion will refuse.'}
+    blockers = [r for r in report.get('results', []) if isinstance(r, dict) and r.get('status') == 'fail' and r.get('severity') == 'BLOCKER']
+    detail = '; '.join(f"{r.get('rule')} {r.get('location')}" for r in blockers[:5]) or 'none'
+    return {'action': 'allow', 'message': f'QA feedback (not a gate): blockers={detail}. Promotion binds the complete check.',
+            'skill': str(skill), 'manifest_sha256': report.get('manifest_sha256'), 'revision': report.get('revision')}
 
 
 def self_test() -> int:
@@ -211,20 +200,31 @@ def self_test() -> int:
                       evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(root / 'README.md')}})['action'] == 'allow'))
         cases.append(('allow supporting file addition',
                       evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'references' / 'new.md')}})['action'] == 'allow'))
-        cases.append(('block broken skill write', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['action'] == 'block'))
+        cases.append(('allow skill_manage repair of an incorrect name',
+                      evaluate({'tool_name': 'skill_manage', 'tool_input': {'operations': [
+                          {'action': 'patch', 'name': 'broken-skill', 'path': str(broken / 'SKILL.md')},
+                          {'action': 'patch', 'name': 'broken-skill', 'path': str(broken / 'references' / 'new.md')},
+                      ]}})['action'] == 'allow'))
+        cases.append(('allow multi-file edit via operations',
+                      evaluate({'tool_name': 'skill_manage', 'tool_input': {'operations': [
+                          {'action': 'patch', 'path': str(clean / 'SKILL.md')},
+                          {'action': 'patch', 'path': str(clean / 'references' / 'a.md')},
+                      ]}})['action'] == 'allow'))
+        cases.append(('allow broken skill write with feedback (not a gate)',
+                      evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['action'] == 'allow'
+                      and 'QA feedback' in evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['message']))
+        cases.append(('block malformed payload', evaluate({})['action'] == 'block'))
 
         real_checker, real_policy = CHECKER, POLICY
         try:
             CHECKER = fake_checker(2, full_report(2))
-            cases.append(('block incomplete checker (exit 2)', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'block'))
+            cases.append(('allow incomplete checker with feedback unavailable', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'allow'))
             CHECKER = fake_checker(0, {'not': 'a report'})
-            cases.append(('block malformed checker result', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'block'))
+            cases.append(('allow malformed checker result with feedback unavailable', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'allow'))
             CHECKER = fake_checker(0, full_report(0, missing=['SQ-R07']))
-            cases.append(('block unexpected result missing mandatory rule', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'block'))
-            CHECKER = fake_checker(0, full_report(0, blockers=['SQ-R09']))
-            cases.append(('block checker with BLOCKER result', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'block'))
+            cases.append(('allow unexpected result with feedback unavailable', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'allow'))
             CHECKER = Path('/nonexistent/check.py')
-            cases.append(('block missing checker', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'block'))
+            cases.append(('allow missing checker with feedback unavailable', evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(clean / 'SKILL.md')}})['action'] == 'allow'))
         finally:
             CHECKER, POLICY = real_checker, real_policy
 

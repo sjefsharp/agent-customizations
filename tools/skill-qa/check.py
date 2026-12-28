@@ -461,22 +461,36 @@ def _git_root_head(skill_dir: Path) -> Tuple[Optional[Path], Optional[str]]:
         pass
     return None, None
 
-def _tree_manifest(repo: Path, rev: str, rel: str) -> Optional[Dict[str, str]]:
+def _ignored_runtime(rel: str) -> bool:
+    parts = rel.split('/')
+    return any(p in ('__pycache__', '.pytest_cache') for p in parts) or rel.endswith(('.pyc', '.pyo'))
+
+
+def _tree_manifest(repo: Path, rev: str, rel: str) -> Optional[Dict[str, Tuple[str, str]]]:
     try:
         listed = subprocess.run(['git', '-C', str(repo), 'ls-tree', '-r', rev, '--', rel], capture_output=True, text=True, timeout=10)
         if listed.returncode != 0:
             return None
         prefix = rel.rstrip('/') + '/'
-        out: Dict[str, str] = {}
+        out: Dict[str, Tuple[str, str]] = {}
         for line in listed.stdout.splitlines():
             meta, path = line.split('\t', 1)
             parts = meta.split()
-            if len(parts) != 3 or parts[1] != 'blob':
+            if len(parts) != 3:
                 continue
-            blob = subprocess.run(['git', '-C', str(repo), 'cat-file', 'blob', parts[2]], capture_output=True, timeout=10)
-            if blob.returncode != 0:
+            mode, typ, blob = parts
+            if typ not in ('blob', 'link'):
+                continue
+            key = path[len(prefix):] if path.startswith(prefix) else path
+            if _ignored_runtime(key):
+                continue
+            content = subprocess.run(['git', '-C', str(repo), 'cat-file', 'blob', blob], capture_output=True, timeout=10)
+            if content.returncode != 0:
                 return None
-            out[path[len(prefix):] if path.startswith(prefix) else path] = hashlib.sha256(blob.stdout).hexdigest()
+            if mode == '120000':
+                out[key] = ('link', content.stdout.decode('utf-8', 'replace'))
+            else:
+                out[key] = ('blob', hashlib.sha256(content.stdout).hexdigest())
         return out
     except (OSError, subprocess.SubprocessError):
         return None
@@ -486,7 +500,7 @@ def check_revision_binding(skill_dir: Path, manifest_path: Optional[str], expect
     info: Dict[str, Any] = {'file_count': len(entries), 'manifest_sha256': manifest_sha, 'files': entries[:200], 'truncated': len(entries) > 200}
     if manifest_path:
         Path(manifest_path).write_text(json.dumps(info, indent=2, sort_keys=True) + '\n', encoding='utf-8')
-    checked = {e['path']: e['sha256'] for e in entries}
+    checked = {e['path']: ('link', os.readlink(skill_dir / e['path'])) if (skill_dir / e['path']).is_symlink() else ('blob', e['sha256']) for e in entries}
     if not expect_revision:
         rev = _git_revision(skill_dir)
         if rev:
@@ -511,7 +525,7 @@ def check_revision_binding(skill_dir: Path, manifest_path: Optional[str], expect
             elif path not in checked:
                 diffs.append(f'{path}: deleted-in-checked')
             else:
-                diffs.append(f'{path}: content-changed')
+                diffs.append(f'{path}: content-changed {tree[path]} != {checked[path]}')
     if diffs:
         findings.add('SQ-R16', 'BLOCKER', 'fail', 'revision binding', f'expected={expect_revision} tree={rel} differences={diffs[:10]} count={len(diffs)}', 'The checked package must equal the exact reviewed Git tree, including untracked, deleted and renamed files.', 'Do not publish; restore the reviewed content or re-review the exact revision.', 'Re-run with --expect-revision <sha>; expect SQ-R16 pass.')
     else:
