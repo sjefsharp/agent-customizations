@@ -134,7 +134,7 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
     if scope == 'new':
         return {'action': 'allow', 'message': 'New-skill creation is staging; whole-package validation binds at promotion.'}
     if scope == 'authoring':
-        return {'action': 'allow', 'message': 'Authoring operation (patch/update/delete/rename) is feedback-only; promotion binds the complete check.'}
+        return {'action': 'allow', 'message': 'Authoring operation (patch/update/delete/rename) is logged, not a directive; promotion binds the complete check.'}
     if skill is None:
         return {'action': 'block', 'message': 'Resolved scope is missing a skill target; fail closed.'}
     if not CHECKER.exists() or not POLICY.exists():
@@ -144,7 +144,10 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
         return {'action': 'allow', 'message': f'QA feedback unavailable (checker could not produce a report: {err}); promotion will refuse.'}
     blockers = [r for r in report.get('results', []) if isinstance(r, dict) and r.get('status') == 'fail' and r.get('severity') == 'BLOCKER']
     detail = '; '.join(f"{r.get('rule')} {r.get('location')}" for r in blockers[:5]) or 'none'
-    return {'action': 'allow', 'message': f'QA feedback (not a gate): blockers={detail}. Promotion binds the complete check.',
+    direct = tool_name in {'write_file', 'patch', 'apply_patch', 'edit_file'}
+    if direct and blockers:
+        return {'action': 'block', 'message': f'QA BLOCKER: {detail}. Promotion would refuse this content.'}
+    return {'action': 'allow', 'message': f'QA feedback (logged, not a directive): blockers={detail}. Promotion binds the complete check.',
             'skill': str(skill), 'manifest_sha256': report.get('manifest_sha256'), 'revision': report.get('revision')}
 
 
@@ -210,9 +213,17 @@ def self_test() -> int:
                           {'action': 'patch', 'path': str(clean / 'SKILL.md')},
                           {'action': 'patch', 'path': str(clean / 'references' / 'a.md')},
                       ]}})['action'] == 'allow'))
-        cases.append(('allow broken skill write with feedback (not a gate)',
-                      evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['action'] == 'allow'
-                      and 'QA feedback' in evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['message']))
+        cases.append(('block broken direct write with exposed blockers',
+                      evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['action'] == 'block'
+                      and 'QA BLOCKER' in evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['message']
+                      and 'SQ-R' in evaluate({'tool_name': 'write_file', 'tool_input': {'path': str(broken / 'SKILL.md')}})['message']))
+        cases.append(('allow skill_manage repair with logged feedback',
+                      evaluate({'tool_name': 'skill_manage', 'tool_input': {'operations': [
+                          {'action': 'patch', 'name': 'broken-skill', 'path': str(broken / 'SKILL.md')},
+                      ]}})['action'] == 'allow'
+                      and 'logged' in evaluate({'tool_name': 'skill_manage', 'tool_input': {'operations': [
+                          {'action': 'patch', 'name': 'broken-skill', 'path': str(broken / 'SKILL.md')},
+                      ]}})['message']))
         cases.append(('block malformed payload', evaluate({})['action'] == 'block'))
 
         real_checker, real_policy = CHECKER, POLICY

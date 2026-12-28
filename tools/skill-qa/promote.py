@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -113,6 +114,9 @@ def _refuse(published: Path, name: str, reason: str, report: Optional[Dict[str, 
         'checker_exit_code': code,
         'active': active,
         'refusal_evidence_separate': True,
+        'injection': next((k for k in os.environ if k.startswith('SQA_TEST_FAIL_')), None),
+        'failure_kind': 'injected_oserror' if any(k.startswith('SQA_TEST_FAIL_') for k in os.environ) else 'runtime_oserror',
+        'hard_interruption_simulated': False,
     }
     if report is not None:
         payload['checker_report'] = report
@@ -192,7 +196,7 @@ def main(argv: Optional[list] = None) -> int:
     if active is not None and old_verdict is None:
         old_verdict = {'status': 'published', 'candidate_revision': None, 'candidate_manifest_sha256': active.get('manifest_sha256'), 'promoter_version': VERSION}
 
-    manifest = Path('/tmp/sqa-promote-manifest.json')
+    manifest = Path(tempfile.mkdtemp(prefix='sqa-promote-manifest-')) / 'candidate.manifest.json'
     report, code = _run(checker, candidate, policy, args.expect_revision, manifest)
     if report is None:
         return _refuse(published, name, 'checker produced malformed JSON or could not run', None, code, active)
@@ -209,11 +213,10 @@ def main(argv: Optional[list] = None) -> int:
     if not entries:
         return _refuse(published, name, 'candidate manifest is empty', report, code, active)
 
-    staging = published / f'.staging-{name}-{uuid.uuid4().hex[:8]}'
+    staging = Path(tempfile.mkdtemp(prefix=f'.sqa-staging-{name}-', dir=published.parent))
     staging_pkg = staging / name
     staging_verdict = staging / f'{name}.verdict.json'
     try:
-        staging.mkdir(parents=True)
         if not _copy_verified(candidate, staging_pkg, entries):
             return _refuse(published, name, 'staging copy did not match verified entries', report, code, active)
         staged_manifest = staging / 'staged.manifest.json'
@@ -243,13 +246,17 @@ def main(argv: Optional[list] = None) -> int:
         }
         staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
+        moved_old = False
+        activated_new = False
         if active is not None and (published / name).exists():
             backup = archive / name / (old_verdict.get('candidate_revision') or 'unversioned')
             backup.parent.mkdir(parents=True, exist_ok=True)
             if backup.exists():
                 shutil.rmtree(backup)
             shutil.move(str(published / name), str(backup))
+            moved_old = True
         shutil.move(str(staging_pkg), published / name)
+        activated_new = True
         if os.environ.get('SQA_TEST_FAIL_AFTER_PACKAGE_MOVE'):
             raise OSError('simulated interruption after package activation')
         shutil.move(str(staging_verdict), verdict)
@@ -258,16 +265,21 @@ def main(argv: Optional[list] = None) -> int:
                          'manifest_sha256': report.get('manifest_sha256'), 'file_count': len(entries)}))
         return 0
     except OSError as exc:
-        if verdict.exists() and old_verdict is not None and old_verdict.get('status') == 'published':
-            try:
-                verdict.write_text(json.dumps(old_verdict, indent=2, sort_keys=True) + '\n', encoding='utf-8')
-            except OSError:
-                pass
-        if active is not None and (published / name).exists():
-            backup = archive / name / (old_verdict.get('candidate_revision') or 'unversioned')
-            if backup.exists():
-                shutil.rmtree(published / name, ignore_errors=True)
-                shutil.move(str(backup), str(published / name))
+        if active is None:
+            shutil.rmtree(published / name, ignore_errors=True)
+            if verdict.exists():
+                verdict.unlink(missing_ok=True)
+        else:
+            if moved_old:
+                backup = archive / name / (old_verdict.get('candidate_revision') or 'unversioned')
+                if backup.exists():
+                    shutil.rmtree(published / name, ignore_errors=True)
+                    shutil.move(str(backup), str(published / name))
+            if verdict.exists() and old_verdict is not None and old_verdict.get('status') == 'published':
+                try:
+                    verdict.write_text(json.dumps(old_verdict, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+                except OSError:
+                    pass
         shutil.rmtree(staging, ignore_errors=True)
         return _refuse(published, name, f'publication interrupted: {exc}', None, 2, active)
     finally:

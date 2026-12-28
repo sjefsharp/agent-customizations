@@ -119,6 +119,16 @@ def main() -> int:
                     and data.get('candidate_manifest_sha256') == manifest_sha(active, checker, policy)
                     and data.get('published_manifest_sha256') == manifest_sha(active, checker, policy))
 
+        def consistency_at(root: Path, ver: Path, rev: str) -> bool:
+            if not ver.exists():
+                return False
+            data = json.loads(ver.read_text())
+            active = root / 'demo-skill'
+            return (data.get('status') == 'published'
+                    and data.get('candidate_revision') == rev
+                    and data.get('candidate_manifest_sha256') == manifest_sha(active, checker, policy)
+                    and data.get('published_manifest_sha256') == manifest_sha(active, checker, policy))
+
         def one_candidate() -> bool:
             return len(list(published.rglob('SKILL.md'))) == 1
 
@@ -139,6 +149,26 @@ def main() -> int:
         check('B verdict supersedes A without refusal', 'refused' not in p.stdout)
         check('A archived outside the discovery root', (archive / 'demo-skill' / revA).exists())
         check('still exactly one candidate after update', one_candidate())
+
+        fresh = tmp / 'fresh'
+        fresh.mkdir()
+        fresh_verdict = fresh / 'demo-skill.verdict.json'
+        fresh_archive = tmp / 'fresh-archive'
+        p = subprocess.run(
+            [sys.executable, str(QA / 'promote.py'), '--candidate', str(skill), '--expect-revision', revA,
+             '--published', str(fresh), '--verdict', str(fresh_verdict), '--archive', str(fresh_archive),
+             '--checker', str(checker), '--policy', str(policy)],
+            capture_output=True, text=True, env={**os.environ, 'SQA_TEST_FAIL_AFTER_PACKAGE_MOVE': '1'},
+        )
+        check('first publication refusal exits 1', p.returncode == 1)
+        check('refused first publication leaves no active package', not list(fresh.rglob('SKILL.md')))
+        check('refused first publication leaves no verdict', not fresh_verdict.exists())
+        check('refused first publication stores refusal evidence', bool(list((fresh / 'demo-skill.refusals').glob('*.json'))))
+        fresh_evidence = sorted((fresh / 'demo-skill.refusals').glob('*.json'))
+        check('first publication refusal labelled injected OSError',
+              bool(fresh_evidence) and json.loads(fresh_evidence[-1].read_text()).get('failure_kind') == 'injected_oserror'
+              and json.loads(fresh_evidence[-1].read_text()).get('injection') == 'SQA_TEST_FAIL_AFTER_PACKAGE_MOVE'
+              and json.loads(fresh_evidence[-1].read_text()).get('hard_interruption_simulated') is False)
 
         (skill / 'SKILL.md').write_text((skill / 'SKILL.md').read_text() + '\nTracked.\n', encoding='utf-8')
         before_verdict = verdict.read_text()
@@ -191,6 +221,12 @@ def main() -> int:
         check('interrupted activation refuses', p.returncode == 1)
         check('interrupted activation preserves B content and verdict', consistency(revB))
         check('interrupted activation leaves no staging residue', not list(published.glob('.staging-*')))
+        evidence_files = sorted((published / 'demo-skill.refusals').glob('*.json'))
+        last_evidence = json.loads(evidence_files[-1].read_text()) if evidence_files else {}
+        check('interrupted refusal reported as injected OSError, not hard interruption',
+              last_evidence.get('failure_kind') == 'injected_oserror'
+              and last_evidence.get('injection') == 'SQA_TEST_FAIL_AFTER_PACKAGE_MOVE'
+              and last_evidence.get('hard_interruption_simulated') is False)
         p = promote(revC)
         check('retry after interruption succeeds', p.returncode == 0)
         check('C active and consistent after retry', consistency(revC))
@@ -234,6 +270,33 @@ def main() -> int:
               final.get('status') == 'published'
               and final.get('candidate_manifest_sha256') == manifest_sha(published / 'demo-skill', checker, policy)
               and final.get('candidate_revision') in {revC, revD})
+
+        pub1 = tmp / 'pub1'
+        pub2 = tmp / 'pub2'
+        pub1.mkdir()
+        pub2.mkdir()
+        v1 = pub1 / 'demo-skill.verdict.json'
+        v2 = pub2 / 'demo-skill.verdict.json'
+
+        def launch(root: Path, ver: Path, arc: Path, cand: Path, rev: str):
+            return subprocess.Popen(
+                [sys.executable, str(QA / 'promote.py'), '--candidate', str(cand), '--expect-revision', rev,
+                 '--published', str(root), '--verdict', str(ver), '--archive', str(arc),
+                 '--checker', str(checker), '--policy', str(policy)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+
+        q1 = launch(pub1, v1, tmp / 'arc1', cand_c, revC)
+        q2 = launch(pub2, v2, tmp / 'arc2', cand_d, revD)
+        q1.wait(timeout=120)
+        q2.wait(timeout=120)
+        check('different roots publish concurrently', q1.returncode == 0 and q2.returncode == 0)
+        check('root1 matches its own verdict', consistency_at(pub1, v1, json.loads(v1.read_text())['candidate_revision']))
+        check('root2 matches its own verdict', consistency_at(pub2, v2, json.loads(v2.read_text())['candidate_revision']))
+        check('root1 is C and root2 is D', json.loads(v1.read_text())['candidate_revision'] == revC
+              and json.loads(v2.read_text())['candidate_revision'] == revD)
+        check('different roots do not mix manifests', manifest_sha(pub1 / 'demo-skill', checker, policy)
+              != manifest_sha(pub2 / 'demo-skill', checker, policy))
 
         reset(repo, revE)
         before_entries = entries(skill, checker, policy)

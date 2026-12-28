@@ -58,8 +58,8 @@ def main():
             results.append(("allow clean worktree -> allow", r1["action"] == "allow" and r1["companion_ran"]))
 
             r2 = compose(allow_guard, broken_payload, gate.evaluate)
-            results.append(("allow broken worktree with feedback -> allow, promotion binds",
-                            r2["action"] == "allow" and r2["companion_ran"] and "QA feedback" in r2["message"]))
+            results.append(("block broken direct write with exposed blocker",
+                            r2["action"] == "block" and "QA BLOCKER" in r2["message"] and "SQ-R" in r2["message"] and r2["companion_ran"]))
 
             r3 = compose(deny_guard, main_payload, gate.evaluate)
             results.append(("guard blocks main -> block, companion not consulted",
