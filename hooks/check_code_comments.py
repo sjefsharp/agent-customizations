@@ -105,24 +105,33 @@ def additions(path, before, after):
     return result
 
 
+def changed_sources(root, base, target, all_files):
+    if all_files:
+        for path in git(root, "ls-files", "-z").split(b"\0"):
+            if path:
+                yield path, path
+        return
+    args = ["diff", "--name-status", "-z", "--find-renames", "--diff-filter=AMR"]
+    if target == ":":
+        args += ["--cached", "--end-of-options", base]
+    else:
+        args += ["--end-of-options", base, target]
+    fields = iter(git(root, *args, "--").rstrip(b"\0").split(b"\0"))
+    for status in fields:
+        if not status:
+            break
+        original = next(fields)
+        path = next(fields) if status.startswith(b"R") else original
+        yield original, path
+
+
 def check(root, base, target, all_files=False):
     root = Path(root).resolve(strict=True)
     base = exact_revision(base)
     if target != ":":
         target = exact_revision(target)
-    if all_files:
-        paths = git(root, "ls-files", "-z").split(b"\0")
-    else:
-        args = ["diff", "--name-only", "-z", "--diff-filter=ACMR"]
-        if target == ":":
-            args += ["--cached", "--end-of-options", base]
-        else:
-            args += ["--end-of-options", base, target]
-        paths = git(root, *args, "--").split(b"\0")
     errors = []
-    for raw in paths:
-        if not raw:
-            continue
+    for original, raw in changed_sources(root, base, target, all_files):
         path = raw.decode("utf-8", "surrogateescape")
         parts = PurePosixPath(path)
         if not source_language(path) or EXCLUDED.intersection(parts.parts):
@@ -138,7 +147,8 @@ def check(root, base, target, all_files=False):
                 continue
             before = b""
         else:
-            before = git(root, "show", "--end-of-options", f"{base}:{path}", missing=True)
+            old_path = original.decode("utf-8", "surrogateescape")
+            before = git(root, "show", "--end-of-options", f"{base}:{old_path}", missing=True)
             after = git(root, "show", "--end-of-options", f":{path}" if target == ":" else f"{target}:{path}")
         if transient_name(parts.stem) and (all_files or not before):
             errors.append(f"{path}: name refers to transient work; use the domain or behavior")

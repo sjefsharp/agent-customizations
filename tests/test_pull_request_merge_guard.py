@@ -75,10 +75,11 @@ class GuardTests(unittest.TestCase):
 
     def verify_with(self, missing=None, pending=None, failed=None, changed=False,
                     unresolved=False, api_error=False, repo=REPO,
-                    required=frozenset({"repo-hygiene"})):
+                    required=frozenset({"repo-hygiene"}), review="independent"):
         names = QUALITY | required | {"SonarCloud Code Analysis"}
         pr = dict(state="OPEN", isDraft=False, headRefOid=SHA, baseRefName="main",
-                  mergeStateStatus="CLEAN", mergeable="MERGEABLE", reviewDecision="")
+                  mergeStateStatus="CLEAN", mergeable="MERGEABLE", reviewDecision="",
+                  author={"login": "contributor"})
         def fake_gh(*args):
             if api_error:
                 raise guard.Block("API unavailable")
@@ -95,6 +96,18 @@ class GuardTests(unittest.TestCase):
             return [{"type": "required_status_checks", "parameters": {
                 "required_status_checks": [{"context": name} for name in sorted(required)]}}]
         def fake_pages(path):
+            if "/reviews?" in path:
+                reviewers = {
+                    "independent": {"login": "reviewer", "type": "User"},
+                    "self": {"login": "contributor", "type": "User"},
+                    "stale": {"login": "reviewer", "type": "User"},
+                    "codex": {"login": "chatgpt-codex-connector[bot]", "type": "Bot"},
+                    "other-bot": {"login": "another[bot]", "type": "Bot"},
+                }
+                return [[]] if review is None else [[{
+                    "user": reviewers[review], "state": "COMMENTED",
+                    "commit_id": "b" * 40 if review == "stale" else SHA,
+                }]]
             if "check-runs" not in path:
                 return [[]]
             return [{"check_runs": [
@@ -107,6 +120,12 @@ class GuardTests(unittest.TestCase):
 
     def test_complete_checks_pass(self):
         self.verify_with()
+
+    def test_exact_independent_review_is_required(self):
+        self.verify_with(review="codex")
+        for review in (None, "self", "stale", "other-bot"):
+            with self.subTest(review=review), self.assertRaisesRegex(guard.Block, "independent code review"):
+                self.verify_with(review=review)
 
     def test_requirements_come_from_the_target_branch_in_each_repository(self):
         for repo, check in (("example/service", "integration-tests"),

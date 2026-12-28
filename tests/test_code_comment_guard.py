@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import unittest
 from tempfile import TemporaryDirectory
@@ -29,6 +30,23 @@ class SourcePolicyTests(unittest.TestCase):
         after = b'value = 2  # existing\n'
         self.assertEqual(checker.additions("source.py", before, after), [])
         self.assertTrue(checker.additions("source.py", before, after + b'# new\n'))
+
+    def test_renamed_source_keeps_its_comment_baseline(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            def git(*args):
+                subprocess.run(["git", "-C", folder, "-c", "user.name=Tests", "-c",
+                                "user.email=tests@example.invalid", *args], check=True)
+            git("init", "--quiet")
+            old = root / "original.py"
+            old.write_text("value = 1  # existing\n")
+            git("add", "original.py")
+            git("commit", "--quiet", "-m", "Original source")
+            git("mv", "original.py", "renamed.py")
+            self.assertEqual(checker.check(root, "HEAD", ":"), [])
+            (root / "renamed.py").write_text("value = 1  # existing\nvalue = 2  # new\n")
+            git("add", "renamed.py")
+            self.assertIn("renamed.py:2: comment", checker.check(root, "HEAD", ":"))
 
     def test_javascript_documentation_comment_is_detected(self):
         self.assertTrue(checker.source_comments("source.mjs", b'/** explanation */\nexport const x = 1;\n'))

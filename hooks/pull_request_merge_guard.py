@@ -6,6 +6,9 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+REVIEW_BOTS = {"chatgpt-codex-connector[bot]", "copilot-pull-request-reviewer[bot]"}
+
+
 class Block(Exception):
     pass
 
@@ -33,9 +36,22 @@ def pages(path):
     return data
 
 
+def has_independent_review(reviews, author, expected):
+    for review in reviews:
+        user = review.get("user") or {}
+        login = user.get("login", "").lower()
+        if not login or login == author or review.get("commit_id") != expected:
+            continue
+        if review.get("state") not in {"APPROVED", "COMMENTED"}:
+            continue
+        if user.get("type") == "User" or (user.get("type") == "Bot" and login in REVIEW_BOTS):
+            return True
+    return False
+
+
 def verify(repo, number, expected):
     owner, name = repo.split("/")
-    fields = "state,isDraft,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest"
+    fields = "state,isDraft,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest,author"
 
     def view():
         return gh("pr", "view", str(number), "--repo", repo, "--json", fields)
@@ -50,6 +66,9 @@ def verify(repo, number, expected):
         raise Block("Changes were requested")
     if pr.get("autoMergeRequest"):
         raise Block("Auto-merge is already enabled; inspect the current checks and leave the request in place")
+    author = (pr.get("author") or {}).get("login", "").lower()
+    if not author:
+        raise Block("The pull request author could not be established")
 
     base = quote(pr["baseRefName"], safe="")
     rules = gh("api", f"repos/{repo}/rules/branches/{base}")
@@ -95,6 +114,10 @@ def verify(repo, number, expected):
                 r.get("name") == req.get("context") and
                 (r.get("app") or {}).get("id") == app_id for r in runs):
             raise Block("Required check from expected app missing: " + str(req.get("context")))
+
+    reviews = [review for page in pages(f"repos/{repo}/pulls/{number}/reviews?per_page=100") for review in page]
+    if not has_independent_review(reviews, author, expected):
+        raise Block("No independent code review on the exact pull request head")
 
     query = """query($owner:String!,$name:String!,$n:Int!,$cursor:String) {
       repository(owner:$owner,name:$name) { pullRequest(number:$n) {
