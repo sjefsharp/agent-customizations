@@ -56,9 +56,9 @@ def inspect_git(payload):
         comparison = ["--base", base, "--target", ":"]
     else:
         try:
-            base = run_git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+            base = run_git(root, "rev-parse", "--verify", "@{upstream}")
         except ValueError:
-            base = run_git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+            base = run_git(root, "rev-parse", "--verify", "refs/remotes/origin/HEAD")
         comparison = ["--base", base, "--target", "HEAD"]
     result = subprocess.run([sys.executable, str(CHECKER), "--root", root, *comparison],
                             text=True, capture_output=True, timeout=120)

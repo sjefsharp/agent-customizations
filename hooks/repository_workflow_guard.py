@@ -132,8 +132,10 @@ def pre_tool(payload):
                 raise ValueError("Write repository files in the linked feature worktree.")
         return
     if name not in {"terminal", "execute_code"}:
-        if checkout(cwd) and name and re.search(r"github.*(?:create.*pull|create.*pr)", name):
-            raise ValueError("Create or reuse the authorized PR from its linked worktree with gh.")
+        if checkout(cwd) and name and "github" in name:
+            operation = name.partition("github")[2].partition("create")[2]
+            if "pull" in operation or "pr" in operation:
+                raise ValueError("Create or reuse the authorized PR from its linked worktree with gh.")
         return
     command = str(args.get("command") or args.get("code") or "")
     workdir = Path(args.get("workdir") or cwd).resolve()

@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 import tokenize
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from pygments.lexers import get_lexer_by_name
 from pygments.token import Comment, String
@@ -43,12 +43,18 @@ EXCLUDED = {".git", "node_modules", "vendor", "vendored", "third_party", "third-
 
 
 def git(root, *args, missing=False):
-    result = subprocess.run(["git", "-C", root, *args], capture_output=True)
+    result = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=30)
     if result.returncode:
         if missing:
             return b""
         raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
     return result.stdout
+
+
+def exact_revision(revision):
+    if revision == "HEAD" or re.fullmatch(r"[a-f0-9]{40}", revision):
+        return revision
+    raise ValueError("Use HEAD or a full Git commit SHA for the comparison.")
 
 
 def source_language(path):
@@ -100,14 +106,18 @@ def additions(path, before, after):
 
 
 def check(root, base, target, all_files=False):
+    root = Path(root).resolve(strict=True)
+    base = exact_revision(base)
+    if target != ":":
+        target = exact_revision(target)
     if all_files:
         paths = git(root, "ls-files", "-z").split(b"\0")
     else:
         args = ["diff", "--name-only", "-z", "--diff-filter=ACMR"]
         if target == ":":
-            args += ["--cached", base]
+            args += ["--cached", "--end-of-options", base]
         else:
-            args += [base, target]
+            args += ["--end-of-options", base, target]
         paths = git(root, *args, "--").split(b"\0")
     errors = []
     for raw in paths:
@@ -118,15 +128,18 @@ def check(root, base, target, all_files=False):
         if not source_language(path) or EXCLUDED.intersection(parts.parts):
             continue
         if all_files:
+            source = (root / path).resolve()
+            if not source.is_relative_to(root):
+                errors.append(f"{path}: source path is outside the checkout")
+                continue
             try:
-                from pathlib import Path
-                after = (Path(root) / path).read_bytes()
+                after = source.read_bytes()
             except FileNotFoundError:
                 continue
             before = b""
         else:
-            before = git(root, "show", f"{base}:{path}", missing=True)
-            after = git(root, "show", f":{path}" if target == ":" else f"{target}:{path}")
+            before = git(root, "show", "--end-of-options", f"{base}:{path}", missing=True)
+            after = git(root, "show", "--end-of-options", f":{path}" if target == ":" else f"{target}:{path}")
         if transient_name(parts.stem) and (all_files or not before):
             errors.append(f"{path}: name refers to transient work; use the domain or behavior")
         try:
@@ -151,7 +164,7 @@ def main():
     args = parser.parse_args()
     try:
         errors = check(args.root, args.base, args.target, args.all)
-    except (RuntimeError, OSError) as exc:
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"Code comment verification failed: {exc}", file=sys.stderr)
         return 2
     for error in errors:
