@@ -303,7 +303,11 @@ def main() -> int:
               and json.loads(active_verdict().read_text())['candidate_revision'] == revA)
 
         reset(repo, revC)
-        p = promote(revC, extra_env={'SQA_TEST_FAIL_AFTER_STAGE': '1'})
+        write_skill(repo, 'Demo skill revision F.')
+        git(repo, 'add', '-A')
+        git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'revF')
+        revF = git(repo, 'rev-parse', 'HEAD').strip()
+        p = promote(revF, extra_env={'SQA_TEST_FAIL_AFTER_STAGE': '1'})
         refusal_path = json.loads(p.stdout).get('refusal_evidence')
         refusal = json.loads(Path(refusal_path).read_text()) if refusal_path else {}
         check('handled OSError refusal is separate from hard stop',
@@ -440,6 +444,102 @@ def main() -> int:
         check('rehearsal rollback to A', promote(revA).returncode == 0 and consistency(revA) and one_candidate())
         check('rehearsal rollback archives B outside discovery root', (releases / revB / 'demo-skill').exists())
         check('rehearsal archive is outside the discovery root', releases != published and published not in releases.parents)
+
+        def pair_cmd(skill_path: Path, rev: str, root: Path, rel: Path) -> list[str]:
+            return [sys.executable, str(QA / 'promote.py'), '--candidate', str(skill_path),
+                    '--expect-revision', rev, '--published', str(root),
+                    '--verdict', str(rel / rev / f'{skill_path.name}.verdict.json'), '--releases', str(rel),
+                    '--archive', str(root.parent / (root.name + '.archive')),
+                    '--checker', str(checker), '--policy', str(policy)]
+
+        other = repo / 'skills' / 'other-skill'
+        other.mkdir(parents=True, exist_ok=True)
+        (other / 'SKILL.md').write_text(
+            '---\nname: other-skill\ndescription: Other skill.\nlicense: MIT\nplatforms: [linux]\nversion: 0.1.0\nauthor: tester\nmetadata:\n  hermes:\n    tags: [other]\n---\n'
+            '## When to Use\n\nOther.\n\n## Do not activate\n\nNot for production.\n',
+            encoding='utf-8')
+        (other / 'references').mkdir(exist_ok=True)
+        (other / 'references' / 'a.md').write_text('# A\n', encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'two skills')
+        revTwo = git(repo, 'rev-parse', 'HEAD').strip()
+
+        lib = tmp / 'lib'
+        lib.mkdir()
+        lib_rel = tmp / 'lib.releases'
+
+        def run_pair(skill_path: Path, rev: str) -> subprocess.CompletedProcess:
+            return subprocess.run(pair_cmd(skill_path, rev, lib, lib_rel), capture_output=True, text=True)
+
+        def active_of(root: Path, name: str) -> Path | None:
+            link = root / name
+            return Path(os.path.realpath(link)) if link.is_symlink() else None
+
+        def verdict_of(root: Path, name: str) -> dict | None:
+            target = active_of(root, name)
+            if target is None:
+                return None
+            v = target.parent / f'{name}.verdict.json'
+            return json.loads(v.read_text()) if v.is_file() else None
+
+        reset(repo, revTwo)
+        check('publish first skill from shared commit', run_pair(skill, revTwo).returncode == 0)
+        check('publish second skill from same commit', run_pair(other, revTwo).returncode == 0)
+        check('both links resolve to shared-commit releases',
+              active_of(lib, 'demo-skill') == lib_rel / revTwo / 'demo-skill'
+              and active_of(lib, 'other-skill') == lib_rel / revTwo / 'other-skill')
+        check('both verdicts match shared commit',
+              (verdict_of(lib, 'demo-skill') or {}).get('candidate_revision') == revTwo
+              and (verdict_of(lib, 'other-skill') or {}).get('candidate_revision') == revTwo)
+
+        write_skill(repo, 'Demo skill revision three.')
+        git(repo, 'add', '-A')
+        git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'demo three')
+        revThree = git(repo, 'rev-parse', 'HEAD').strip()
+        reset(repo, revThree)
+        check('update first skill from shared commit', run_pair(skill, revThree).returncode == 0)
+        check('first skill active at revThree', active_of(lib, 'demo-skill') == lib_rel / revThree / 'demo-skill'
+              and (verdict_of(lib, 'demo-skill') or {}).get('candidate_revision') == revThree)
+        check('second skill preserved at revTwo', active_of(lib, 'other-skill') == lib_rel / revTwo / 'other-skill'
+              and (verdict_of(lib, 'other-skill') or {}).get('candidate_revision') == revTwo)
+
+        reset(repo, revTwo)
+        check('rollback first skill to shared commit', run_pair(skill, revTwo).returncode == 0)
+        check('first skill rolled back to revTwo', active_of(lib, 'demo-skill') == lib_rel / revTwo / 'demo-skill'
+              and (verdict_of(lib, 'demo-skill') or {}).get('candidate_revision') == revTwo)
+        check('second skill still preserved at revTwo', active_of(lib, 'other-skill') == lib_rel / revTwo / 'other-skill'
+              and (verdict_of(lib, 'other-skill') or {}).get('candidate_revision') == revTwo)
+
+        reset(repo, revA)
+        lib2 = tmp / 'lib2'
+        lib2.mkdir()
+        lib2_rel = tmp / 'lib2.releases'
+
+        def run_pair2(rev: str) -> subprocess.CompletedProcess:
+            return subprocess.run(pair_cmd(skill, rev, lib2, lib2_rel), capture_output=True, text=True)
+
+        check('publish equal-manifest A', run_pair2(revA).returncode == 0)
+        (repo / 'ROOTNOTE').write_text('same skill bytes, new commit\n', encoding='utf-8')
+        git(repo, 'add', '-A')
+        git(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'equal bytes')
+        revB2 = git(repo, 'rev-parse', 'HEAD').strip()
+        check('publish equal-manifest B2', run_pair2(revB2).returncode == 0)
+        check('active is B2 after equal-manifest publish',
+              active_of(lib2, 'demo-skill') == lib2_rel / revB2 / 'demo-skill'
+              and (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revB2)
+        reset(repo, revA)
+        p_equal = run_pair2(revA)
+        check('request A with identical manifest succeeds', p_equal.returncode == 0
+              and json.loads(p_equal.stdout)['revision'] == revA)
+        check('actual pointer is A after identical-manifest request',
+              active_of(lib2, 'demo-skill') == lib2_rel / revA / 'demo-skill')
+        check('active verdict is A after identical-manifest request',
+              (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revA)
+        p_noop = run_pair2(revA)
+        check('A no-op keeps A and reports A', p_noop.returncode == 0
+              and json.loads(p_noop.stdout).get('no_op') is True
+              and active_of(lib2, 'demo-skill') == lib2_rel / revA / 'demo-skill'
+              and (verdict_of(lib2, 'demo-skill') or {}).get('candidate_revision') == revA)
 
     ok = True
     for name, passed in results:

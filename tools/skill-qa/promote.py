@@ -230,94 +230,112 @@ def main(argv: Optional[list] = None) -> int:
     if not entries:
         return _refuse(published, name, 'candidate manifest is empty', report, code, active)
 
-    release = releases / args.expect_revision
-    release_content = release / name
-    release_verdict = release / f'{name}.verdict.json'
-    release_manifest = release / 'manifest.json'
+    release_root = releases / args.expect_revision
+    release_content = release_root / name
+    release_verdict = release_root / f'{name}.verdict.json'
+    release_manifest = release_root / f'{name}.manifest.json'
 
-    if release.is_dir() and release_content.is_dir() and release_verdict.is_file():
+    def _release_matches() -> bool:
+        if not (release_content.is_dir() and release_verdict.is_file() and release_manifest.is_file()):
+            return False
         try:
             existing = json.loads(release_verdict.read_text(encoding='utf-8'))
+            manifest_data = json.loads(release_manifest.read_text(encoding='utf-8'))
             existing_entries, existing_sha = _checker_module(checker).content_manifest(release_content)
+            return (existing.get('candidate_revision') == args.expect_revision
+                    and existing.get('candidate_manifest_sha256') == report.get('manifest_sha256')
+                    and existing_sha == report.get('manifest_sha256')
+                    and manifest_data.get('files') == entries
+                    and not manifest_data.get('truncated'))
         except Exception:
-            existing = None
-        if (existing and existing.get('candidate_revision') == args.expect_revision
-                and existing.get('candidate_manifest_sha256') == report.get('manifest_sha256')
-                and existing_sha == report.get('manifest_sha256')
-                and active is not None and active.get('manifest_sha256') == report.get('manifest_sha256')):
-            print(json.dumps({'status': 'published', 'revision': args.expect_revision, 'no_op': True,
-                             'release': str(release), 'verdict': str(release_verdict),
-                             'manifest_sha256': report.get('manifest_sha256'), 'file_count': len(entries)}))
-            return 0
+            return False
 
-    staging = Path(tempfile.mkdtemp(prefix=f'.sqa-release-{name}-{uuid.uuid4().hex[:8]}', dir=releases.parent))
-    staging_content = staging / name
-    staging_verdict = staging / f'{name}.verdict.json'
-    staging_manifest = staging / 'manifest.json'
+    reuse = _release_matches()
+    staging = None
     try:
-        if not _copy_verified(candidate, staging_content, entries):
-            return _refuse(published, name, 'staging copy did not match verified entries', report, code, active)
-        staged_report, staged_code = _run(checker, staging_content, policy, None, staging_manifest)
-        if staged_report is None or staged_report.get('exit_code') != 0:
-            return _refuse(published, name, 'staged copy did not revalidate', staged_report, staged_code, active)
-        staged_entries, staged_truncated = _manifest_entries(staging_manifest)
-        if staged_truncated:
-            return _refuse(published, name, 'staged manifest truncated', staged_report, active)
-        if staged_report.get('manifest_sha256') != report.get('manifest_sha256') or staged_entries != entries:
-            return _refuse(published, name, 'staged manifest differs from validated manifest', staged_report, code, active)
-        if os.environ.get('SQA_TEST_FAIL_AFTER_STAGE'):
-            raise OSError('simulated interruption after staging, before activation')
+        if not reuse:
+            staging = Path(tempfile.mkdtemp(prefix=f'.sqa-release-{name}-{uuid.uuid4().hex[:8]}', dir=releases.parent))
+            staging_content = staging / name
+            staging_verdict = staging / f'{name}.verdict.json'
+            staging_manifest = staging / f'{name}.manifest.json'
+            if not _copy_verified(candidate, staging_content, entries):
+                return _refuse(published, name, 'staging copy did not match verified entries', report, code, active)
+            staged_report, staged_code = _run(checker, staging_content, policy, None, staging_manifest)
+            if staged_report is None or staged_report.get('exit_code') != 0:
+                return _refuse(published, name, 'staged copy did not revalidate', staged_report, staged_code, active)
+            staged_entries, staged_truncated = _manifest_entries(staging_manifest)
+            if staged_truncated:
+                return _refuse(published, name, 'staged manifest truncated', staged_report, active)
+            if staged_report.get('manifest_sha256') != report.get('manifest_sha256') or staged_entries != entries:
+                return _refuse(published, name, 'staged manifest differs from validated manifest', staged_report, code, active)
+            if os.environ.get('SQA_TEST_FAIL_AFTER_STAGE'):
+                raise OSError('simulated interruption after staging, before activation')
 
-        verdict_payload = {
-            'schema_version': SCHEMA,
-            'promoter_version': VERSION,
-            'status': 'published',
-            'candidate_revision': args.expect_revision,
-            'candidate_manifest_sha256': report.get('manifest_sha256'),
-            'published_manifest_sha256': staged_report.get('manifest_sha256'),
-            'checker_version': report.get('checker_version'),
-            'policy_version': report.get('policy_version'),
-            'schema_version': report.get('schema_version'),
-            'summary': report.get('summary'),
-            'file_count': len(entries),
-        }
-        staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+            verdict_payload = {
+                'schema_version': SCHEMA,
+                'promoter_version': VERSION,
+                'status': 'published',
+                'candidate_revision': args.expect_revision,
+                'candidate_manifest_sha256': report.get('manifest_sha256'),
+                'published_manifest_sha256': staged_report.get('manifest_sha256'),
+                'checker_version': report.get('checker_version'),
+                'policy_version': report.get('policy_version'),
+                'schema_version': report.get('schema_version'),
+                'summary': report.get('summary'),
+                'file_count': len(entries),
+            }
+            staging_verdict.write_text(json.dumps(verdict_payload, indent=2, sort_keys=True) + '\n', encoding='utf-8')
 
-        if release.exists():
-            backup = archive / name / (args.expect_revision + '.old')
-            backup.parent.mkdir(parents=True, exist_ok=True)
-            if backup.exists():
-                shutil.rmtree(backup)
-            shutil.move(str(release), str(backup))
-        shutil.move(str(staging), str(release))
+            release_root.mkdir(parents=True, exist_ok=True)
+            for target in (release_content, release_verdict, release_manifest):
+                if target.exists() or target.is_symlink():
+                    backup = archive / name / (args.expect_revision + '.old')
+                    backup.parent.mkdir(parents=True, exist_ok=True)
+                    if backup.is_dir():
+                        shutil.rmtree(backup)
+                    else:
+                        backup.unlink(missing_ok=True)
+                    shutil.move(str(target), str(backup))
+            shutil.move(str(staging_content), str(release_content))
+            shutil.move(str(staging_verdict), str(release_verdict))
+            shutil.move(str(staging_manifest), str(release_manifest))
+            shutil.rmtree(staging, ignore_errors=True)
+            staging = None
 
         if os.environ.get('SQA_TEST_STOP_BEFORE_SWAP'):
             marker = Path(os.environ['SQA_TEST_STOP_BEFORE_SWAP'])
             marker.write_text('before swap\n', encoding='utf-8')
             os._exit(9)
 
-        tmp_link = published / f'.{name}.{args.expect_revision}.link'
-        if tmp_link.exists() or tmp_link.is_symlink():
-            tmp_link.unlink()
-        os.symlink(os.path.relpath(release_content, published), tmp_link)
-        os.replace(tmp_link, published / name)
-        if os.environ.get('SQA_TEST_STOP_AFTER_SWAP'):
-            marker = Path(os.environ['SQA_TEST_STOP_AFTER_SWAP'])
-            marker.write_text('after swap\n', encoding='utf-8')
-            os._exit(9)
+        resolved = _resolve_active(published, name)
+        already = (active is not None and old_verdict is not None
+                  and old_verdict.get('candidate_revision') == args.expect_revision
+                  and active.get('manifest_sha256') == report.get('manifest_sha256')
+                  and resolved is not None
+                  and resolved[0] == release_content
+                  and resolved[2] == release_verdict)
+        if not already:
+            tmp_link = published / f'.{name}.{args.expect_revision}.link'
+            if tmp_link.exists() or tmp_link.is_symlink():
+                tmp_link.unlink()
+            os.symlink(os.path.relpath(release_content, published), tmp_link)
+            os.replace(tmp_link, published / name)
+            if os.environ.get('SQA_TEST_STOP_AFTER_SWAP'):
+                marker = Path(os.environ['SQA_TEST_STOP_AFTER_SWAP'])
+                marker.write_text('after swap\n', encoding='utf-8')
+                os._exit(9)
 
         print(json.dumps({'status': 'published', 'revision': args.expect_revision,
-                         'release': str(release), 'verdict': str(release_verdict),
+                         'release': str(release_content), 'verdict': str(release_verdict),
+                         'reused': reuse, 'no_op': already,
                          'manifest_sha256': report.get('manifest_sha256'), 'file_count': len(entries)}))
         return 0
     except OSError as exc:
-        if active is None:
-            if (published / name).exists() or (published / name).is_symlink():
-                if (published / name).is_symlink():
-                    (published / name).unlink(missing_ok=True)
-                else:
-                    shutil.rmtree(published / name, ignore_errors=True)
-        shutil.rmtree(staging, ignore_errors=True)
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+        tmp_link = published / f'.{name}.{args.expect_revision}.link'
+        if tmp_link.exists() or tmp_link.is_symlink():
+            tmp_link.unlink(missing_ok=True)
         return _refuse(published, name, f'publication interrupted: {exc}', None, 2, active)
     finally:
         lock.close()
