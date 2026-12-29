@@ -32,11 +32,12 @@ COMMAND_STOP_OPTIONS = {
     'python3': {'-c', '-m'},
     'bash': {'-c'},
     'sh': {'-c'},
-    'node': {'-e', '-r', '--eval', '--require'},
+    'node': set(),
     'deno': {'-e'},
     'bun': {'-e'},
 }
 COMMAND_VALUE_OPTIONS = {'-W', '-X', '-o'}
+COMMAND_NODE_VALUE_OPTIONS = {'node': {'-e', '--eval', '-r', '--require'}}
 GENERIC_SCRIPT_NAMES = {'script', 'utils', 'util', 'run', 'misc', 'tmp', 'temp'}
 GENERIC_FUNCTION_NAMES = {'process', 'handle', 'handle_data', 'check', 'run', 'execute', 'manage', 'helper', 'do'}
 XML_TAG_RE = re.compile(r'<[^>]*>')
@@ -304,6 +305,7 @@ def command_targets(text: str) -> Iterable[str]:
             if not tokens or tokens[0] not in COMMAND_INTERPRETERS:
                 continue
             stop_options = COMMAND_STOP_OPTIONS.get(tokens[0], set())
+            value_options = COMMAND_VALUE_OPTIONS | COMMAND_NODE_VALUE_OPTIONS.get(tokens[0], set())
             index = 1
             while index < len(tokens):
                 token = tokens[index]
@@ -314,7 +316,7 @@ def command_targets(text: str) -> Iterable[str]:
                     if token in stop_options:
                         index += 2
                         break
-                    if token in COMMAND_VALUE_OPTIONS:
+                    if token in value_options:
                         index += 2
                         continue
                     index += 1
