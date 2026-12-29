@@ -4,6 +4,7 @@ import argparse
 import ast
 import json
 import re
+import shlex
 import sys
 import tempfile
 from pathlib import Path
@@ -22,10 +23,20 @@ TOC_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\[([^\]]*)\]\(#([^)]+)\)')
 TOC_PLAIN_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(\S.*)$')
 LINK_RE = re.compile(r'\[([^\]]*)\]\(([^)]+)\)')
 INLINE_CODE_RE = re.compile(r'`([^`]*)`')
-COMMAND_PATH_RE = re.compile(r'^\s*(?P<interp>python3?|bash|sh|node|deno|bun)\s+(?P<target>\S+\.(?:py|sh|js|ts|mjs|cjs))\b')
 WINDOWS_DRIVE_RE = re.compile(r'^[A-Za-z]:[\\/]')
 FILE_EXTENSIONS = ('.md', '.py', '.sh', '.js', '.ts', '.json', '.yaml', '.yml', '.txt', '.toml', '.cfg', '.ini', '.css', '.html')
 SCRIPT_EXTENSIONS = ('.py', '.sh', '.bash', '.js', '.ts', '.mjs', '.cjs')
+COMMAND_INTERPRETERS = {'python', 'python3', 'bash', 'sh', 'node', 'deno', 'bun'}
+COMMAND_STOP_OPTIONS = {
+    'python': {'-c', '-m'},
+    'python3': {'-c', '-m'},
+    'bash': {'-c'},
+    'sh': {'-c'},
+    'node': {'-e', '-r', '--eval', '--require'},
+    'deno': {'-e'},
+    'bun': {'-e'},
+}
+COMMAND_VALUE_OPTIONS = {'-W', '-X', '-o'}
 GENERIC_SCRIPT_NAMES = {'script', 'utils', 'util', 'run', 'misc', 'tmp', 'temp'}
 GENERIC_FUNCTION_NAMES = {'process', 'handle', 'handle_data', 'check', 'run', 'execute', 'manage', 'helper', 'do'}
 XML_TAG_RE = re.compile(r'<[^>]*>')
@@ -100,13 +111,13 @@ def github_anchor(value: str) -> str:
     return slug.strip('-')
 
 
-def map_headings_to_slugs(headings: Iterable[str]) -> Dict[str, str]:
-    slugs: Dict[str, str] = {}
+def map_headings_to_slugs(headings: Iterable[str]) -> List[str]:
+    slugs: List[str] = []
     counts: Dict[str, int] = {}
     for heading in headings:
         base = github_anchor(heading)
         count = counts.get(base, 0)
-        slugs[heading] = base if count == 0 else f'{base}-{count + 1}'
+        slugs.append(base if count == 0 else f'{base}-{count + 1}')
         counts[base] = count + 1
     return slugs
 
@@ -220,18 +231,31 @@ def validate_table_of_contents(markdown_path: Path, skill_root: Path, findings: 
     if start is None or start > TOC_LINE_LIMIT:
         findings.add('S03', 'BLOCKER', 'fail', location, f'lines={len(lines)} toc_start={start} threshold={TOC_LINE_LIMIT}', 'A markdown file over 100 lines needs a TOC within the first 100 lines.', 'Add a TOC within the first 100 lines.', 'Re-run; expect S03 pass.')
         return
-    headings = [HEADING_RE.match(line).group(2) for line in lines if HEADING_RE.match(line)]
+    parsed_headings = []
+    for index, line in enumerate(lines):
+        match = HEADING_RE.match(line)
+        if match:
+            parsed_headings.append((index, match.group(2), match.group(1)))
+    headings = [heading for _index, heading, _level in parsed_headings]
     heading_slugs = map_headings_to_slugs(headings)
-    heading_values = list(heading_slugs.values())
-    heading_canonical = {canonical_anchor(slug) for slug in heading_values}
+    heading_canonical = {canonical_anchor(slug) for slug in heading_slugs}
     missing_entries = [entry for entry in entries if canonical_anchor(entry) not in heading_canonical]
-    h2_headings = [HEADING_RE.match(line).group(2) for line in lines if HEADING_RE.match(line) and HEADING_RE.match(line).group(1) == '##']
+    toc_line_indexes = {
+        index
+        for index, line in enumerate(lines[:TOC_LINE_LIMIT])
+        if TOC_HEADING_RE.match(line)
+    }
+    h2_pairs = [
+        (heading, slug)
+        for (line_index, heading, level), slug in zip(parsed_headings, heading_slugs)
+        if level == '##' and line_index not in toc_line_indexes
+    ]
     toc_canonical = {canonical_anchor(entry) for entry in entries}
-    missing_h2 = sorted(heading_slugs[heading] for heading in h2_headings if heading not in ('Table of Contents', 'Contents') and canonical_anchor(heading_slugs[heading]) not in toc_canonical)
+    missing_h2 = sorted(slug for _heading, slug in h2_pairs if canonical_anchor(slug) not in toc_canonical)
     if missing_entries or missing_h2:
         findings.add('S03', 'BLOCKER', 'fail', location, f'lines={len(lines)} toc_start={start} entries={len(entries)} missing_entries={missing_entries[:8]} missing_h2={missing_h2[:8]}', 'A long markdown file needs a complete, resolvable TOC covering every H2 heading, including duplicate headings distinctly.', 'Add the missing entries or correct the anchors and re-run.', 'Re-run; expect S03 pass.')
     else:
-        findings.add('S03', 'BLOCKER', 'pass', location, f'lines={len(lines)} toc_start={start} entries={len(entries)} h2={len(h2_headings)}', 'The TOC is within the first 100 lines and covers every H2 heading with resolvable anchors.', '', 'Re-run; expect S03 pass.')
+        findings.add('S03', 'BLOCKER', 'pass', location, f'lines={len(lines)} toc_start={start} entries={len(entries)} h2={len(h2_pairs)}', 'The TOC is within the first 100 lines and covers every H2 heading with resolvable anchors.', '', 'Re-run; expect S03 pass.')
 
 
 def looks_like_path(token: str) -> bool:
@@ -273,13 +297,32 @@ def iter_fenced_blocks(text: str) -> Iterable[str]:
 def command_targets(text: str) -> Iterable[str]:
     for block in iter_fenced_blocks(text):
         for line in block.splitlines():
-            match = COMMAND_PATH_RE.match(line)
-            if not match:
+            try:
+                tokens = shlex.split(line, comments=False, posix=True)
+            except ValueError:
                 continue
-            target = match.group('target')
-            if any(marker in target for marker in ('${', '<', '>', '...')) or target.startswith('-'):
+            if not tokens or tokens[0] not in COMMAND_INTERPRETERS:
                 continue
-            yield target
+            stop_options = COMMAND_STOP_OPTIONS.get(tokens[0], set())
+            index = 1
+            while index < len(tokens):
+                token = tokens[index]
+                if token == '--':
+                    index += 1
+                    continue
+                if token.startswith('-') and token != '-':
+                    if token in stop_options:
+                        index += 2
+                        break
+                    if token in COMMAND_VALUE_OPTIONS:
+                        index += 2
+                        continue
+                    index += 1
+                    continue
+                if token.endswith(SCRIPT_EXTENSIONS):
+                    yield token
+                    break
+                index += 1
 
 
 def validate_references(markdown_path: Path, skill_root: Path, findings: Findings) -> None:
@@ -295,13 +338,13 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
         cleaned = target.strip()
         if not cleaned or cleaned.startswith('#'):
             return
+        if is_windows_path(cleaned):
+            blockers.append(target)
+            return
         if ' ' in cleaned:
             cleaned = cleaned.split()[0]
         cleaned = cleaned.split('#', 1)[0]
         if not cleaned:
-            return
-        if is_windows_path(cleaned):
-            blockers.append(target)
             return
         if '..' in cleaned.split('/'):
             blockers.append(target)
@@ -332,7 +375,9 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
         line_text = text[line_start: line_end if line_end != -1 else len(text)]
         if line_text.lstrip().startswith(('- Boundaries:', '- Example:')):
             continue
-        if looks_like_path(token) and (token.endswith(FILE_EXTENSIONS) or token.startswith(('/', '~', '../', './', 'references/', 'scripts/', 'assets/', 'evals/'))):
+        if is_windows_path(token.split('#', 1)[0]) and token.split('#', 1)[0].endswith(FILE_EXTENSIONS):
+            resolve_reference(token)
+        elif looks_like_path(token) and (token.endswith(FILE_EXTENSIONS) or token.startswith(('/', '~', '../', './', 'references/', 'scripts/', 'assets/', 'evals/'))):
             resolve_reference(token)
     for target in command_targets(text):
         cleaned = target.split('#', 1)[0]
@@ -358,6 +403,16 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
         findings.add('S04', 'MAJOR', 'fail', location, f'checked={checked} unresolved={majors[:8]}', 'Required relative references and documented commands must resolve within the skill package.', 'Create the referenced file or correct the path, then re-run.', 'Re-run; expect S04 pass.')
     else:
         findings.add('S04', 'BLOCKER', 'pass', location, f'checked={checked}', 'References and documented command paths are package-relative and resolvable.', '', 'Re-run; expect S04 pass.')
+
+
+def normalize_link_target(target: str) -> str:
+    cleaned = target.strip()
+    if cleaned.startswith('<') and cleaned.endswith('>'):
+        cleaned = cleaned[1:-1]
+    cleaned = cleaned.split('#', 1)[0].split('?', 1)[0]
+    if cleaned.startswith('./'):
+        cleaned = cleaned[2:]
+    return cleaned
 
 
 def markdown_files(skill_root: Path) -> List[Path]:
@@ -438,6 +493,8 @@ def audit_reference_depth(skill_root: Path, findings: Findings) -> None:
         findings.add('S08', 'BLOCKER', 'not_applicable', 'references', 'references_dir_missing', 'Reference depth checks require a references directory.', 'No action; omit references or add them under references/.', 'Re-run; expect S08 not_applicable.')
         return
     skill_text = (skill_root / 'SKILL.md').read_text(encoding='utf-8')
+    linked_paths = {normalize_link_target(match.group(2)) for match in LINK_RE.finditer(skill_text)}
+    linked_paths.update(normalize_link_target(match.group(1)) for match in INLINE_CODE_RE.finditer(skill_text))
     s08_fail = False
     reference_count = 0
     for path in sorted(references.rglob('*.md')):
@@ -448,7 +505,7 @@ def audit_reference_depth(skill_root: Path, findings: Findings) -> None:
             s08_fail = True
             findings.add('S08', 'MAJOR', 'fail', relative, f'reference_depth={depth} path={relative}', 'References must stay one level deep under references/.', 'Move the file to references/ or link it from SKILL.md at one level.', 'Re-run; expect S08 pass.')
         elif depth == 1:
-            if f']({relative})' not in skill_text and f'`{relative}`' not in skill_text:
+            if relative not in linked_paths and normalize_link_target(relative) not in linked_paths:
                 s08_fail = True
                 findings.add('S08', 'ADVISORY', 'fail', relative, 'unlinked_reference=true', 'Every depth-1 reference should be linked from SKILL.md for progressive disclosure.', 'Add a link from SKILL.md or document why it is not loaded automatically.', 'Re-run; expect S08 pass.')
     for path in sorted(references.rglob('*.md')):
@@ -484,13 +541,21 @@ def resolve_evals_path(evals: Optional[Path], root: Path) -> Optional[Path]:
     if evals is None:
         return None
     candidate = (evals if evals.is_absolute() else root / evals).resolve()
-    if candidate.name == 'evals.yaml':
-        return root / 'evals.yaml'
-    if candidate.name == 'evals.yml':
-        return root / 'evals.yml'
-    if candidate.name == 'evals.json':
-        return root / 'evals.json'
+    allowed = {root / 'evals.yaml', root / 'evals.yml', root / 'evals.json'}
+    if candidate in allowed:
+        return candidate
     raise ValueError('evals file must be evals.yaml, evals.yml, or evals.json directly inside the skill root')
+
+
+def model_identifiers(models: Any) -> List[str]:
+    if not isinstance(models, list):
+        raise ValueError('models must be a list of model identifiers')
+    identifiers: List[str] = []
+    for model in models:
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError('models must contain non-empty model identifiers')
+        identifiers.append(model.strip())
+    return identifiers
 
 
 def audit_evals(findings: Findings, evals_path: Optional[Path]) -> None:
@@ -507,11 +572,14 @@ def audit_evals(findings: Findings, evals_path: Optional[Path]) -> None:
     if models is None:
         s09_fail = True
         findings.add('S09', 'ADVISORY', 'fail', 'evals', 'model_coverage_not_recorded', 'Model coverage was not recorded in the eval file.', 'Add a models list when recording evaluations.', 'Re-run; expect S09 pass.')
-    elif len(set(models)) < 3:
-        s09_fail = True
-        findings.add('S09', 'MAJOR', 'fail', 'evals', f'model_coverage={len(set(models))} limit=3', 'The planned model matrix should include at least three distinct models.', 'Record the models you plan to test, then re-run.', 'Re-run; expect S09 pass.')
-    if not s09_fail:
-        findings.add('S09', 'BLOCKER', 'pass', 'evals', f'cases={len(cases)} models={len(set(models))}', 'The eval file includes at least three cases and three distinct recorded models.', '', 'Re-run; expect S09 pass.')
+    else:
+        identifiers = model_identifiers(models)
+        distinct_models = len(set(identifiers))
+        if distinct_models < 3:
+            s09_fail = True
+            findings.add('S09', 'MAJOR', 'fail', 'evals', f'model_coverage={distinct_models} limit=3', 'The planned model matrix should include at least three distinct models.', 'Record the models you plan to test, then re-run.', 'Re-run; expect S09 pass.')
+        if not s09_fail:
+            findings.add('S09', 'BLOCKER', 'pass', 'evals', f'cases={len(cases)} models={distinct_models}', 'The eval file includes at least three cases and three distinct recorded models.', '', 'Re-run; expect S09 pass.')
 
 
 def build_fixture(lines: int, with_toc: bool = True, extra_heading: Optional[str] = None, toc_extra: Optional[str] = None, toc_style: str = 'link') -> str:

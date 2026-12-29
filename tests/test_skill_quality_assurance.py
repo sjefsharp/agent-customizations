@@ -165,6 +165,17 @@ class S03Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S03")["severity"], "BLOCKER")
 
+    def test_duplicate_h2_requires_first_entry_when_only_last_exists(self):
+        text = long_skill(["Setup", "Setup"], ["Setup", "Setup"], total_lines=120)
+        text = text.replace("- [Setup](#setup)\n- [Setup](#setup-2)", "- [Setup](#setup-2)")
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", text)
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(rule_status(report, "S03")["severity"], "BLOCKER")
+            self.assertIn("setup", rule_status(report, "S03")["evidence"])
+
     def test_nested_reference_requires_toc(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill(), {"references/sub/deep.md": "Deep.\n" + "\n".join(f"p{i}" for i in range(120)) + "\n"})
@@ -184,6 +195,16 @@ class S03Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, report)
             self.assertEqual(rule_status(report, "S03")["status"], "pass")
 
+    def test_contents_colon_heading_does_not_require_self_entry(self):
+        text = long_skill(["Body"], ["Body"])
+        text = text.replace("## Table of Contents", "## Contents:")
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", text)
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S03")["status"], "pass")
+
 
 class S04Tests(unittest.TestCase):
     def test_windows_path_is_blocker(self):
@@ -193,6 +214,54 @@ class S04Tests(unittest.TestCase):
             report = parse_report(result)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S04")["severity"], "BLOCKER")
+
+    def test_windows_inline_path_is_blocker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee `C:\\Users\\alice\\guide.md`.\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(rule_status(report, "S04")["severity"], "BLOCKER")
+
+    def test_fenced_option_before_missing_script_is_major(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython -B scripts/missing.py\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_fenced_quoted_missing_command_is_major(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython \"scripts/missing.py\"\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_fenced_value_option_before_missing_script_is_major(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython -W error scripts/missing.py\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_bash_flag_before_missing_script_is_major(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\nbash -e scripts/missing.sh\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_fenced_module_argument_is_not_a_script(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython -m pytest scripts/test_foo.py\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
 
     def test_fenced_missing_command_is_reported(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -315,6 +384,22 @@ class S08Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, report)
             self.assertEqual(rule_status(report, "S08")["status"], "pass")
 
+    def test_fragment_link_counts_as_linked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee [guide](references/guide.md#usage).\n", {"references/guide.md": "Guide.\n"})
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S08")["status"], "pass")
+
+    def test_dot_slash_link_counts_as_linked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee [guide](./references/guide.md).\n", {"references/guide.md": "Guide.\n"})
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S08")["status"], "pass")
+
 
 class S09Tests(unittest.TestCase):
     def test_evals_absent_is_not_applicable(self):
@@ -342,6 +427,41 @@ class S09Tests(unittest.TestCase):
             report = parse_report(result)
             self.assertEqual(result.returncode, 0, report)
             self.assertEqual(rule_status(report, "S09")["status"], "pass")
+
+    def test_string_models_is_exit_2(self):
+        evals = "models: haiku\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
+            result = run_validator(root, "--format", "json", "--evals", "evals.yaml")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("validator input failed", result.stdout)
+
+    def test_malformed_models_list_is_exit_2(self):
+        evals = "models:\n  - haiku\n  - name: sonnet\n    model: sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
+            result = run_validator(root, "--format", "json", "--evals", "evals.yaml")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("validator input failed", result.stdout)
+
+    def test_external_evals_with_accepted_basename_is_exit_2(self):
+        evals = "models:\n  - haiku\n  - sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
+            external = Path(folder) / "other" / "evals.yaml"
+            external.parent.mkdir(parents=True, exist_ok=True)
+            external.write_text("cases: []\n", encoding="utf-8")
+            result = run_validator(root, "--format", "json", "--evals", str(external))
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("validator input failed", result.stdout)
+
+    def test_relative_subdirectory_evals_path_is_exit_2(self):
+        evals = "models:\n  - haiku\n  - sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals, extra_files={"sub/evals.yaml": evals})
+            result = run_validator(root, "--format", "json", "--evals", "sub/evals.yaml")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("validator input failed", result.stdout)
 
     def test_missing_evals_file_is_exit_2(self):
         with tempfile.TemporaryDirectory() as folder:
