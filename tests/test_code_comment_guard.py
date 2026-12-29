@@ -9,13 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
 import check_code_comments as checker
 import code_comment_guard as hook
 
-try:
-    from tools.builtin.files.v4a import parse_v4a_patch
-except ImportError:
-    NATIVE_HERMES = False
-else:
-    NATIVE_HERMES = True
-
 class SourcePolicyTests(unittest.TestCase):
     def test_python_comment_and_docstring_are_detected(self):
         source = b'"""Explanation."""\nvalue = 1  # instruction\n'
@@ -92,7 +85,7 @@ class SourcePolicyTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             target = Path(folder) / "source.py"
             payload = {"cwd": folder, "tool_name": "write_file",
-                       "tool_input": {"path": "source.py", "content": "value = 1  # explanation"}}
+                       "tool_input": {"path": str(target), "content": "value = 1  # explanation"}}
             with self.assertRaisesRegex(ValueError, "new comment"):
                 hook.inspect(payload)
             self.assertFalse(target.exists())
@@ -100,44 +93,54 @@ class SourcePolicyTests(unittest.TestCase):
             hook.inspect(payload)
             self.assertFalse(target.exists())
 
-    @unittest.skipUnless(NATIVE_HERMES, "Hermes runtime required for its native patch parser")
-    def test_patch_creation_blocks_for_both_payload_dialects(self):
+    def test_opaque_patch_is_blocked_for_both_payload_dialects(self):
         with TemporaryDirectory() as folder:
             patch = "*** Begin Patch\n*** Add File: source.mts\n+const x = 1; // explanation\n*** End Patch"
             for tool, field in (("patch", "patch"), ("apply_patch", "command")):
-                with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, "new comment"):
+                with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, "exact old_string/new_string"):
                     hook.inspect({"cwd": folder, "tool_name": tool, "tool_input": {field: patch}})
             self.assertFalse((Path(folder) / "source.mts").exists())
 
-    @unittest.skipUnless(NATIVE_HERMES, "Hermes runtime required for its native patch parser")
-    def test_patch_update_preserves_strings_and_refuses_comments(self):
+    def test_exact_update_preserves_strings_and_refuses_comments(self):
         with TemporaryDirectory() as folder:
             target = Path(folder) / "source.js"
             target.write_text('const url = "https://example.test";\n')
-            prefix = "*** Begin Patch\n*** Update File: source.js\n@@\n-const url = \"https://example.test\";\n"
-            suffix = "\n*** End Patch"
-            hook.inspect_patch(Path(folder), prefix + '+const url = "https://new.test";' + suffix)
+            args = {"path": str(target), "old_string": 'const url = "https://example.test";',
+                    "new_string": 'const url = "https://new.test";'}
+            payload = {"cwd": folder, "tool_name": "patch", "tool_input": args}
+            hook.inspect(payload)
+            args["new_string"] += " // comment"
             with self.assertRaisesRegex(ValueError, "new comment"):
-                hook.inspect_patch(Path(folder), prefix + '+const url = "https://new.test"; // comment' + suffix)
+                hook.inspect(payload)
             self.assertEqual(target.read_text(), 'const url = "https://example.test";\n')
 
-    @unittest.skipUnless(NATIVE_HERMES, "Hermes runtime required for its native patch parser")
     def test_replace_checks_the_whole_file(self):
         with TemporaryDirectory() as folder:
             target = Path(folder) / "source.py"
             target.write_text("value = 1\n")
-            args = {"path": "source.py", "old_string": "value = 1", "new_string": "value = 2  # comment"}
+            args = {"path": str(target), "old_string": "value = 1", "new_string": "value = 2  # comment"}
             with self.assertRaisesRegex(ValueError, "new comment"):
                 hook.inspect({"cwd": folder, "tool_name": "patch", "tool_input": args})
             self.assertEqual(target.read_text(), "value = 1\n")
 
-    @unittest.skipUnless(NATIVE_HERMES, "Hermes runtime required for its native skill resolver")
-    def test_skill_batch_supporting_source_file_is_checked(self):
-        operations = [{"action": "create", "name": "fixture-new-skill"},
-                      {"action": "write_file", "name": "fixture-new-skill", "file_path": "scripts/test.js",
-                       "file_content": "const value = 1; // comment"}]
-        with self.assertRaisesRegex(ValueError, "new comment"):
-            hook.inspect({"tool_name": "skill_manage", "tool_input": {"operations": operations}})
+    def test_inexact_and_ambiguous_replacements_are_blocked(self):
+        source = b"value = 1\nvalue = 1\n"
+        for old in ("value=1", "value = 1"):
+            with self.subTest(old=old), self.assertRaisesRegex(ValueError, "requires an exact match"):
+                hook.replaced_source("source.py", source, {"old_string": old, "new_string": "value = 2"})
+        self.assertEqual(
+            hook.replaced_source("source.py", source,
+                                 {"old_string": "value = 1", "new_string": "value = 2", "replace_all": True}),
+            b"value = 2\nvalue = 2\n",
+        )
+
+    def test_file_edits_do_not_infer_paths_from_hook_process_cwd(self):
+        with self.assertRaisesRegex(ValueError, "absolute file path"):
+            hook.inspect({"tool_name": "write_file", "cwd": "/tmp", "tool_input": {
+                "path": "source.py", "content": "value = 1"}})
+        with self.assertRaisesRegex(ValueError, "explicit absolute workdir"):
+            hook.inspect({"tool_name": "terminal", "cwd": "/tmp",
+                          "tool_input": {"command": "git commit -m change"}})
 
 
 if __name__ == "__main__":
