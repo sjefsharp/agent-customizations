@@ -255,6 +255,31 @@ class S04Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 3)
             self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
 
+    def test_absolute_command_without_scripts_is_major(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython /usr/local/bin/tool.py\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_inline_fragment_reference_is_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee `missing.md#usage`.\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_inline_fragment_reference_to_existing_file_passes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee `references/guide.md#usage`.\n", {"references/guide.md": "Guide.\n"})
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
+            self.assertEqual(rule_status(report, "S08")["status"], "pass")
+
     def test_fenced_module_argument_is_not_a_script(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython -m pytest scripts/test_foo.py\n```\n")

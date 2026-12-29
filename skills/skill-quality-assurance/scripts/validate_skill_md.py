@@ -375,15 +375,20 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
         line_text = text[line_start: line_end if line_end != -1 else len(text)]
         if line_text.lstrip().startswith(('- Boundaries:', '- Example:')):
             continue
-        if is_windows_path(token.split('#', 1)[0]) and token.split('#', 1)[0].endswith(FILE_EXTENSIONS):
+        fragment_free = token.split('#', 1)[0]
+        if is_windows_path(fragment_free) and fragment_free.endswith(FILE_EXTENSIONS):
             resolve_reference(token)
-        elif looks_like_path(token) and (token.endswith(FILE_EXTENSIONS) or token.startswith(('/', '~', '../', './', 'references/', 'scripts/', 'assets/', 'evals/'))):
+        elif looks_like_path(fragment_free) and (fragment_free.endswith(FILE_EXTENSIONS) or fragment_free.startswith(('/', '~', '../', './', 'references/', 'scripts/', 'assets/', 'evals/'))):
             resolve_reference(token)
     for target in command_targets(text):
         cleaned = target.split('#', 1)[0]
         if not cleaned:
             continue
-        if is_windows_path(cleaned) or cleaned.startswith('/') or cleaned.startswith('~') or re.match(r'^[A-Za-z]:', cleaned):
+        if is_windows_path(cleaned):
+            blockers.append(target)
+            continue
+        if cleaned.startswith('/') or cleaned.startswith('~') or re.match(r'^[A-Za-z]:', cleaned):
+            majors.append(target)
             continue
         checked += 1
         candidate = (base / cleaned).resolve()
