@@ -1,13 +1,10 @@
 import json
-import os
 import re
 import shlex
-import sqlite3
 import stat
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 from check_code_comments import additions, source_language
 
@@ -31,12 +28,16 @@ def inspect_git(payload):
     if re.search(r"[;&|\n\r`$<>]", command):
         raise ValueError("Run git commit or push separately with an explicit workdir")
     words = shlex.split(command)
-    root = working_directory(payload)
+    root = args.get("workdir")
     if words[:2] == ["git", "-C"] and len(words) >= 4:
-        root = str(Path(root) / words[2])
+        location = Path(words[2])
+        if not location.is_absolute():
+            location = absolute_path(root, "Git writes require an explicit absolute workdir") / location
+        root = location
         words = ["git", *words[3:]]
     if len(words) < 2 or words[0] != "git" or words[1] not in ("commit", "push"):
         raise ValueError("Run git commit or push as a standalone command")
+    root = absolute_path(root, "Git writes require an explicit absolute workdir")
     root = run_git(str(root), "rev-parse", "--show-toplevel")
     if words[1] == "commit":
         options = words[2:]
@@ -66,25 +67,10 @@ def inspect_git(payload):
         raise ValueError("Source policy failed. " + (result.stderr.strip()[:3000] or "Verification unavailable"))
 
 
-def working_directory(payload):
-    extra = payload.get("extra") or {}
-    args = payload.get("tool_input") or {}
-    if args.get("workdir") or extra.get("cwd"):
-        return Path(args.get("workdir") or extra["cwd"])
-    home = os.environ.get("HERMES_HOME")
-    session_id = payload.get("session_id")
-    if home and session_id and payload.get("hook_event_name") == "pre_tool_call":
-        state = (Path(home) / "state.db").resolve()
-        if state.is_file():
-            with sqlite3.connect(state.as_uri() + "?mode=ro", uri=True, timeout=2) as connection:
-                row = connection.execute("select cwd from sessions where id = ?", (session_id,)).fetchone()
-            if row and row[0]:
-                return Path(row[0])
-    return Path(payload.get("cwd") or os.getcwd())
-
-
-def source_path(cwd, path):
-    return (cwd / Path(path).expanduser()).resolve()
+def absolute_path(path, reason):
+    if not path or not Path(path).is_absolute():
+        raise ValueError(reason)
+    return Path(path).resolve()
 
 
 def read_source(path):
@@ -107,124 +93,17 @@ def validate_source(path, before, after):
         raise ValueError("New code comments or docstrings are prohibited. Put explanations in Markdown.\n" + report)
 
 
-class PatchPreview:
-    def __init__(self, cwd):
-        self.cwd = cwd
-        self.files = {}
-
-    def read(self, path):
-        target = source_path(self.cwd, path)
-        return self.files[target] if target in self.files else read_source(target)
-
-    def read_file_raw(self, path):
-        raw = self.read(path)
-        if raw is None:
-            return SimpleNamespace(error="missing file", not_found=True)
-        return SimpleNamespace(error=None, content=raw.decode("utf-8"))
-
-    def write_file(self, path, content, pre_content=None):
-        target = source_path(self.cwd, path)
-        data = content.encode()
-        if source_language(str(target)):
-            validate_source(target, self.read(path), data)
-        self.files[target] = data
-        return SimpleNamespace(error=None)
-
-    def move(self, old, new):
-        old_path = source_path(self.cwd, old)
-        new_path = source_path(self.cwd, new)
-        raw = self.read(old)
-        if raw is None:
-            raise ValueError(f"{old_path}: move source missing")
-        if source_language(str(new_path)) and source_language(str(old_path)) != source_language(str(new_path)):
-            validate_source(new_path, None, raw)
-        self.files[new_path] = raw
-        self.files[old_path] = None
-
-
-def inspect_patch(cwd, patch_body):
-    from tools.builtin.files.v4a import OperationType, _apply_update, parse_v4a_patch
-
-    moves = {}
-    lines = []
-    current_path = None
-    for line in patch_body.splitlines():
-        if line.startswith("*** Update File: "):
-            current_path = line.removeprefix("*** Update File: ").strip()
-        elif line.startswith("*** Move to: "):
-            if current_path is None:
-                raise ValueError("Patch move requires a source file")
-            moves[current_path] = line.removeprefix("*** Move to: ").strip()
-            continue
-        lines.append(line)
-    operations, error = parse_v4a_patch("\n".join(lines))
-    if error or not operations:
-        raise ValueError("Patch cannot be verified: " + (error or "no file operations"))
-    preview = PatchPreview(cwd)
-    renamed = set(moves) | {operation.file_path for operation in operations if operation.new_path}
-    for operation in operations:
-        path = operation.file_path
-        target = source_path(cwd, path)
-        kind = operation.operation
-        if kind == OperationType.DELETE:
-            preview.files[target] = None
-        elif kind == OperationType.ADD:
-            data = "\n".join(line.content for hunk in operation.hunks for line in hunk.lines if line.prefix == "+").encode()
-            if source_language(str(target)):
-                validate_source(target, None, data)
-            preview.files[target] = data
-        elif kind == OperationType.MOVE:
-            preview.move(path, operation.new_path)
-        elif source_language(str(target)) or path in renamed:
-            result = _apply_update(operation, preview)
-            if not result.ok:
-                raise ValueError(f"{target}: patch cannot be verified")
-        if path in moves:
-            preview.move(path, moves[path])
-
-
 def replaced_source(path, before, args):
-    from tools.builtin.files.fuzzy import fuzzy_find_and_replace
-
     if before is None:
         raise ValueError(f"{path}: cannot verify a replacement in a missing file")
-    after, _, _, error = fuzzy_find_and_replace(
-        before.decode("utf-8"), args["old_string"], args["new_string"],
-        replace_all=args.get("replace_all", False), keep_line_endings=True,
-    )
-    if error:
-        raise ValueError(f"{path}: replacement cannot be verified")
-    return after.encode()
-
-
-def inspect_skill_files(args):
-    from tools.skill_manager_tool import _find_skill, _resolve_supporting_file
-
-    staged = {}
-    for operation in args.get("operations") or [args]:
-        path = operation.get("file_path")
-        action = operation.get("action")
-        if not path or not source_language(path) or action not in {"write_file", "patch", "remove_file"}:
-            continue
-        name = operation.get("name") or args.get("name")
-        key = (name, path)
-        before = None
-        if key in staged:
-            before = staged[key]
-        else:
-            match = _find_skill(name) if name else None
-            if match:
-                target, error = _resolve_supporting_file(Path(match["path"]), path)
-                if error:
-                    raise ValueError(f"{path}: cannot resolve skill source file")
-                before = read_source(target)
-        if action == "remove_file":
-            staged[key] = None
-            continue
-        after = (operation["file_content"].encode() if action == "write_file"
-                 else replaced_source(path, before, operation))
-        validate_source(path, before, after)
-        staged[key] = after
+    original = before.decode("utf-8")
+    old, new = args["old_string"], args["new_string"]
+    if not old or "\r" in original or original.startswith("\ufeff"):
+        raise ValueError(f"{path}: use a full-file write for this edit")
+    first = original.find(old)
+    if first < 0 or (not args.get("replace_all") and original.find(old, first + 1) >= 0):
+        raise ValueError(f"{path}: replacement requires an exact match; re-read the file and supply exact text")
+    return original.replace(old, new, -1 if args.get("replace_all") else 1).encode()
 
 
 def inspect(payload):
@@ -233,20 +112,15 @@ def inspect(payload):
     if tool in {"terminal", "execute_code", "Bash"}:
         inspect_git(payload)
         return
-    if tool == "skill_manage":
-        inspect_skill_files(args)
-        return
     if tool not in {"write_file", "patch", "apply_patch", "edit_file"}:
         return
-    cwd = working_directory(payload)
     patch_body = args.get("patch") or (args.get("command") if tool == "apply_patch" else None)
     if patch_body:
-        inspect_patch(cwd, patch_body)
-        return
+        raise ValueError("Use an exact old_string/new_string edit or a full-file write so the source can be checked")
     path = args.get("path") or args.get("file_path")
     if not path:
         raise ValueError("File edit has no path to verify")
-    target = source_path(cwd, path)
+    target = absolute_path(path, "Use an absolute file path so the hook can check the same source file as Hermes")
     if not source_language(str(target)):
         return
     before = read_source(target)

@@ -4,43 +4,88 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import ModuleType
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
 
 
 class SkillTargetTests(unittest.TestCase):
-    def test_file_creation_cannot_add_profile_local_customizations(self):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
         hook = Path(__file__).resolve().parents[1] / "hooks" / "repository_workflow_guard.py"
-        with TemporaryDirectory() as folder:
-            with patch.dict(os.environ, {"HERMES_HOME": folder, "HERMES_WORKFLOW_REPOSITORY": folder,
-                                         "HERMES_WORKFLOW_ORIGIN": "example/customizations",
-                                         "HERMES_WORKFLOW_AUTHOR_SKILLS": "1"}):
-                guard = runpy.run_path(str(hook))["pre_tool"]
-            for path in ("skills/new-skill/SKILL.md", "hooks/new_hook.py"):
-                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "linked feature worktree"):
-                    guard({"tool_name": "write_file", "cwd": folder, "tool_input": {"path": path}})
+        with patch.dict(os.environ, {"HERMES_HOME": str(self.root), "HERMES_WORKFLOW_REPOSITORY": str(self.root),
+                                     "HERMES_WORKFLOW_ORIGIN": "example/customizations",
+                                     "HERMES_WORKFLOW_AUTHOR_SKILLS": "1"}):
+            self.guard = runpy.run_path(str(hook))
 
-    def test_existing_skill_must_resolve_inside_selected_worktree(self):
-        hook = Path(__file__).resolve().parents[1] / "hooks" / "repository_workflow_guard.py"
-        with TemporaryDirectory() as folder:
-            root = Path(folder)
-            worktree = root / "worktrees" / "task"
-            builtins = ModuleType("tools.skill_manager_tool")
-            builtins._resolve_skill_dir = lambda name, category: worktree / "skills" / (category or "") / name
-            with patch.dict(os.environ, {"HERMES_HOME": folder, "HERMES_WORKFLOW_REPOSITORY": folder,
-                                         "HERMES_WORKFLOW_ORIGIN": "example/customizations"}):
-                guard = runpy.run_path(str(hook))["verify_skill_targets"]
-            with patch.dict(sys.modules, {"tools.skill_manager_tool": builtins}):
-                builtins._find_skill = lambda name: {"path": root / "approved" / "skills" / name}
-                with self.assertRaisesRegex(ValueError, "must be written"):
-                    guard({"action": "patch", "name": "example"}, worktree)
-                builtins._find_skill = lambda name: {"path": worktree / "skills" / "architecture" / name}
-                guard({"action": "patch", "name": "example"}, worktree)
-                builtins._find_skill = lambda name: None
-                guard({"operations": [{"action": "create", "name": "new-skill", "category": "architecture"},
-                                      {"action": "write_file", "name": "new-skill"}]}, worktree)
-                with self.assertRaisesRegex(ValueError, "must be written"):
-                    guard({"action": "create", "name": "example", "category": "../hooks"}, worktree)
+    def test_file_creation_cannot_add_profile_local_customizations(self):
+        for path in ("skills/new-skill/SKILL.md", "hooks/new_hook.py"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "linked feature worktree"):
+                self.guard["pre_tool"]({"tool_name": "write_file", "cwd": str(self.root),
+                                        "tool_input": {"path": str(self.root / path)}})
+
+    def test_create_checks_draft_and_target_without_writing(self):
+        check = self.guard["verify_skill_targets"]
+        create = {"action": "create", "name": "example-skill", "category": "architecture",
+                  "content": "---\nname: example-skill\ndescription: Use when testing verified skills.\n---\n\n# Example skill\n"}
+        check(create, self.root)
+        self.assertFalse((self.root / "skills/architecture/example-skill").exists())
+        with self.assertRaisesRegex(ValueError, "S01"):
+            check(dict(create, content="# Missing frontmatter"), self.root)
+        with self.assertRaisesRegex(ValueError, "without symlinked paths"):
+            check(dict(create, category="../hooks"), self.root)
+        with self.assertRaisesRegex(ValueError, "more than once"):
+            check({"operations": [create, create]}, self.root)
+        destination = self.root / "skills/architecture/example-skill"
+        destination.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "requires a new package"):
+            check(create, self.root)
+
+    def test_existing_skill_edits_are_routed_to_worktree_file_tools(self):
+        check = self.guard["verify_skill_targets"]
+        for operation in ({"action": "patch", "name": "existing-skill"},
+                          {"action": "write_file", "name": "existing-skill", "file_path": "scripts/main.py"}):
+            with self.subTest(operation=operation), self.assertRaisesRegex(ValueError, "worktree file tools"):
+                check(operation, self.root)
+
+    def test_non_authoring_profiles_block_skill_mutations(self):
+        guard = self.guard["pre_tool"]
+        operation = {"action": "write_file", "name": "external-skill", "file_path": "scripts/source.py",
+                     "file_content": "value = 1  # prohibited"}
+        with patch.dict(guard.__globals__, {"AUTHOR_SKILLS": False}):
+            with self.assertRaisesRegex(ValueError, "disabled for this profile"):
+                guard({"tool_name": "skill_manage", "tool_input": operation})
+
+    def test_stash_and_autostash_are_blocked_for_terminal_and_code_execution(self):
+        for name, args in (
+            ("terminal", {"command": "git -C /tmp stash list"}),
+            ("terminal", {"command": "git pull --autostash"}),
+            ("execute_code", {"code": "terminal(command='git stash push')"}),
+        ):
+            with self.subTest(name=name, args=args), self.assertRaisesRegex(ValueError, "stash and autostash"):
+                self.guard["pre_tool"]({"tool_name": name, "cwd": str(self.root), "tool_input": args})
+
+    def test_audit_records_only_created_packages(self):
+        target = self.root / "skills/example-skill"
+        target.mkdir(parents=True)
+        (target / "SKILL.md").write_text("# Missing frontmatter", encoding="utf-8")
+        payload = {"tool_name": "skill_manage", "tool_input": {"action": "create", "name": target.name},
+                   "extra": {"result": '{"success": true, "staged": true}'}}
+        observer = self.guard["post_tool"]
+        log = self.root / "logs/skill-creation-audit.jsonl"
+        observer(payload)
+        self.assertFalse(log.exists())
+        payload["extra"]["result"] = '{"success": true}'
+        with patch.dict(observer.__globals__, {"selected_skill_worktree": lambda: self.root}):
+            observer(payload)
+        self.assertIn('"passed": false', log.read_text())
+
+    def test_audit_requires_a_full_base_commit(self):
+        for base in ("main", "--output=audit.txt"):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, "full Git base revision"):
+                self.guard["added_skill_paths"](self.root, base)
 
 
 if __name__ == "__main__":
