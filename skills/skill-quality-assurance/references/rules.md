@@ -1,6 +1,6 @@
 # Rule catalogue — skill-quality-assurance
 
-This reference is the authority for the structural rules S01–S09. It covers this skill only. Script naming conformance is enforced by S06; command/reference integrity by S07; reference depth/links by S08; and optional evaluation metadata by S09.
+This reference is the authority for the structural rules S06–S09. It covers this skill only; S01–S05 are summarized in SKILL.md section 4, not duplicated here. Script naming conformance is enforced by S06; command/reference integrity by S07; reference depth/links by S08; and optional evaluation metadata by S09.
 
 Authority: Agent Skills specification and best practices, Claude Code skill authoring best practices, and platform guidance on scripts. The rules are structural; they do not validate domain semantics or approve a skill.
 
@@ -107,7 +107,7 @@ Counting conventions:
 
 ## S05 Boundary self-test
 
-- Check: the script's embedded boundary fixtures produce the expected S01–S09 statuses; the suite has 27 cases.
+- Check: the script's embedded boundary fixtures produce the expected S01–S09 statuses; the suite has 28 cases.
 - Severity: BLOCKER when --self-test is used.
 - Algorithm: run each fixture through evaluate_skill, compare the expected rule/status, include per-case details, and aggregate pass/fail.
 - Boundaries: each fixture case; missing fixture; unexpected status; self-test with --skip-scripts or --evals.

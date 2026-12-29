@@ -832,6 +832,27 @@ class ManifestTests(unittest.TestCase):
                 (rule, status, severity, exit_code),
             )
 
+    def test_self_test_case_count_matches_docs(self):
+        skill_root = REPO / "skills/skill-quality-assurance"
+        result = run_validator(skill_root, "--self-test", "--format", "json")
+        report = parse_report(result)
+        self.assertEqual(result.returncode, 0, report)
+        s05 = rule_status(report, "S05")
+        self.assertEqual(s05["status"], "pass")
+        self.assertEqual(len(s05["cases"]), 28)
+        docs = "\n".join(
+            (skill_root / name).read_text(encoding="utf-8")
+            for name in (
+                "SKILL.md",
+                "scripts/README.md",
+                "references/rules.md",
+                "references/output-examples.md",
+                "evals/rubric.md",
+            )
+        )
+        for phrase in ("28 cases", "28 boundary", "cases=28", "suite has 28 cases"):
+            self.assertIn(phrase, docs)
+
 
 if __name__ == "__main__":
     unittest.main()

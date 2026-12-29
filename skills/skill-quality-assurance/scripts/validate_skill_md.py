@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-VALIDATOR_VERSION = '2.0.0'
+VALIDATOR_VERSION = '2.0.1'
 SCHEMA_VERSION = 'skill-md-validation/2'
 MAX_SKILL_LINES = 500
 MAX_SKILL_TOKENS = 5000
