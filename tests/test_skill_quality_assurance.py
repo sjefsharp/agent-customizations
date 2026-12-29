@@ -345,6 +345,36 @@ class S04Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S04")["severity"], "BLOCKER")
 
+    def test_inline_path_outside_allowlist_is_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee `data/missing.csv`.\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
+    def test_inline_path_outside_allowlist_passes_when_exists(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee `templates/report.j2`.\n", {"templates/report.j2": "Hello.\n"})
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
+
+    def test_symlinked_reference_file_outside_is_blocker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\nSee [guide](references/guide.md).\n")
+            outside = Path(folder) / "outside"
+            outside.mkdir()
+            (outside / "guide.md").write_text("Guide.\n", encoding="utf-8")
+            (root / "references").mkdir()
+            (root / "references" / "guide.md").symlink_to(outside / "guide.md")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(rule_status(report, "S04")["severity"], "BLOCKER")
+            self.assertTrue(any("escape=" in item["evidence"] for item in report["results"] if item["rule"] == "S04"))
+
 
 class S06Tests(unittest.TestCase):
     def test_generic_script_name_is_major(self):

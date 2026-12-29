@@ -270,6 +270,13 @@ def looks_like_path(token: str) -> bool:
     return '/' in value or value.endswith(FILE_EXTENSIONS)
 
 
+def looks_like_file_reference(token: str) -> bool:
+    if not looks_like_path(token):
+        return False
+    final = token.rstrip('/').rsplit('/', 1)[-1]
+    return bool(final) and not final.isdigit()
+
+
 def is_windows_path(value: str) -> bool:
     if '\\' not in value:
         return False
@@ -380,7 +387,7 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
         fragment_free = token.split('#', 1)[0]
         if is_windows_path(fragment_free) and fragment_free.endswith(FILE_EXTENSIONS):
             resolve_reference(token)
-        elif looks_like_path(fragment_free) and (fragment_free.endswith(FILE_EXTENSIONS) or fragment_free.startswith(('/', '~', '../', './', 'references/', 'scripts/', 'assets/', 'evals/'))):
+        elif looks_like_file_reference(fragment_free):
             resolve_reference(token)
     for target in command_targets(text):
         cleaned = target.split('#', 1)[0]
@@ -720,12 +727,11 @@ def _report(skill_root: Path, results: List[Dict[str, Any]], include_root: bool,
 
 
 def validate_symlink_safety(markdown_path: Path, skill_root: Path, findings: Findings) -> bool:
-    if not markdown_path.is_symlink():
-        return False
+    root = skill_root.resolve()
     try:
-        markdown_path.resolve().relative_to(skill_root.resolve())
+        markdown_path.resolve().relative_to(root)
     except ValueError:
-        findings.add('S04', 'BLOCKER', 'fail', markdown_path.relative_to(skill_root).as_posix(), f'symlink_escape={markdown_path.resolve()}', 'Reference files must resolve inside the skill root.', 'Replace the symlink with a regular file inside the skill or remove it.', 'Re-run; expect S04 pass.')
+        findings.add('S04', 'BLOCKER', 'fail', markdown_path.relative_to(skill_root).as_posix(), f'escape={markdown_path.resolve()}', 'Reference files must resolve inside the skill root.', 'Replace the symlink with a regular file inside the skill or remove it.', 'Re-run; expect S04 pass.')
         return True
     return False
 
