@@ -245,6 +245,14 @@ class S04Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S04")["severity"], "BLOCKER")
 
+    def test_indented_fenced_missing_command_is_major(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n  ```bash\n  python scripts/missing.py\n  ```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
+
     def test_fenced_option_before_missing_script_is_major(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython -B scripts/missing.py\n```\n")

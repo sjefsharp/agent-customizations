@@ -22,6 +22,8 @@ HEADING_RE = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
 TOC_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\[([^\]]*)\]\(#([^)]+)\)')
 TOC_PLAIN_ENTRY_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(\S.*)$')
 LINK_RE = re.compile(r'\[([^\]]*)\]\(([^)]+)\)')
+FENCE_OPEN_RE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+FENCE_CLOSE_RE = re.compile(r'^ {0,3}(`{3,}|~{3,})\s*$')
 INLINE_CODE_RE = re.compile(r'`([^`]*)`')
 WINDOWS_DRIVE_RE = re.compile(r'^[A-Za-z]:[\\/]')
 FILE_EXTENSIONS = ('.md', '.py', '.sh', '.js', '.ts', '.json', '.yaml', '.yml', '.txt', '.toml', '.cfg', '.ini', '.css', '.html')
@@ -293,16 +295,19 @@ def iter_fenced_blocks(text: str) -> Iterable[str]:
     fence: Optional[str] = None
     buffer: List[str] = []
     for line in text.splitlines():
-        if fence is None and (line.startswith('```') or line.startswith('~~~')):
-            fence = line[:3]
-            buffer = []
-            continue
-        if fence is not None and (line.startswith(fence) or line.startswith('~~~')):
-            yield '\n'.join(buffer)
-            fence = None
-            buffer = []
-            continue
-        if fence is not None:
+        if fence is None:
+            opening = FENCE_OPEN_RE.match(line)
+            if opening:
+                fence = opening.group(1)
+                buffer = []
+                continue
+        else:
+            closing = FENCE_CLOSE_RE.match(line)
+            if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
+                yield '\n'.join(buffer)
+                fence = None
+                buffer = []
+                continue
             buffer.append(line)
 
 
