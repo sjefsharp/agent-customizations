@@ -1,0 +1,54 @@
+skills: [skill-quality-assurance]
+models:
+  - haiku
+  - sonnet
+  - opus
+cases:
+  - id: C1
+    query: Validate a skill whose SKILL.md is 101 lines and omits one H2 from its table of contents.
+    files: []
+    expected_behavior:
+      - "S03 fails with a missing TOC entry or missing H2."
+      - "The verdict names the rule and location, and the exit code follows the selected fail-on policy."
+  - id: C2
+    query: Validate a skill whose frontmatter description contains an XML tag or whose name is reserved or vague.
+    files: []
+    expected_behavior:
+      - "S01 fails as BLOCKER for XML/reserved names and MINOR for vague names or a missing trigger."
+      - "The finding gives the exact remediation and a re-run verification."
+  - id: C3
+    query: Validate a skill with a Windows path, a broken fenced command, or a symlink escape under references/.
+    files: []
+    expected_behavior:
+      - "S04 fails as BLOCKER for Windows/absolute/home/symlink escapes and MAJOR for unresolved relative paths or missing documented commands."
+      - "The report distinguishes the severity and does not silently downgrade a blocker."
+  - id: C4
+    query: Validate a skill containing scripts/utils.py or a function named process().
+    files: []
+    expected_behavior:
+      - "S06 fails as MAJOR for the generic script stem or generic function name."
+      - "The finding names the file/function and suggests a semantic replacement."
+  - id: C5
+    query: Validate a skill with an unreferenced scripts/internal_helper.py or a fenced absolute command path.
+    files: []
+    expected_behavior:
+      - "S07 reports the unreferenced script as ADVISORY and the absolute command path as MAJOR."
+      - "The advisory is visible in the summary and does not disappear under a strict-major-only gate unless configured."
+  - id: C6
+    query: Validate a skill with a nested references/sub/deep.md, an unlinked depth-1 reference, or a reference-to-reference link.
+    files: []
+    expected_behavior:
+      - "S08 fails as MAJOR for nested/cross-reference links and reports an unlinked depth-1 reference as ADVISORY."
+      - "The report distinguishes the severities and gives a fix for each."
+  - id: C7
+    query: Validate a skill with two evaluation cases or with an evals file that records fewer than three models.
+    files: []
+    expected_behavior:
+      - "S09 fails as MAJOR for fewer than three cases or fewer than three recorded models."
+      - "Missing models is reported as ADVISORY; absence of --evals is not_applicable, never PASS."
+  - id: C8
+    query: Validate a clean archive/copy of the skill from its real directory name with --self-test --strict-major and compare two copies' JSON output.
+    files: []
+    expected_behavior:
+      - "The clean-room run exits 0 with S01-S09 pass/not_applicable and no new or modified files."
+      - "The two JSON outputs are byte-identical; no absolute root is present by default."

@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 REPO = Path(__file__).resolve().parents[1]
 VALIDATOR = REPO / "skills/skill-quality-assurance/scripts/validate_skill_md.py"
 
@@ -337,6 +339,25 @@ class S09Tests(unittest.TestCase):
             result = run_validator(root, "--format", "json", "--evals", "missing.yaml")
             self.assertEqual(result.returncode, 2)
             self.assertIn("validator input failed", result.stdout)
+
+
+class EvalSuiteTests(unittest.TestCase):
+    def test_skill_eval_suite_has_eight_cases_and_three_models(self):
+        suite = yaml.safe_load((REPO / "skills/skill-quality-assurance/evals.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(len(suite["cases"]), 8)
+        self.assertEqual(len(set(suite["models"])), 3)
+        self.assertIn("haiku", suite["models"])
+        self.assertIn("sonnet", suite["models"])
+        self.assertIn("opus", suite["models"])
+        self.assertTrue((REPO / "skills/skill-quality-assurance/evals/rubric.md").is_file())
+
+    def test_skill_eval_suite_passes_s09(self):
+        root = REPO / "skills/skill-quality-assurance"
+        result = run_validator(root, "--evals", "evals.yaml", "--format", "json")
+        report = parse_report(result)
+        self.assertEqual(result.returncode, 0, report)
+        self.assertEqual(rule_status(report, "S09")["status"], "pass")
+        self.assertEqual(report["summary"]["blockers"], 0, report["summary"])
 
 
 class OutputTests(unittest.TestCase):

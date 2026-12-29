@@ -19,6 +19,8 @@ Run from the skill directory or pass an absolute/relative skill path. The packag
 
 `--fail-on any` (default) maps blocker 1, strict-major 1, and other failures 3. `--strict-major` is an alias for `--fail-on major`. `--fail-on none` returns 0 even with findings; use it for informational runs. `--skip-scripts` makes S06/S07 not_applicable. `--evals <path>` makes S09 applicable; the eval file must resolve inside the skill root, otherwise the CLI exits 2 as an input error. `--include-root` adds a non-portable absolute `root` for debugging; omit it for portable output.
 
+The project's evaluation suite is `evals.yaml` (8 cases; models `haiku`, `sonnet`, `opus`) with grading guidance in `evals/rubric.md`. Run `--evals evals.yaml` to exercise S09 metadata; S09 is not_applicable without `--evals`, never PASS. The suite is not a default structural gate for every skill.
+
 ## JSON contract
 
 Schema: `skill-md-validation/2`. Default JSON includes `schema_version`, `validator_version`, `root_name`, `results`, `summary` (including `advisories`), `ok`, and `exit_code`. It omits absolute `root`; locations are relative to the skill root. `--include-root` adds it for debugging only.

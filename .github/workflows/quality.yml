@@ -50,6 +50,20 @@ jobs:
           print('qa-self-audit-ok', report['summary'])
           PY
 
+      - name: Check QA evaluation suite
+        run: |
+          python -B skills/skill-quality-assurance/scripts/validate_skill_md.py \
+            --skill skills/skill-quality-assurance --evals evals.yaml --format json > /tmp/qa-evals.json
+          python - <<'PY'
+          import json
+          report = json.load(open('/tmp/qa-evals.json'))
+          assert report['exit_code'] == 0, report
+          assert report['summary']['blockers'] == 0, report['summary']
+          s09 = next(item for item in report['results'] if item['rule'] == 'S09')
+          assert s09['status'] == 'pass', s09
+          print('qa-eval-suite-ok', report['summary'])
+          PY
+
       - name: Check clean-room and determinism
         run: |
           set -euo pipefail
