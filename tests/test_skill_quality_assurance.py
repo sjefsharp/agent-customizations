@@ -165,6 +165,16 @@ class S03Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S03")["severity"], "BLOCKER")
 
+    def test_duplicate_plain_toc_entries_get_distinct_slugs(self):
+        text = long_skill(["Setup", "Setup", "Body"], ["Setup", "Setup", "Body"], total_lines=120)
+        text = text.replace("- [Setup](#setup)\n- [Setup](#setup-2)", "- Setup\n- Setup")
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", text)
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S03")["status"], "pass")
+
     def test_duplicate_h2_requires_first_entry_when_only_last_exists(self):
         text = long_skill(["Setup", "Setup"], ["Setup", "Setup"], total_lines=120)
         text = text.replace("- [Setup](#setup)\n- [Setup](#setup-2)", "- [Setup](#setup-2)")
@@ -175,6 +185,18 @@ class S03Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S03")["severity"], "BLOCKER")
             self.assertIn("setup", rule_status(report, "S03")["evidence"])
+
+    def test_same_document_link_does_not_fail_s08(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                base_skill() + "\nSee [guide](references/guide.md).\n",
+                {"references/guide.md": "# Guide\n\n## Usage\n\nSee [Usage](guide.md#usage).\n"},
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S08")["status"], "pass")
 
     def test_nested_reference_requires_toc(self):
         with tempfile.TemporaryDirectory() as folder:

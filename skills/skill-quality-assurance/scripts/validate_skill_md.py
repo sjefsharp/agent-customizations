@@ -204,6 +204,7 @@ def extract_table_of_contents(lines: Sequence[str]) -> Tuple[Optional[int], List
     if start is None:
         return None, []
     entries: List[str] = []
+    plain_counts: Dict[str, int] = {}
     for line in lines[start + 1:]:
         if line.startswith('#'):
             break
@@ -213,7 +214,10 @@ def extract_table_of_contents(lines: Sequence[str]) -> Tuple[Optional[int], List
             continue
         plain = TOC_PLAIN_ENTRY_RE.match(line)
         if plain:
-            entries.append(github_anchor(plain.group(1)))
+            base = github_anchor(plain.group(1))
+            count = plain_counts.get(base, 0)
+            entries.append(base if count == 0 else f'{base}-{count + 1}')
+            plain_counts[base] = count + 1
             continue
         if not line.strip():
             continue
@@ -533,7 +537,7 @@ def audit_reference_depth(skill_root: Path, findings: Findings) -> None:
                 candidate.relative_to(skill_root.resolve())
             except ValueError:
                 continue
-            if candidate.is_file() and candidate.suffix == '.md':
+            if candidate.is_file() and candidate.suffix == '.md' and candidate != path.resolve():
                 s08_fail = True
                 findings.add('S08', 'MAJOR', 'fail', path.relative_to(skill_root).as_posix(), f'cross_reference_link={candidate.relative_to(skill_root).as_posix()}', 'References should not link to other reference files.', 'Move the target to one level or replace the link with a pointer in SKILL.md.', 'Re-run; expect S08 pass.')
     if not s08_fail:
