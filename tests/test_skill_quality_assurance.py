@@ -341,6 +341,22 @@ class S04Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 3)
             self.assertEqual(rule_status(report, "S04")["severity"], "MAJOR")
 
+    def test_node_eval_argument_is_not_treated_as_script(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + '\n```bash\nnode -e "console.log(process.argv.slice(1))" scripts/missing.js\n```\n')
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
+
+    def test_node_eval_long_option_argument_is_not_treated_as_script(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + '\n```bash\nnode --eval "console.log(process.argv.slice(1))" scripts/missing.js\n```\n')
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
+
     def test_node_require_before_missing_script_is_major(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\nnode --require fs scripts/missing.js\n```\n")

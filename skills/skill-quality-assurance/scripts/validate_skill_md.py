@@ -34,12 +34,12 @@ COMMAND_STOP_OPTIONS = {
     'python3': {'-c', '-m'},
     'bash': {'-c'},
     'sh': {'-c'},
-    'node': set(),
+    'node': {'-e', '--eval'},
     'deno': {'-e'},
     'bun': {'-e'},
 }
 COMMAND_VALUE_OPTIONS = {'-W', '-X', '-o'}
-COMMAND_NODE_VALUE_OPTIONS = {'node': {'-e', '--eval', '-r', '--require'}}
+COMMAND_NODE_VALUE_OPTIONS = {'node': {'-r', '--require'}}
 GENERIC_SCRIPT_NAMES = {'script', 'utils', 'util', 'run', 'misc', 'tmp', 'temp'}
 GENERIC_FUNCTION_NAMES = {'process', 'handle', 'handle_data', 'check', 'run', 'execute', 'manage', 'helper', 'do'}
 XML_TAG_RE = re.compile(r'<[^>]*>')
