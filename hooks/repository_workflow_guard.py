@@ -341,7 +341,9 @@ def pre_verify(payload):
     pr = None
     local_worktrees = {root for root in checkouts - {None, REPO} if root.parent == MANAGED_WORKTREES}
     for root in sorted(local_worktrees):
-        created = added_skill_paths(root, TRACKING_REF, include_untracked=True)
+        base = git(root, "rev-parse", "--verify", TRACKING_REF)
+        base.check_returncode()
+        created = added_skill_paths(root, base.stdout.strip(), include_untracked=True)
         touched = [skill for skill in created if any(path.resolve().is_relative_to(root / skill) for path in paths)]
         issues = list(check_packages(root, touched))
         if issues:

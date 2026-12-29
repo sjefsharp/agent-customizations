@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -38,8 +39,11 @@ def check_draft(name, content):
 
 
 def added_skill_paths(repo, base, *, include_untracked=False):
+    if not re.fullmatch(r"[a-f0-9]{40}", base):
+        raise ValueError("Skill audit requires a full Git base revision.")
     files = subprocess.check_output(
-        ["git", "-C", str(repo), "diff", "--no-renames", "--diff-filter=A", "--name-only", "-z", base, "--", "skills"],
+        ["git", "-C", str(repo), "diff", "--no-renames", "--diff-filter=A", "--name-only", "-z",
+         "--end-of-options", base, "--", "skills"],
         text=True, timeout=10,
     )
     if include_untracked:

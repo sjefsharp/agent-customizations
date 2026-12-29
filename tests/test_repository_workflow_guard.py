@@ -74,6 +74,11 @@ class SkillTargetTests(unittest.TestCase):
             observer(payload)
         self.assertIn('"passed": false', log.read_text())
 
+    def test_audit_requires_a_full_base_commit(self):
+        for base in ("main", "--output=audit.txt"):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, "full Git base revision"):
+                self.guard["added_skill_paths"](self.root, base)
+
 
 if __name__ == "__main__":
     unittest.main()
