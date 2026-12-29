@@ -107,14 +107,15 @@ class S01Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(
                 Path(folder) / "fixture-skill",
-                "---\\nname: fixture-skill\\n"
-                'description: Use when x < y and <extract> text.\\n'
-                "---\\n\\nBody.\\n",
+                "---\nname: fixture-skill\n"
+                "description: Use when x < y and <extract> text.\n"
+                "---\n\nBody.\n",
             )
             result = run_validator(root, "--format", "json")
             report = parse_report(result)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S01")["severity"], "BLOCKER")
+            self.assertIn("description_xml_tag=true", result.stdout)
 
     def test_comparison_text_is_not_treated_as_xml(self):
         with tempfile.TemporaryDirectory() as folder:
