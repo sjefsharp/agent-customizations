@@ -333,6 +333,25 @@ class S04Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, report)
             self.assertEqual(rule_status(report, "S04")["status"], "pass")
 
+    def test_python_stdin_argument_is_not_treated_as_script(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython - scripts/output.py <<'PY'\nprint(1)\nPY\n```\n")
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
+
+    def test_numeric_comparison_in_description_passes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                '---\nname: fixture-skill\ndescription: "Use when checking numeric constraints such as 0 < value < 100 and count > 1."\n---\n\nBody.\n',
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S01")["status"], "pass")
+
     def test_node_preload_before_missing_script_is_major(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\nnode -r fs scripts/missing.js\n```\n")

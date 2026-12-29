@@ -30,8 +30,8 @@ FILE_EXTENSIONS = ('.md', '.py', '.sh', '.js', '.ts', '.json', '.yaml', '.yml', 
 SCRIPT_EXTENSIONS = ('.py', '.sh', '.bash', '.js', '.ts', '.mjs', '.cjs')
 COMMAND_INTERPRETERS = {'python', 'python3', 'bash', 'sh', 'node', 'deno', 'bun'}
 COMMAND_STOP_OPTIONS = {
-    'python': {'-c', '-m'},
-    'python3': {'-c', '-m'},
+    'python': {'-c', '-m', '-'},
+    'python3': {'-c', '-m', '-'},
     'bash': {'-c'},
     'sh': {'-c'},
     'node': {'-e', '--eval'},
@@ -42,7 +42,7 @@ COMMAND_VALUE_OPTIONS = {'-W', '-X', '-o'}
 COMMAND_NODE_VALUE_OPTIONS = {'node': {'-r', '--require'}}
 GENERIC_SCRIPT_NAMES = {'script', 'utils', 'util', 'run', 'misc', 'tmp', 'temp'}
 GENERIC_FUNCTION_NAMES = {'process', 'handle', 'handle_data', 'check', 'run', 'execute', 'manage', 'helper', 'do'}
-XML_TAG_RE = re.compile(r'<[^>]*>')
+XML_TAG_RE = re.compile(r'</?[A-Za-z_][A-Za-z0-9:._-]*(?:\s+[^<>]*)?/?>')
 RESERVED_NAMES = {'anthropic-helper', 'claude-tools'}
 VAGUE_NAMES = {'helper', 'utils', 'tools', 'documents', 'data', 'files'}
 TRIGGER_RE = re.compile(
@@ -328,7 +328,7 @@ def command_targets(text: str) -> Iterable[str]:
                 if token == '--':
                     index += 1
                     continue
-                if token.startswith('-') and token != '-':
+                if token == '-' or token.startswith('-'):
                     if token in stop_options:
                         index += 2
                         break
