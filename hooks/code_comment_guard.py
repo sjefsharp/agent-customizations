@@ -30,7 +30,7 @@ def inspect_git(payload):
     words = shlex.split(command)
     root = args.get("workdir")
     if words[:2] == ["git", "-C"] and len(words) >= 4:
-        location = Path(words[2]).expanduser()
+        location = Path(words[2])
         if not location.is_absolute():
             location = absolute_path(root, "Git writes require an explicit absolute workdir") / location
         root = location
@@ -68,9 +68,9 @@ def inspect_git(payload):
 
 
 def absolute_path(path, reason):
-    if not path or not Path(path).expanduser().is_absolute():
+    if not path or not Path(path).is_absolute():
         raise ValueError(reason)
-    return Path(path).expanduser().resolve()
+    return Path(path).resolve()
 
 
 def read_source(path):

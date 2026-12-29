@@ -18,7 +18,10 @@ PROFILE = Path(os.environ["HERMES_HOME"]).resolve()
 HERMES_ROOT = PROFILE.parents[1] if PROFILE.parent.name == "profiles" else PROFILE
 RELEASE = Path(__file__).resolve().parents[1]
 AUTHOR_SKILLS = os.environ.get("HERMES_WORKFLOW_AUTHOR_SKILLS") == "1"
-LOCAL_CUSTOMIZATION_ROOTS = (PROFILE / "skills", PROFILE / "hooks", HERMES_ROOT / "hooks")
+LOCAL_CUSTOMIZATION_ROOTS = (
+    PROFILE / "skills", PROFILE / "hooks", PROFILE / "agent-hooks",
+    HERMES_ROOT / "hooks", HERMES_ROOT / "agent-hooks",
+)
 PR_LOCK = "Keep worktree while its pull request is open"
 MANAGED_WORKTREES = REPO / ".worktrees"
 GIT_OPTIONS = r"(?:[ \t]+(?:-C|-c|--git-dir|--work-tree)(?:[= \t]+)(?:\"[^\"]+\"|'[^']+'|[^\s;&|]+))*"
@@ -124,12 +127,13 @@ def pre_tool(payload):
     args = payload.get("tool_input") or {}
     cwd = session_directory(payload)
     if name == "skill_manage":
-        if AUTHOR_SKILLS:
-            verify_skill_targets(args, selected_skill_worktree())
+        if not AUTHOR_SKILLS:
+            raise ValueError("Skill creation is disabled for this profile; use the designated authoring profile.")
+        verify_skill_targets(args, selected_skill_worktree())
         return
     if name in {"write_file", "patch", "apply_patch", "edit_file"}:
         for target in file_targets(args):
-            path = Path(target).expanduser()
+            path = Path(target)
             if not path.is_absolute():
                 raise ValueError("Use an absolute file path inside the linked feature worktree.")
             path = path.resolve()
@@ -153,7 +157,7 @@ def pre_tool(payload):
     if not (GIT_WRITE.search(command) or PR_CREATE.search(command) or PR_API_CREATE.search(command)
             or "createPullRequest" in command or WORK_CONTAINER_CREATE.search(command)):
         return
-    workdir = Path(args.get("workdir") or "").expanduser()
+    workdir = Path(args.get("workdir") or "")
     if not workdir.is_absolute():
         raise ValueError("Supply the absolute worktree path in the terminal workdir field before changing Git or a PR.")
     workdir = workdir.resolve()

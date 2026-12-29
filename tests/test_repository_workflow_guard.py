@@ -50,6 +50,14 @@ class SkillTargetTests(unittest.TestCase):
             with self.subTest(operation=operation), self.assertRaisesRegex(ValueError, "worktree file tools"):
                 check(operation, self.root)
 
+    def test_non_authoring_profiles_block_skill_mutations(self):
+        guard = self.guard["pre_tool"]
+        operation = {"action": "write_file", "name": "external-skill", "file_path": "scripts/source.py",
+                     "file_content": "value = 1  # prohibited"}
+        with patch.dict(guard.__globals__, {"AUTHOR_SKILLS": False}):
+            with self.assertRaisesRegex(ValueError, "disabled for this profile"):
+                guard({"tool_name": "skill_manage", "tool_input": operation})
+
     def test_stash_and_autostash_are_blocked_for_terminal_and_code_execution(self):
         for name, args in (
             ("terminal", {"command": "git -C /tmp stash list"}),
