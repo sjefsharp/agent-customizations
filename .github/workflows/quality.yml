@@ -32,6 +32,55 @@ jobs:
         run: |
           python -B skills/skill-quality-assurance/scripts/validate_skill_md.py --skill skills/skill-quality-assurance --self-test --strict-major
 
+      - name: Check QA skill JSON and script self-audit
+        run: |
+          python -B skills/skill-quality-assurance/scripts/validate_skill_md.py \
+            --skill skills/skill-quality-assurance --self-test --strict-major --format json > /tmp/qa-self.json
+          python - <<'PY'
+          import json
+          report = json.load(open('/tmp/qa-self.json'))
+          assert report['exit_code'] == 0, report
+          assert report['schema_version'] == 'skill-md-validation/2', report['schema_version']
+          assert report['validator_version'] == '2.0.0', report['validator_version']
+          assert report['summary']['blockers'] == 0, report['summary']
+          assert report['summary']['majors'] == 0, report['summary']
+          assert report['summary']['minors'] == 0, report['summary']
+          assert report['summary']['advisories'] == 0, report['summary']
+          assert any(item['rule'] == 'S06' and item['status'] == 'pass' for item in report['results']), report['results']
+          print('qa-self-audit-ok', report['summary'])
+          PY
+
+      - name: Check QA evaluation suite
+        run: |
+          python -B skills/skill-quality-assurance/scripts/validate_skill_md.py \
+            --skill skills/skill-quality-assurance --evals evals.yaml --format json > /tmp/qa-evals.json
+          python - <<'PY'
+          import json
+          report = json.load(open('/tmp/qa-evals.json'))
+          assert report['exit_code'] == 0, report
+          assert report['summary']['blockers'] == 0, report['summary']
+          s09 = next(item for item in report['results'] if item['rule'] == 'S09')
+          assert s09['status'] == 'pass', s09
+          print('qa-eval-suite-ok', report['summary'])
+          PY
+
+      - name: Check clean-room and determinism
+        run: |
+          set -euo pipefail
+          tmp1="$(mktemp -d)"
+          tmp2="$(mktemp -d)"
+          out1="$(mktemp)"
+          out2="$(mktemp)"
+          git archive HEAD skills/skill-quality-assurance | tar -x -C "$tmp1"
+          git archive HEAD skills/skill-quality-assurance | tar -x -C "$tmp2"
+          before="$(find "$tmp1" -type f -print0 | sort -z | xargs -0 sha256sum)"
+          (cd "$tmp1/skills/skill-quality-assurance" && PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate_skill_md.py --skill . --self-test --strict-major --format json > "$out1")
+          after="$(find "$tmp1" -type f -print0 | sort -z | xargs -0 sha256sum)"
+          test "$before" = "$after"
+          (cd "$tmp2/skills/skill-quality-assurance" && PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate_skill_md.py --skill . --self-test --strict-major --format json > "$out2")
+          cmp "$out1" "$out2"
+          echo "clean-room-and-determinism-ok"
+
       - name: Report pre-existing skill structure findings
         run: |
           found=0
