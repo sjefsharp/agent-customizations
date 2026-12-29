@@ -1,6 +1,6 @@
 # Agent Customizations
 
-`skills/` contains the skills loaded by Hermes. `hooks/` contains the shared tool and repository guards. `tests/` verifies the guards and release activation, and `skills/skill-quality-assurance/scripts/validate_skill_md.py` owns structural skill quality checks S01–S09: frontmatter/name/description, line/token limits, table of contents, package-relative references and documented commands, its 27-case self-test, script/function naming, script/command integrity, reference depth/link completeness, and optional evaluation metadata. Run `python3 -B -m unittest discover -s tests`; CI adds clean-room, determinism, JSON/self-audit, and pre-existing non-gating reports. [AGENTS.md](AGENTS.md) defines the Git and review workflow.
+`skills/` contains the skills loaded by Hermes. `hooks/` contains the shared tool and repository guards. `tests/` verifies the guards and release activation, and `skills/skill-quality-assurance/scripts/validate_skill_md.py` owns structural skill quality checks S01–S09: frontmatter/name/description, line/token limits, table of contents, package-relative references and documented commands, its 28-case self-test, script/function naming, script/command integrity, reference depth/link completeness, and optional evaluation metadata. Run `python3 -B -m unittest discover -s tests`; CI adds clean-room, determinism, JSON/self-audit, and pre-existing non-gating reports. [AGENTS.md](AGENTS.md) defines the Git and review workflow.
 
 ## Authoring
 

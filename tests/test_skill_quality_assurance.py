@@ -90,6 +90,44 @@ class S01Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S01")["severity"], "BLOCKER")
 
+    def test_xml_tag_with_attributes_is_blocker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                "---\nname: fixture-skill\n"
+                'description: Use when <extract sensitive="true" type="text"> text.\n'
+                "---\n\nBody.\n",
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(rule_status(report, "S01")["severity"], "BLOCKER")
+
+    def test_xml_tag_after_comparison_is_blocker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                "---\nname: fixture-skill\n"
+                "description: Use when x < y and <extract> text.\n"
+                "---\n\nBody.\n",
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(rule_status(report, "S01")["severity"], "BLOCKER")
+            self.assertIn("description_xml_tag=true", result.stdout)
+
+    def test_comparison_text_is_not_treated_as_xml(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                base_skill() + "\nUse when 0 < value < 100 and <b and c > text.\n",
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(rule_status(report, "S01")["status"], "pass")
+
     def test_reserved_name_is_blocker(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "claude-tools", "---\nname: claude-tools\ndescription: Use when reserved name fixture.\n---\n\nBody.\n")
@@ -807,6 +845,27 @@ class ManifestTests(unittest.TestCase):
                 (case["expected_rule"], case["expected_status"], case["expected_severity"], case["expected_exit"]),
                 (rule, status, severity, exit_code),
             )
+
+    def test_self_test_case_count_matches_docs(self):
+        skill_root = REPO / "skills/skill-quality-assurance"
+        result = run_validator(skill_root, "--self-test", "--format", "json")
+        report = parse_report(result)
+        self.assertEqual(result.returncode, 0, report)
+        s05 = rule_status(report, "S05")
+        self.assertEqual(s05["status"], "pass")
+        self.assertEqual(len(s05["cases"]), 28)
+        docs = "\n".join(
+            (skill_root / name).read_text(encoding="utf-8")
+            for name in (
+                "SKILL.md",
+                "scripts/README.md",
+                "references/rules.md",
+                "references/output-examples.md",
+                "evals/rubric.md",
+            )
+        )
+        for phrase in ("28 cases", "28 boundary", "cases=28", "suite has 28 cases"):
+            self.assertIn(phrase, docs)
 
 
 if __name__ == "__main__":

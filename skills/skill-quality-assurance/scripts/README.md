@@ -29,7 +29,7 @@ Each result has `rule`, `severity`, `status`, `applicable`, `location`, `evidenc
 
 ## Self-test and determinism
 
-`--self-test` runs 27 boundary fixtures and returns a fail if any case does not match its expected rule/status. The checker is deterministic: the same input and options produce byte-identical JSON across roots when the default omits `root`; `--include-root` is intentionally non-portable. Run with `PYTHONDONTWRITEBYTECODE=1` or `python -B` to avoid writing bytecode into a copied package. A clean-room run from `git archive` or a copy with the skill's real directory name must exit 0 with S01–S09 pass/not_applicable and no new files.
+`--self-test` runs 28 boundary fixtures and returns a fail if any case does not match its expected rule/status. The checker is deterministic: the same input and options produce byte-identical JSON across roots when the default omits `root`; `--include-root` is intentionally non-portable. Run with `PYTHONDONTWRITEBYTECODE=1` or `python -B` to avoid writing bytecode into a copied package. A clean-room run from `git archive` or a copy with the skill's real directory name must exit 0 with S01–S09 pass/not_applicable and no new files.
 
 ## Scope
 

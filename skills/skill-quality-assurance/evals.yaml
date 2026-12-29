@@ -11,7 +11,7 @@ cases:
       - "S03 fails with a missing TOC entry or missing H2."
       - "The verdict names the rule and location, and the exit code follows the selected fail-on policy."
   - id: C2
-    query: Validate a skill whose frontmatter description contains an XML tag or whose name is reserved or vague.
+    query: Validate a skill whose frontmatter description contains an XML tag, including attribute-bearing tags, or whose name is reserved or vague.
     files: []
     expected_behavior:
       - "S01 fails as BLOCKER for XML/reserved names and MINOR for vague names or a missing trigger."

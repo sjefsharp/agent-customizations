@@ -13,7 +13,7 @@ The JSON report is canonical. Text output is a human-readable summary and may om
 [pass:S07] scripts
 [pass:S08] references reference_count=2
 [not_applicable:S09] evals  evals_not_supplied
-[pass:S05] self-test  cases=27 failed=0 details=[]
+[pass:S05] self-test  cases=28 failed=0 details=[]
 ```
 
 Failures include a rule, severity, location, evidence, rationale, remediation, and verification. Example:
@@ -31,7 +31,7 @@ Failures include a rule, severity, location, evidence, rationale, remediation, a
 ```json
 {
   "schema_version": "skill-md-validation/2",
-  "validator_version": "2.0.0",
+  "validator_version": "2.0.1",
   "root_name": "fixture-skill",
   "results": [
     {
