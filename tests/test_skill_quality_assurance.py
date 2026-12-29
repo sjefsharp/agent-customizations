@@ -280,6 +280,21 @@ class S04Tests(unittest.TestCase):
             self.assertEqual(rule_status(report, "S04")["status"], "pass")
             self.assertEqual(rule_status(report, "S08")["status"], "pass")
 
+    def test_command_in_reference_resolves_against_skill_root(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                base_skill() + "\nSee [usage](references/usage.md).\n",
+                {
+                    "references/usage.md": "Run the validator.\n\n```bash\npython scripts/validate_fixture.py\n```\n",
+                    "scripts/validate_fixture.py": "def validate_fixture_markdown(text):\n    return text\n",
+                },
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S04")["status"], "pass")
+
     def test_fenced_module_argument_is_not_a_script(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill() + "\n```bash\npython -m pytest scripts/test_foo.py\n```\n")

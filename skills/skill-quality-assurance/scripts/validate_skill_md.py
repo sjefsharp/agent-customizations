@@ -393,7 +393,7 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
             majors.append(target)
             continue
         checked += 1
-        candidate = (base / cleaned).resolve()
+        candidate = (root / cleaned).resolve()
         try:
             candidate.relative_to(root)
         except ValueError:
