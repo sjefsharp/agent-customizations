@@ -145,6 +145,16 @@ class S03Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, report)
             self.assertEqual(rule_status(report, "S03")["status"], "pass")
 
+    def test_plain_toc_entries_with_trailing_whitespace_pass(self):
+        text = long_skill(["Body", "More"], ["Body", "More"])
+        text = text.replace("- Body\n- More", "- Body   \n- More\t")
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", text)
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0, report)
+            self.assertEqual(rule_status(report, "S03")["status"], "pass")
+
     def test_duplicate_h2_requires_both_entries(self):
         text = long_skill(["Setup", "Setup", "Body"], ["Setup", "Setup", "Body"], total_lines=120)
         text = text.replace("- [Setup](#setup)\n- [Setup](#setup-2)", "- [Setup](#setup)")
