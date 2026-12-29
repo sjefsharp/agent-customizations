@@ -1,6 +1,6 @@
 # Evaluation rubric and model matrix
 
-This skill ships an 8-case smoke suite in `evals.yaml` with models `haiku`, `sonnet`, and `opus`. The suite is the project-readable form of the evaluation structure described in the Agent Skills best-practices page: `skills`, `query`, `files`, and `expected_behavior` per case.
+This skill ships an 8-case evaluation suite in `evals.yaml` with models `haiku`, `sonnet`, and `opus`. The suite is the project-readable form of the evaluation structure described in the Agent Skills best-practices page: `skills`, `query`, `files`, and `expected_behavior` per case.
 
 ## What the suite covers
 
