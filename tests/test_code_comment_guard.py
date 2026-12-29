@@ -85,7 +85,7 @@ class SourcePolicyTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             target = Path(folder) / "source.py"
             payload = {"cwd": folder, "tool_name": "write_file",
-                       "tool_input": {"path": "source.py", "content": "value = 1  # explanation"}}
+                       "tool_input": {"path": str(target), "content": "value = 1  # explanation"}}
             with self.assertRaisesRegex(ValueError, "new comment"):
                 hook.inspect(payload)
             self.assertFalse(target.exists())
@@ -105,7 +105,7 @@ class SourcePolicyTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             target = Path(folder) / "source.js"
             target.write_text('const url = "https://example.test";\n')
-            args = {"path": "source.js", "old_string": 'const url = "https://example.test";',
+            args = {"path": str(target), "old_string": 'const url = "https://example.test";',
                     "new_string": 'const url = "https://new.test";'}
             payload = {"cwd": folder, "tool_name": "patch", "tool_input": args}
             hook.inspect(payload)
@@ -118,7 +118,7 @@ class SourcePolicyTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             target = Path(folder) / "source.py"
             target.write_text("value = 1\n")
-            args = {"path": "source.py", "old_string": "value = 1", "new_string": "value = 2  # comment"}
+            args = {"path": str(target), "old_string": "value = 1", "new_string": "value = 2  # comment"}
             with self.assertRaisesRegex(ValueError, "new comment"):
                 hook.inspect({"cwd": folder, "tool_name": "patch", "tool_input": args})
             self.assertEqual(target.read_text(), "value = 1\n")
@@ -133,6 +133,14 @@ class SourcePolicyTests(unittest.TestCase):
                                  {"old_string": "value = 1", "new_string": "value = 2", "replace_all": True}),
             b"value = 2\nvalue = 2\n",
         )
+
+    def test_file_edits_do_not_infer_paths_from_hook_process_cwd(self):
+        with self.assertRaisesRegex(ValueError, "absolute file path"):
+            hook.inspect({"tool_name": "write_file", "cwd": "/tmp", "tool_input": {
+                "path": "source.py", "content": "value = 1"}})
+        with self.assertRaisesRegex(ValueError, "explicit absolute workdir"):
+            hook.inspect({"tool_name": "terminal", "cwd": "/tmp",
+                          "tool_input": {"command": "git commit -m change"}})
 
 
 if __name__ == "__main__":

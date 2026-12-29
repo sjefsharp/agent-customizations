@@ -24,7 +24,7 @@ class SkillTargetTests(unittest.TestCase):
         for path in ("skills/new-skill/SKILL.md", "hooks/new_hook.py"):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "linked feature worktree"):
                 self.guard["pre_tool"]({"tool_name": "write_file", "cwd": str(self.root),
-                                        "tool_input": {"path": path}})
+                                        "tool_input": {"path": str(self.root / path)}})
 
     def test_create_checks_draft_and_target_without_writing(self):
         check = self.guard["verify_skill_targets"]

@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import shlex
 import stat
@@ -29,12 +28,16 @@ def inspect_git(payload):
     if re.search(r"[;&|\n\r`$<>]", command):
         raise ValueError("Run git commit or push separately with an explicit workdir")
     words = shlex.split(command)
-    root = working_directory(payload)
+    root = args.get("workdir")
     if words[:2] == ["git", "-C"] and len(words) >= 4:
-        root = str(Path(root) / words[2])
+        location = Path(words[2]).expanduser()
+        if not location.is_absolute():
+            location = absolute_path(root, "Git writes require an explicit absolute workdir") / location
+        root = location
         words = ["git", *words[3:]]
     if len(words) < 2 or words[0] != "git" or words[1] not in ("commit", "push"):
         raise ValueError("Run git commit or push as a standalone command")
+    root = absolute_path(root, "Git writes require an explicit absolute workdir")
     root = run_git(str(root), "rev-parse", "--show-toplevel")
     if words[1] == "commit":
         options = words[2:]
@@ -64,15 +67,10 @@ def inspect_git(payload):
         raise ValueError("Source policy failed. " + (result.stderr.strip()[:3000] or "Verification unavailable"))
 
 
-def working_directory(payload):
-    extra = payload.get("extra") or {}
-    args = payload.get("tool_input") or {}
-    cwd = Path(payload.get("cwd") or extra.get("cwd") or os.getcwd())
-    return cwd / (args.get("workdir") or ".")
-
-
-def source_path(cwd, path):
-    return (cwd / Path(path).expanduser()).resolve()
+def absolute_path(path, reason):
+    if not path or not Path(path).expanduser().is_absolute():
+        raise ValueError(reason)
+    return Path(path).expanduser().resolve()
 
 
 def read_source(path):
@@ -116,14 +114,13 @@ def inspect(payload):
         return
     if tool not in {"write_file", "patch", "apply_patch", "edit_file"}:
         return
-    cwd = working_directory(payload)
     patch_body = args.get("patch") or (args.get("command") if tool == "apply_patch" else None)
     if patch_body:
         raise ValueError("Use an exact old_string/new_string edit or a full-file write so the source can be checked")
     path = args.get("path") or args.get("file_path")
     if not path:
         raise ValueError("File edit has no path to verify")
-    target = source_path(cwd, path)
+    target = absolute_path(path, "Use an absolute file path so the hook can check the same source file as Hermes")
     if not source_language(str(target)):
         return
     before = read_source(target)

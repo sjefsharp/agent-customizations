@@ -129,7 +129,10 @@ def pre_tool(payload):
         return
     if name in {"write_file", "patch", "apply_patch", "edit_file"}:
         for target in file_targets(args):
-            path = (Path(args.get("workdir") or cwd) / Path(target).expanduser()).resolve()
+            path = Path(target).expanduser()
+            if not path.is_absolute():
+                raise ValueError("Use an absolute file path inside the linked feature worktree.")
+            path = path.resolve()
             owner = checkout(path)
             if (path.is_relative_to(RELEASE) or owner == REPO
                     or (AUTHOR_SKILLS and any(path.is_relative_to(root) for root in LOCAL_CUSTOMIZATION_ROOTS))):
@@ -147,7 +150,13 @@ def pre_tool(payload):
     command = str(args.get("command") or args.get("code") or "")
     if STASH.search(command):
         raise ValueError("Git stash and autostash are forbidden; keep unfinished changes in their worktree.")
-    workdir = Path(args.get("workdir") or cwd).resolve()
+    if not (GIT_WRITE.search(command) or PR_CREATE.search(command) or PR_API_CREATE.search(command)
+            or "createPullRequest" in command or WORK_CONTAINER_CREATE.search(command)):
+        return
+    workdir = Path(args.get("workdir") or "").expanduser()
+    if not workdir.is_absolute():
+        raise ValueError("Supply the absolute worktree path in the terminal workdir field before changing Git or a PR.")
+    workdir = workdir.resolve()
     if PR_API_CREATE.search(command) or ("createPullRequest" in command and checkout(workdir)):
         raise ValueError("Use a standalone gh pr create command for authorized pull request publication.")
     creates_work_container = WORK_CONTAINER_CREATE.search(command)
