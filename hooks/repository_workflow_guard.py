@@ -1,13 +1,13 @@
-import fcntl
 import json
 import os
 import re
 import shlex
 import subprocess
-import sqlite3
 import sys
-import time
+from datetime import datetime, timezone
 from pathlib import Path
+
+from skill_creation_quality import added_skill_paths, check_draft, check_packages
 
 REPO = Path(os.environ["HERMES_WORKFLOW_REPOSITORY"]).resolve()
 ORIGIN = os.environ["HERMES_WORKFLOW_ORIGIN"]
@@ -20,7 +20,6 @@ RELEASE = Path(__file__).resolve().parents[1]
 AUTHOR_SKILLS = os.environ.get("HERMES_WORKFLOW_AUTHOR_SKILLS") == "1"
 LOCAL_CUSTOMIZATION_ROOTS = (PROFILE / "skills", PROFILE / "hooks", HERMES_ROOT / "hooks")
 PR_LOCK = "Keep worktree while its pull request is open"
-LEGACY_PR_LOCK = "Keep Architect worktree while its pull request is open"
 MANAGED_WORKTREES = REPO / ".worktrees"
 GIT_OPTIONS = r"(?:[ \t]+(?:-C|-c|--git-dir|--work-tree)(?:[= \t]+)(?:\"[^\"]+\"|'[^']+'|[^\s;&|]+))*"
 GIT_WRITE = re.compile(r"\bgit" + GIT_OPTIONS + r"\s+(?:add|commit|push|merge|rebase|checkout|switch|restore|reset|cherry-pick|revert|rm|mv|pull|apply)\b")
@@ -34,6 +33,12 @@ WORK_CONTAINER_CREATE = re.compile(
     + r"\s+(?:worktree\s+add\b|(?:checkout|switch)\b[^\n;&|]*?\s-[bBcC](?=\s)|branch\s+[^\s-])"
     + r"|\bhermes\b[^\n;&|]*?\s(?:-w|--worktree)(?=\s|=|$)"
 )
+STASH = re.compile(
+    r"\bgit(?:['\"])?"
+    + GIT_OPTIONS
+    + r"(?:[\s,'\"]+)stash\b|--autostash\b|\brebase\.autoStash\s*=",
+    re.IGNORECASE,
+)
 
 
 def git(path, *args):
@@ -43,14 +48,7 @@ def git(path, *args):
 
 def session_directory(payload):
     extra = payload.get("extra") or {}
-    session_id = payload.get("session_id")
-    database = PROFILE / "state.db"
-    if session_id and database.is_file():
-        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=1) as connection:
-            row = connection.execute("select cwd from sessions where id = ?", (session_id,)).fetchone()
-        if row and row[0]:
-            return Path(row[0]).resolve()
-    return Path(extra.get("cwd") or payload.get("cwd") or Path.cwd()).resolve()
+    return Path(payload.get("cwd") or extra.get("cwd") or Path.cwd()).resolve()
 
 
 def checkout(path):
@@ -74,7 +72,7 @@ def selected_skill_worktree():
     create_dir = config.get("skills", {}).get("create_dir")
     if not create_dir:
         raise ValueError("Select one linked skills worktree before using skill_manage.")
-    target = Path(create_dir).resolve()
+    target = Path(os.path.expandvars(create_dir)).expanduser().resolve()
     root = checkout(target)
     if root is None or root.parent != MANAGED_WORKTREES or target != root / "skills":
         raise ValueError("Select one linked skills worktree before using skill_manage.")
@@ -84,27 +82,30 @@ def selected_skill_worktree():
     return root
 
 
-def verify_skill_targets(args, worktree):
-    from tools.skill_manager_tool import _find_skill, _resolve_skill_dir
-
-    skills_root = worktree / "skills"
-    created = set()
+def skill_create_targets(args, worktree):
+    root = worktree / "skills"
+    targets = set()
     for operation in args.get("operations") or [args]:
-        name = operation.get("name") or args.get("name")
-        if not isinstance(name, str) or not name:
-            raise ValueError("Supply the skill name for each mutation.")
-        if operation.get("action") == "create":
-            target = _resolve_skill_dir(name, operation.get("category")).resolve()
-            created.add(name)
-        elif name in created:
-            continue
-        else:
-            existing = _find_skill(name)
-            if not existing:
-                raise ValueError(f"Skill {name} was not found in the selected authoring worktree.")
-            target = Path(existing["path"]).resolve()
-        if target == skills_root or not target.is_relative_to(skills_root):
-            raise ValueError(f"Skill {name} must be written in {skills_root}.")
+        if operation.get("action") != "create":
+            raise ValueError("Use exact worktree file tools to update existing skills or add supporting files.")
+        name, category = operation.get("name") or args.get("name"), operation.get("category") or ""
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or len(name) > 64:
+            raise ValueError("Supply a lowercase kebab-case name for each skill creation.")
+        category_path = Path(category)
+        target = root / category_path / name
+        if category_path.is_absolute() or ".." in category_path.parts or target.resolve() != target:
+            raise ValueError(f"Skill {name} must be created below {root} without symlinked paths.")
+        if target in targets:
+            raise ValueError(f"Skill {name} appears more than once in the creation batch.")
+        targets.add(target)
+        yield target, operation.get("content")
+
+
+def verify_skill_targets(args, worktree):
+    for target, content in skill_create_targets(args, worktree):
+        if target.exists() or not isinstance(content, str):
+            raise ValueError(f"{target.name}: skill creation requires a new package and its SKILL.md content.")
+        check_draft(target.name, content)
 
 
 def file_targets(args):
@@ -129,9 +130,13 @@ def pre_tool(payload):
     if name in {"write_file", "patch", "apply_patch", "edit_file"}:
         for target in file_targets(args):
             path = (Path(args.get("workdir") or cwd) / Path(target).expanduser()).resolve()
-            if (path.is_relative_to(RELEASE) or checkout(path) == REPO
+            owner = checkout(path)
+            if (path.is_relative_to(RELEASE) or owner == REPO
                     or (AUTHOR_SKILLS and any(path.is_relative_to(root) for root in LOCAL_CUSTOMIZATION_ROOTS))):
                 raise ValueError("Write repository files in the linked feature worktree.")
+            if (AUTHOR_SKILLS and owner and path.is_relative_to(owner / "skills")
+                    and owner != selected_skill_worktree()):
+                raise ValueError("Edit skills inside the selected authoring worktree.")
         return
     if name not in {"terminal", "execute_code"}:
         if checkout(cwd) and name and "github" in name:
@@ -140,6 +145,8 @@ def pre_tool(payload):
                 raise ValueError("Create or reuse the authorized PR from its linked worktree with gh.")
         return
     command = str(args.get("command") or args.get("code") or "")
+    if STASH.search(command):
+        raise ValueError("Git stash and autostash are forbidden; keep unfinished changes in their worktree.")
     workdir = Path(args.get("workdir") or cwd).resolve()
     if PR_API_CREATE.search(command) or ("createPullRequest" in command and checkout(workdir)):
         raise ValueError("Use a standalone gh pr create command for authorized pull request publication.")
@@ -264,145 +271,6 @@ def validate_worktree_creation(command):
         raise ValueError(f"Use {DEFAULT_BRANCH} as the starting revision.")
 
 
-def worktree_in_use(root):
-    for path in Path("/proc").glob("[0-9]*/cwd"):
-        try:
-            if path.resolve(strict=True).is_relative_to(root):
-                return True
-        except (FileNotFoundError, PermissionError, ProcessLookupError):
-            continue
-    profiles = [HERMES_ROOT, *sorted((HERMES_ROOT / "profiles").glob("*"))]
-    for profile in profiles:
-        database = profile / "state.db"
-        if not (profile / "config.yaml").is_file() or not database.is_file():
-            continue
-        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=2) as connection:
-            rows = connection.execute(
-                "select cwd from sessions where ended_at is null and last_activity_at >= ?", (time.time() - 1800,)
-            )
-            if any(cwd and Path(cwd).resolve().is_relative_to(root) for (cwd,) in rows):
-                return True
-    return False
-
-
-def removable_caches(root):
-    changes = git(root, "status", "--porcelain", "--untracked-files=all")
-    changes.check_returncode()
-    if changes.stdout:
-        return None
-    status = git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
-    status.check_returncode()
-    caches = []
-    for item in status.stdout.split("\0"):
-        if not item:
-            continue
-        path = root / item
-        name = re.fullmatch(r"(.+)\.(?:cpython|pypy)-[0-9]+(?:\.opt-[12])?\.pyc", path.name)
-        if path.parent.name != "__pycache__" or not name or path.is_symlink() or not path.is_file() or path.resolve() != path:
-            return None
-        source = path.parent.parent.relative_to(root) / (name[1] + ".py")
-        if git(root, "ls-files", "--error-unmatch", "--", str(source)).returncode:
-            return None
-        caches.append(path)
-    return caches
-
-
-def exact_merge_confirmed(ref, head):
-    merge = merged_pr(ref.removeprefix("refs/heads/"), head)
-    if not merge or not re.fullmatch(r"[a-f0-9]{40}", merge):
-        return False
-    remote = git(REPO, "ls-remote", "--heads", "origin", ref)
-    return (not remote.returncode and not remote.stdout
-            and not git(REPO, "merge-base", "--is-ancestor", merge, TRACKING_REF).returncode)
-
-
-def remove_merged_worktree(entry):
-    root = Path(entry["worktree"])
-    ref = entry.get("branch", "")
-    reason = entry.get("locked")
-    if (root.resolve() != root or root.parent != MANAGED_WORKTREES or not root.is_dir()
-            or ref == DEFAULT_REF or not ref.startswith("refs/heads/")
-            or reason not in {None, PR_LOCK, LEGACY_PR_LOCK} or worktree_in_use(root)):
-        return
-    caches = removable_caches(root)
-    head = entry["HEAD"]
-    if caches is None or not exact_merge_confirmed(ref, head):
-        return
-    current = git(root, "rev-parse", "HEAD")
-    branch = git(root, "symbolic-ref", "HEAD")
-    if (current.returncode or current.stdout.strip() != head or branch.returncode
-            or branch.stdout.strip() != ref or worktree_in_use(root)):
-        return
-    caches = removable_caches(root)
-    if caches is None:
-        return
-    for cache in caches:
-        cache.unlink(missing_ok=True)
-    remaining = git(root, "status", "--porcelain", "--untracked-files=all", "--ignored")
-    if remaining.returncode or remaining.stdout or worktree_in_use(root):
-        return
-    if reason:
-        git(REPO, "worktree", "unlock", str(root)).check_returncode()
-    result = git(REPO, "worktree", "remove", str(root))
-    if result.returncode:
-        if reason and root.is_dir():
-            git(REPO, "worktree", "lock", "--reason", reason, str(root)).check_returncode()
-        raise ValueError(f"Could not remove merged worktree {root}: {result.stderr.strip()}")
-    if not any(item.get("branch") == ref for item in worktrees()):
-        git(REPO, "update-ref", "-d", ref, head).check_returncode()
-    print(f"Removed the clean merged worktree and local branch {ref.removeprefix('refs/heads/')}.")
-
-
-def remove_merged_local_branches():
-    entries = git(REPO, "for-each-ref", "--format=%(refname) %(objectname) %(upstream)", "refs/heads")
-    entries.check_returncode()
-    attached = {entry.get("branch") for entry in worktrees()}
-    for line in entries.stdout.splitlines():
-        ref, head, upstream = line.split(" ", 2)
-        branch = ref.removeprefix("refs/heads/")
-        if ref == DEFAULT_REF or ref in attached or upstream != f"refs/remotes/origin/{branch}":
-            continue
-        if exact_merge_confirmed(ref, head) and not any(entry.get("branch") == ref for entry in worktrees()):
-            git(REPO, "update-ref", "-d", ref, head).check_returncode()
-            print(f"Removed the merged local branch {branch}.")
-
-
-def synchronize_default_branch():
-    if not default_checkout_clean():
-        print(f"Skipped {DEFAULT_BRANCH} update: the primary checkout has local changes or is on another branch.")
-        return
-    local = git(REPO, "rev-parse", DEFAULT_REF)
-    upstream = git(REPO, "rev-parse", TRACKING_REF)
-    local.check_returncode()
-    upstream.check_returncode()
-    if local.stdout == upstream.stdout:
-        print(f"{DEFAULT_BRANCH} is current at {local.stdout.strip()}.")
-        return
-    if git(REPO, "merge-base", "--is-ancestor", DEFAULT_REF, TRACKING_REF).returncode:
-        print(f"Skipped {DEFAULT_BRANCH} update: local commits are ahead of or diverged from origin.")
-        return
-    result = git(REPO, "merge", "--ff-only", "--no-overwrite-ignore", TRACKING_REF)
-    if result.returncode:
-        raise ValueError(f"Could not fast-forward {DEFAULT_BRANCH}: {result.stderr.strip()}")
-    print(f"Fast-forwarded {DEFAULT_BRANCH} to {upstream.stdout.strip()}.")
-
-
-def reconcile_repository():
-    remote = git(REPO, "remote", "get-url", "origin")
-    origin = remote.stdout.strip()
-    if remote.returncode or origin not in {f"https://github.com/{ORIGIN}.git", f"git@github.com:{ORIGIN}.git"}:
-        raise ValueError("Configured repository origin does not match the local checkout.")
-    with (REPO / ".git" / "hermes-repository-maintenance.lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("Repository maintenance is already running.")
-            return
-        git(REPO, "fetch", "--prune", "--no-tags", "origin").check_returncode()
-        for entry in list(worktrees()):
-            remove_merged_worktree(entry)
-        remove_merged_local_branches()
-        synchronize_default_branch()
 
 
 def branch_pull_requests(branch, *, state):
@@ -435,6 +303,32 @@ def existing_pr_for_pushed_head(root):
     return None
 
 
+def post_tool(payload):
+    if not AUTHOR_SKILLS or payload.get("tool_name") != "skill_manage":
+        return
+    extra = payload.get("extra") or {}
+    if extra.get("status", "ok") not in {"ok", "success"}:
+        return
+    result = extra.get("result") or {}
+    if isinstance(result, str):
+        result = json.loads(result)
+    if not isinstance(result, dict) or result.get("staged") or result.get("error"):
+        return
+    root = selected_skill_worktree()
+    targets = skill_create_targets(payload.get("tool_input") or {}, root)
+    for target, _ in targets:
+        if not (target / "SKILL.md").is_file():
+            continue
+        path = target.relative_to(root)
+        issues = list(check_packages(root, [path]))
+        report = {"time": datetime.now(timezone.utc).isoformat(), "skill": str(path),
+                  "worktree": root.name, "passed": not issues, "issues": issues}
+        log = PROFILE / "logs" / "skill-creation-audit.jsonl"
+        log.parent.mkdir(mode=0o700, exist_ok=True)
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(report) + "\n")
+
+
 def pre_verify(payload):
     extra = payload.get("extra") or {}
     if extra.get("attempt") or not extra.get("coding"):
@@ -446,6 +340,12 @@ def pre_verify(payload):
         return
     pr = None
     local_worktrees = {root for root in checkouts - {None, REPO} if root.parent == MANAGED_WORKTREES}
+    for root in sorted(local_worktrees):
+        created = added_skill_paths(root, TRACKING_REF, include_untracked=True)
+        touched = [skill for skill in created if any(path.resolve().is_relative_to(root / skill) for path in paths)]
+        issues = list(check_packages(root, touched))
+        if issues:
+            return {"action": "continue", "message": "Fix new skill quality findings:\n" + "\n".join(issues)}
     if len(local_worktrees) == 1:
         try:
             pr = existing_pr_for_pushed_head(next(iter(local_worktrees)))
@@ -479,10 +379,7 @@ def pre_llm(payload):
 
 
 def main():
-    if sys.argv[1:] == ["reconcile"]:
-        reconcile_repository()
-        return
-    events = {"pre_verify": pre_verify, "pre_llm_call": pre_llm}
+    events = {"pre_verify": pre_verify, "pre_llm_call": pre_llm, "post_tool_call": post_tool}
     try:
         payload = json.load(sys.stdin)
         event = payload.get("hook_event_name")

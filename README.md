@@ -8,6 +8,15 @@ Use the task's existing linked worktree, branch and pull request. For new work, 
 
 Write hook changes under the same worktree's `hooks/` directory. Run the tests and open or update the task's pull request. Record the change, rationale, verification and exact head in the PR. Use squash auto-merge after successful checks and review.
 
+## Hermes hook policy
+
+Register the guards as [Hermes shell hooks](https://hermesagent.com/docs/user-guide/features/hooks#shell-hooks). Give the comment and repository guards a user-managed Python interpreter with Pygments and PyYAML. Pass the profile home, repository path and expected origin in the repository guard command as before. Both guards use the documented hook JSON on stdin and have no Hermes Python imports.
+
+- Use a fail-closed `pre_tool_call` registration for the repository guard on terminal, code execution, skill management, and file-write calls. It checks the selected worktree and validates new skill drafts before Hermes runs `skill_manage`. Use `skill_manage` for creation only, then use full-file writes or exact replacements within the selected worktree for subsequent edits and supporting files. Add `skills.write_approval: true` for the profile so Hermes stages skill creation for operator review.
+- Run the repository guard on `post_tool_call` with the `^skill_manage$` matcher to audit successfully created packages. The hook skips staged requests. The `pre_verify` check audits newly added skill packages in the turn's changed paths, and the required pull-request workflow validates every newly added skill package in the diff, including creations applied through `/skills approve`.
+- Use a fail-closed `pre_tool_call` registration for the comment guard on file edits and Git commit or push commands. The guard checks full-file writes and exact replacements with Pygments. If a patch depends on fuzzy matching or arrives as an opaque patch body, re-read the file and provide an exact replacement or a full-file write. Git staging and pull-request checks also inspect the resulting source diff.
+- Use Hermes [terminal deny rules](https://hermesagent.com/docs/user-guide/security#user-defined-deny-rules-approvalsdeny) for stash and autostash, while the repository guard also checks tool arguments that may carry a Git command. Retain the pull-request merge check as a fail-closed shell hook for exact-head checks and thread disposition. GitHub enforces the configured protected-branch requirements.
+
 ## Use an approved revision
 
 The working checkout and the shared runtime release have different paths. Configure all consuming Hermes profiles to load `<release-root>/current/skills` through `skills.external_dirs` and register shell hooks that point to `<release-root>/current/hooks`. The skill-quality-assurance skill contains its validator at `<release-root>/current/skills/skill-quality-assurance/scripts/validate_skill_md.py`. Use the native Hermes runner and profile approvals. Keep the live profile settings, credentials and approvals outside Git.
@@ -20,4 +29,4 @@ python3 tools/activate-release.py --repository <checkout> --release-root <releas
 
 Activation checks that the revision is in the fetched protected branch history. It prepares the Git snapshot outside discovery, makes the release files read-only, then swaps a single symlink to expose skills and hooks together. Keep release activation with the operator who verifies the merge and the active hook approvals. Approve the reviewed hook commands per profile and run `hermes hooks doctor` in a fresh launch. To roll back, run the same activation command with the previous approved SHA and verify its approvals. The current version can be inspected with `readlink <release-root>/current`.
 
-The existing repository maintenance task removes clean merged worktrees and local branches and fast-forwards `main`. Close the authoring session and clear its temporary `skills.create_dir` selection when the task is done. A selection pointing to a removed worktree cannot authorize skill writes.
+Use [Hermes worktree maintenance](https://hermesagent.com/docs/user-guide/git-worktrees) to inspect and reclaim eligible worktrees. Close the authoring session and clear its temporary `skills.create_dir` selection when the task is done. A selection pointing to a removed worktree cannot authorize skill writes.

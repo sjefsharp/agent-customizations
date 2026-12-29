@@ -28,6 +28,11 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python -B hooks/check_code_comments.py --base "$BASE" --target "$HEAD"
+
+      - name: Check newly added skill packages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python -B hooks/skill_creation_quality.py --base "$BASE"
       - name: Check skill-quality-assurance gate
         run: |
           python -B skills/skill-quality-assurance/scripts/validate_skill_md.py --skill skills/skill-quality-assurance --self-test --strict-major
