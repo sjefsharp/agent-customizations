@@ -71,7 +71,7 @@ def _has_xml_tag(text: str) -> bool:
             parts = rest[:-1].split()
             if parts and all('=' in part for part in parts):
                 return True
-        start = text.find('<', end + 1)
+        start = text.find('<', start + 1)
     return False
 
 try:
