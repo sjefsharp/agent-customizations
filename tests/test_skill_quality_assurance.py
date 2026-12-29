@@ -90,6 +90,30 @@ class S01Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(rule_status(report, "S01")["severity"], "BLOCKER")
 
+    def test_xml_tag_with_attributes_is_blocker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                "---\nname: fixture-skill\n"
+                'description: Use when <extract sensitive="true" type="text"> text.\n'
+                "---\n\nBody.\n",
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(rule_status(report, "S01")["severity"], "BLOCKER")
+
+    def test_comparison_text_is_not_treated_as_xml(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(
+                Path(folder) / "fixture-skill",
+                base_skill() + "\nUse when 0 < value < 100 and <b and c > text.\n",
+            )
+            result = run_validator(root, "--format", "json")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(rule_status(report, "S01")["status"], "pass")
+
     def test_reserved_name_is_blocker(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "claude-tools", "---\nname: claude-tools\ndescription: Use when reserved name fixture.\n---\n\nBody.\n")

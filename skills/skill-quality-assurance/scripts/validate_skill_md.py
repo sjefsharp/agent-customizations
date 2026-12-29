@@ -42,7 +42,8 @@ COMMAND_VALUE_OPTIONS = {'-W', '-X', '-o'}
 COMMAND_NODE_VALUE_OPTIONS = {'node': {'-r', '--require'}}
 GENERIC_SCRIPT_NAMES = {'script', 'utils', 'util', 'run', 'misc', 'tmp', 'temp'}
 GENERIC_FUNCTION_NAMES = {'process', 'handle', 'handle_data', 'check', 'run', 'execute', 'manage', 'helper', 'do'}
-XML_TAG_RE = re.compile(r'</?[A-Za-z_][A-Za-z0-9:._-]*>')
+XML_SIMPLE_TAG_RE = re.compile(r'</?[A-Za-z_][A-Za-z0-9:._-]*>')
+XML_TAG_NAME_RE = re.compile(r'</?[A-Za-z_][A-Za-z0-9:._-]*')
 RESERVED_NAMES = {'anthropic-helper', 'claude-tools'}
 VAGUE_NAMES = {'helper', 'utils', 'tools', 'documents', 'data', 'files'}
 TRIGGER_RE = re.compile(
@@ -51,6 +52,27 @@ TRIGGER_RE = re.compile(
     re.IGNORECASE,
 )
 CMD_WORDS = set('python python3 py bash sh zsh node npm npx bun deno go uv pip pipx uvx make cargo pytest jq yq git gh curl wget tar unzip zip rm cp mv ls cat grep rg find xargs sed awk cut sort uniq head tail wc tee env export source set cd pwd mkdir touch chmod chown ln test echo printf read return exit true false'.split())
+
+
+def _has_xml_tag(text: str) -> bool:
+    start = text.find('<')
+    while start != -1:
+        end = text.find('>', start + 1)
+        if end == -1:
+            return False
+        candidate = text[start:end + 1]
+        if XML_SIMPLE_TAG_RE.fullmatch(candidate):
+            return True
+        match = XML_TAG_NAME_RE.match(candidate)
+        if match and match.end() < len(candidate) - 1:
+            rest = candidate[match.end():]
+            if rest.startswith('>'):
+                return True
+            parts = rest[:-1].split()
+            if parts and all('=' in part for part in parts):
+                return True
+        start = text.find('<', end + 1)
+    return False
 
 try:
     import yaml
@@ -153,7 +175,7 @@ def validate_frontmatter(frontmatter: Optional[Dict[Any, Any]], parse_error: Opt
     if not isinstance(name, str) or not name:
         blockers.append('name must be a non-empty string')
     else:
-        if XML_TAG_RE.search(name):
+        if _has_xml_tag(name):
             blockers.append('name_xml_tag=true')
         if name.lower() in RESERVED_NAMES:
             blockers.append(f'reserved_name={name}')
@@ -166,7 +188,7 @@ def validate_frontmatter(frontmatter: Optional[Dict[Any, Any]], parse_error: Opt
     if not isinstance(description, str) or not description.strip():
         blockers.append('description must be a non-empty string')
     else:
-        if XML_TAG_RE.search(description):
+        if _has_xml_tag(description):
             blockers.append('description_xml_tag=true')
         if len(description) > MAX_DESCRIPTION_CHARS:
             blockers.append(f'description exceeds {MAX_DESCRIPTION_CHARS} characters')
@@ -664,6 +686,14 @@ def run_boundary_self_tests() -> List[Dict[str, Any]]:
     check_fixture('toc-unresolved', build_fixture(101, with_toc=True, toc_extra='- [Missing](#missing)\n'), 'S03', 'fail')
     check_fixture('plain-toc-pass', build_fixture(101, with_toc=True, toc_style='plain'), 'S03', 'pass')
     check_fixture('xml-description', '---\nname: fixture-skill\ndescription: Use when <extract> text.\n---\n\nBody.\n', 'S01', 'fail')
+    check_fixture(
+        'xml-description-with-attributes',
+        '---\nname: fixture-skill\n'
+        'description: Use when <extract sensitive="true" type="text"> text.\n'
+        '---\n\nBody.\n',
+        'S01',
+        'fail',
+    )
     check_fixture('reserved-name', '---\nname: claude-tools\ndescription: Use when reserved name fixture.\n---\n\nBody.\n', 'S01', 'fail', root_name='claude-tools')
     check_fixture('vague-name', '---\nname: utils\ndescription: Use when vague name fixture.\n---\n\nBody.\n', 'S01', 'fail', root_name='utils')
     check_fixture('missing-trigger', '---\nname: fixture-skill\ndescription: Checks boundary fixtures.\n---\n\nBody.\n', 'S01', 'fail')
