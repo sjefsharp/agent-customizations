@@ -1,0 +1,133 @@
+{
+  "schema_version": "risk/1",
+  "model_version": "1.0.0",
+  "computed_at": "2026-12-30T19:46:57Z",
+  "input_fingerprint": "sha256:de7840ed21868b00c9f703b7db992be8fab4dc060c2bee24647e3cc9cb7b7cc2",
+  "metrics": {
+    "failure_chance": {
+      "value": 74,
+      "unit": "percent"
+    },
+    "potential_damage": {
+      "value": 97,
+      "unit": "points"
+    },
+    "overall_risk_index": {
+      "value": 71,
+      "unit": "percent"
+    }
+  },
+  "verdict": {
+    "level": "high",
+    "label": "HIGH",
+    "required_approvals": 2,
+    "requirements": [
+      "senior review",
+      "staging canary deploy"
+    ]
+  },
+  "pr": {
+    "number": 418,
+    "url": "https://github.com/owner/repo/pull/418",
+    "title": "Refactor Payment Webhook Handler",
+    "base": "main",
+    "head": "feat/webhook-retry",
+    "head_sha": "0123456789abcdef0123456789abcdef01234567",
+    "base_sha": "fedcba9876543210fedcba9876543210fedcba98"
+  },
+  "change": {
+    "diagram_type": "flow",
+    "summary": "Refactor Payment Webhook Handler",
+    "files_changed": 14,
+    "additions": 420,
+    "deletions": 185
+  },
+  "freshness": {
+    "status": "fresh",
+    "head_sha": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "factors": [
+    {
+      "id": "F6",
+      "metric": "potential_damage",
+      "impact": 35,
+      "evidence": "Affected domains: payments, data_model."
+    },
+    {
+      "id": "F1",
+      "metric": "failure_chance",
+      "impact": 15,
+      "evidence": "CI conclusion is failure."
+    },
+    {
+      "id": "F2",
+      "metric": "potential_damage",
+      "impact": 15,
+      "evidence": "The change includes a data migration."
+    },
+    {
+      "id": "F3",
+      "metric": "potential_damage",
+      "impact": 10,
+      "evidence": "The change alters a public API."
+    },
+    {
+      "id": "F4",
+      "metric": "potential_damage",
+      "impact": 5,
+      "evidence": "The change touches security-sensitive code."
+    },
+    {
+      "id": "F5",
+      "metric": "failure_chance",
+      "impact": 5,
+      "evidence": "The change is difficult to reverse."
+    }
+  ],
+  "diagram": {
+    "type": "flow",
+    "title": "Webhook delivery path",
+    "nodes": [
+      {
+        "id": "client",
+        "label": "Payment client",
+        "change": "unchanged"
+      },
+      {
+        "id": "webhook",
+        "label": "Webhook handler",
+        "change": "modified"
+      },
+      {
+        "id": "queue",
+        "label": "Webhook queue",
+        "change": "added"
+      },
+      {
+        "id": "database",
+        "label": "Idempotency store",
+        "change": "modified"
+      }
+    ],
+    "edges": [
+      {
+        "from": "client",
+        "to": "webhook",
+        "label": "POST /webhook",
+        "change": "modified"
+      },
+      {
+        "from": "webhook",
+        "to": "queue",
+        "label": "enqueue",
+        "change": "added"
+      },
+      {
+        "from": "queue",
+        "to": "database",
+        "label": "claim and dedupe",
+        "change": "modified"
+      }
+    ]
+  }
+}

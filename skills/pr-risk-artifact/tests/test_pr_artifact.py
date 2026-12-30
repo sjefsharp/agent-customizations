@@ -1,0 +1,153 @@
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = SKILL_ROOT / "scripts" / "pr_artifact.py"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+RISK = FIXTURES / "risk-payment-webhook.json"
+DIAGRAM_FLOW = FIXTURES / "diagram-flow.json"
+DIAGRAM_SEQUENCE = FIXTURES / "diagram-sequence.json"
+DIAGRAM_BEFORE_AFTER = FIXTURES / "diagram-before-after.json"
+CRITERIA = FIXTURES / "acceptance-criteria-passing.json"
+NOW = "2026-12-30T19:46:57Z"
+HEAD = "0123456789abcdef0123456789abcdef01234567"
+OTHER_HEAD = "ffffffffffffffffffffffffffffffffffffffff"
+
+
+class PrArtifactTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+        self.artifact = self.dir / "pr-artifact.html"
+
+    def run_script(self, *args):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            capture_output=True, text=True, cwd=self.dir,
+        )
+
+    def create(self, diagram=DIAGRAM_FLOW, criteria=None, current_head=None, out=None):
+        args = [
+            "create", "--risk", str(RISK), "--diagram", str(diagram),
+            "--out", str(out or self.artifact), "--now", NOW,
+            "--head-sha", HEAD, "--current-head-sha", current_head or HEAD,
+        ]
+        if criteria:
+            args.extend(["--criteria", str(criteria)])
+        result = self.run_script(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    def manifest(self):
+        result = self.run_script("read", str(self.artifact), "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_create_read_test_fresh(self):
+        self.create()
+        manifest = self.manifest()
+        self.assertEqual(manifest["schema_version"], "pr-artifact/1")
+        self.assertEqual(manifest["risk"]["failure_chance"], 74)
+        self.assertEqual(manifest["risk"]["potential_damage"], 97)
+        self.assertEqual(manifest["risk"]["overall_risk_index"], 71)
+        self.assertEqual(manifest["risk"]["freshness"]["status"], "fresh")
+        self.assertEqual(manifest["diagram"]["type"], "flow")
+        self.assertEqual(manifest["diagram"]["node_count"], 4)
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_gauge_values_match_manifest(self):
+        self.create()
+        manifest = self.manifest()
+        html = self.artifact.read_text(encoding="utf-8")
+        for metric, slot in (
+            ("failure_chance", "pr-risk-gauge-failure_chance"),
+            ("potential_damage", "pr-risk-gauge-potential_damage"),
+            ("overall_risk_index", "pr-risk-gauge-overall_risk_index"),
+        ):
+            match = re.search(rf'<div id="{slot}">(.*?)</div>', html, re.S)
+            self.assertIsNotNone(match)
+            value = re.search(r'data-value="(\d+)"', match.group(1))
+            self.assertIsNotNone(value)
+            self.assertEqual(int(value.group(1)), manifest["risk"][metric])
+
+    def test_stale_artifact_fails_test(self):
+        self.create(current_head=OTHER_HEAD)
+        manifest = self.manifest()
+        self.assertEqual(manifest["risk"]["freshness"]["status"], "stale")
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("stale", result.stderr)
+
+    def test_update_regenerates_manifest(self):
+        self.create()
+        result = self.run_script(
+            "update", str(self.artifact), "--risk", str(RISK), "--diagram", str(DIAGRAM_FLOW),
+            "--out", str(self.artifact), "--now", NOW, "--head-sha", HEAD,
+            "--current-head-sha", OTHER_HEAD,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = self.manifest()
+        self.assertEqual(manifest["risk"]["freshness"]["status"], "stale")
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 1)
+
+    def test_sequence_diagram(self):
+        self.create(diagram=DIAGRAM_SEQUENCE)
+        manifest = self.manifest()
+        self.assertEqual(manifest["diagram"]["type"], "sequence")
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_external_resource_is_rejected(self):
+        self.create()
+        html = self.artifact.read_text(encoding="utf-8")
+        self.artifact.write_text(
+            html.replace("<footer>", '<img src="https://example.com/x.png" alt="x"><footer>'),
+            encoding="utf-8",
+        )
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("external", result.stderr)
+
+    def test_invalid_diagram_fails(self):
+        bad = self.dir / "bad-diagram.json"
+        bad.write_text(json.dumps({"type": "flow", "nodes": [], "edges": []}), encoding="utf-8")
+        result = self.run_script(
+            "create", "--risk", str(RISK), "--diagram", str(bad),
+            "--out", str(self.artifact), "--now", NOW, "--head-sha", HEAD,
+        )
+        self.assertEqual(result.returncode, 2)
+
+    def test_acceptance_summary(self):
+        self.create(criteria=CRITERIA)
+        manifest = self.manifest()
+        self.assertEqual(len(manifest["acceptance_criteria"]), 3)
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_before_after_diagram(self):
+        self.create(diagram=DIAGRAM_BEFORE_AFTER)
+        manifest = self.manifest()
+        self.assertEqual(manifest["diagram"]["type"], "before-after")
+        result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_delete_guard(self):
+        self.create()
+        result = self.run_script("delete", str(self.artifact))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(self.artifact.exists())
+        result = self.run_script("delete", str(self.artifact), "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.artifact.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

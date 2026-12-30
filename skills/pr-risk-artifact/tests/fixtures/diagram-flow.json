@@ -1,0 +1,15 @@
+{
+  "type": "flow",
+  "title": "Webhook delivery path",
+  "nodes": [
+    {"id": "client", "label": "Payment client", "change": "unchanged"},
+    {"id": "webhook", "label": "Webhook handler", "change": "modified"},
+    {"id": "queue", "label": "Webhook queue", "change": "added"},
+    {"id": "database", "label": "Idempotency store", "change": "modified"}
+  ],
+  "edges": [
+    {"from": "client", "to": "webhook", "label": "POST /webhook", "change": "modified"},
+    {"from": "webhook", "to": "queue", "label": "enqueue", "change": "added"},
+    {"from": "queue", "to": "database", "label": "claim and dedupe", "change": "modified"}
+  ]
+}

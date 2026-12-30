@@ -1,0 +1,58 @@
+{
+  "schema_version": "pr-context/1",
+  "generated_at": "2026-12-30T19:46:57Z",
+  "generator": "collect_pr_context.py/1",
+  "repository": "owner/repo",
+  "pull_request": {
+    "number": 418,
+    "url": "https://github.com/owner/repo/pull/418",
+    "title": "Refactor Payment Webhook Handler",
+    "base": "main",
+    "head": "feat/webhook-retry",
+    "head_sha": "0123456789abcdef0123456789abcdef01234567",
+    "base_sha": "fedcba9876543210fedcba9876543210fedcba98"
+  },
+  "diff": {
+    "files_changed": 14,
+    "additions": 420,
+    "deletions": 185,
+    "renames": 2,
+    "binary_files": 0,
+    "changed_files": [
+      "services/payment/webhook.py",
+      "services/payment/test_webhook.py",
+      "db/migrations/0042_webhook_idempotency.sql"
+    ]
+  },
+  "signals": {
+    "ci_conclusion": "failure",
+    "ci_total": 12,
+    "ci_passed": 9,
+    "ci_failed": 3,
+    "test_coverage_delta": -2.5,
+    "affected_domains": ["payments", "data_model"],
+    "security_sensitive": true,
+    "data_migration": true,
+    "public_api_change": true,
+    "infrastructure_change": false,
+    "reversibility": "low",
+    "unknown_signals": 0
+  },
+  "diagram": {
+    "type": "flow",
+    "title": "Webhook delivery path",
+    "nodes": [
+      {"id": "client", "label": "Payment client", "change": "unchanged"},
+      {"id": "webhook", "label": "Webhook handler", "change": "modified"},
+      {"id": "queue", "label": "Webhook queue", "change": "added"},
+      {"id": "database", "label": "Idempotency store", "change": "modified"}
+    ],
+    "edges": [
+      {"from": "client", "to": "webhook", "label": "POST /webhook", "change": "modified"},
+      {"from": "webhook", "to": "queue", "label": "enqueue", "change": "added"},
+      {"from": "queue", "to": "database", "label": "claim and dedupe", "change": "modified"}
+    ]
+  },
+  "source": {"git": true, "gh": false},
+  "warnings": []
+}

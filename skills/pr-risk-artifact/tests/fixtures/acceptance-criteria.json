@@ -1,0 +1,22 @@
+{
+  "criteria": [
+    {
+      "id": "AC-01",
+      "statement": "Duplicate webhook deliveries produce one effect.",
+      "required": true,
+      "verification": {"type": "command", "command": "true"}
+    },
+    {
+      "id": "AC-02",
+      "statement": "The webhook handler rejects invalid signatures without crashing.",
+      "required": true,
+      "verification": {"type": "command", "command": "false"}
+    },
+    {
+      "id": "AC-03",
+      "statement": "The migration is reviewed by a database owner.",
+      "required": false,
+      "verification": {"type": "manual", "note": "DB owner review link"}
+    }
+  ]
+}
