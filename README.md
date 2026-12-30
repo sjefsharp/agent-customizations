@@ -25,10 +25,10 @@ Hook consent is scoped to the event and command. A file update at the same path 
 
 ## Periodic update and delivery
 
-Use one Hermes script-only job for the primary checkout. Its script wrapper runs this command with absolute paths and a private status file under the shared Hermes home:
+Use one Hermes script-only job for the primary checkout. Its script wrapper runs this command with an absolute checkout path. The updater writes `shared/agent-customizations-checkout.json` in the installation's Hermes home.
 
 ```sh
-python3 -B "$checkout/tools/reconcile-default.py" --repository "$checkout" --status-file "$status_file"
+python3 -B "$checkout/tools/reconcile-default.py" --repository "$checkout"
 ```
 
 The updater validates `origin` against this repository, reads the GitHub default branch and corresponding SHA, checks the local branch and worktree, and takes a repository lock. It advances the primary checkout only by fast-forward to the fetched SHA and confirms the result. A local change, a different branch, divergent history or a remote failure records a blocked status. The job preserves a successful update event through subsequent unchanged runs.
@@ -36,7 +36,7 @@ The updater validates `origin` against this repository, reads the GitHub default
 Each consuming profile uses a read-only wrapper under its own Hermes `scripts/` directory:
 
 ```sh
-python3 -B "$checkout/tools/report-checkout.py" "$status_file"
+python3 -B "$checkout/tools/report-checkout.py"
 ```
 
 Use the wrapper as both `monitor_script` and `script` in a Hermes notification job. The monitor suppresses repeated output and the pre-run script skips the agent when there is no report. Use `deliver: inbox,all` for the inbox and configured home channels of that profile. Set `enabled_toolsets: []` on these jobs. Ask the delivery agent to forward the report verbatim. Check the execution and delivery outcomes separately. [Hermes scheduled tasks](https://hermesagent.com/docs/user-guide/features/cron)

@@ -1,6 +1,7 @@
 import argparse
 import json
-from pathlib import Path
+
+from checkout_status import shared_checkout_status
 
 
 def report(status_file):
@@ -28,8 +29,8 @@ def report(status_file):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("status_file", type=Path)
-    message = report(parser.parse_args().status_file)
+    parser.parse_args()
+    message = report(shared_checkout_status())
     if message:
         print(message)
 

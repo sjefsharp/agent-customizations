@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from checkout_status import shared_checkout_status
+
 EXPECTED_ORIGINS = {
     "https://github.com/sjefsharp/agent-customizations.git",
     "git@github.com:sjefsharp/agent-customizations.git",
@@ -110,10 +112,9 @@ def reconcile(repository, event_path, allowed_origins=EXPECTED_ORIGINS):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repository", required=True, type=Path)
-    parser.add_argument("--status-file", required=True, type=Path)
     args = parser.parse_args()
     repository = args.repository.resolve()
-    event_path = args.status_file.resolve()
+    event_path = shared_checkout_status()
     if event_path.is_relative_to(repository):
         parser.error("Select a status file outside the primary checkout.")
     try:
