@@ -138,7 +138,7 @@ def pre_tool(payload):
                 raise ValueError("Use an absolute file path inside the linked feature worktree.")
             path = path.resolve()
             owner = checkout(path)
-            if (path.is_relative_to(RELEASE) or owner == REPO
+            if ((RELEASE != REPO and path.is_relative_to(RELEASE)) or owner == REPO
                     or (AUTHOR_SKILLS and any(path.is_relative_to(root) for root in LOCAL_CUSTOMIZATION_ROOTS))):
                 raise ValueError("Write repository files in the linked feature worktree.")
             if (AUTHOR_SKILLS and owner and path.is_relative_to(owner / "skills")
@@ -175,9 +175,11 @@ def pre_tool(payload):
         pending = pending_worktrees()
         if pending:
             raise ValueError(f"Resume the unfinished worktree before creating a branch or worktree: {pending[0]}.")
-        if selected != REPO or not default_matches_remote():
-            raise ValueError(f"Start the next task from the clean, synchronized {DEFAULT_BRANCH} checkout.")
-        validate_worktree_creation(command)
+        if selected != REPO or not default_checkout_clean():
+            raise ValueError(f"Start the next task from the clean primary {DEFAULT_BRANCH} checkout.")
+        base_ref = validate_worktree_creation(command)
+        if not base_matches_remote(base_ref):
+            raise ValueError(f"Fetch origin and create the worktree from origin/{DEFAULT_BRANCH}.")
         return
     if selected == REPO:
         raise ValueError("Use the linked feature worktree with an explicit workdir.")
@@ -262,10 +264,8 @@ def default_checkout_clean():
     return not branch.returncode and branch.stdout.strip() == DEFAULT_REF and not status.returncode and not status.stdout
 
 
-def default_matches_remote():
-    if not default_checkout_clean():
-        return False
-    local = git(REPO, "rev-parse", DEFAULT_REF)
+def base_matches_remote(base_ref):
+    local = git(REPO, "rev-parse", "--verify", base_ref)
     remote = git(REPO, "ls-remote", "--exit-code", "--heads", "origin", DEFAULT_REF)
     return not local.returncode and not remote.returncode and remote.stdout.split() == [local.stdout.strip(), DEFAULT_REF]
 
@@ -273,15 +273,19 @@ def default_matches_remote():
 def validate_worktree_creation(command):
     words = shlex.split(command)
     if words[:4] != ["git", "worktree", "add", "-b"] or len(words) not in {6, 7}:
-        raise ValueError(f"Use git worktree add -b BRANCH .worktrees/NAME {DEFAULT_BRANCH} from the primary checkout.")
+        raise ValueError(f"Use git worktree add -b BRANCH .worktrees/NAME origin/{DEFAULT_BRANCH} from the primary checkout.")
     branch, path = words[4:6]
     if branch.startswith("-") or git(REPO, "check-ref-format", "--branch", branch).returncode:
         raise ValueError("Supply a valid feature branch name.")
     target = (REPO / path).resolve()
     if target.parent != MANAGED_WORKTREES or path.startswith("-"):
         raise ValueError("Place the worktree directly under the repository's .worktrees directory.")
-    if len(words) == 7 and words[6] not in {"HEAD", DEFAULT_BRANCH, DEFAULT_REF}:
-        raise ValueError(f"Use {DEFAULT_BRANCH} as the starting revision.")
+    base = words[6] if len(words) == 7 else "HEAD"
+    if base in {f"origin/{DEFAULT_BRANCH}", TRACKING_REF}:
+        return TRACKING_REF
+    if base in {"HEAD", DEFAULT_BRANCH, DEFAULT_REF}:
+        return DEFAULT_REF
+    raise ValueError(f"Use origin/{DEFAULT_BRANCH} as the starting revision.")
 
 
 
