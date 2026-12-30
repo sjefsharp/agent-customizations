@@ -4,6 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
@@ -25,6 +26,44 @@ class SkillTargetTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "linked feature worktree"):
                 self.guard["pre_tool"]({"tool_name": "write_file", "cwd": str(self.root),
                                         "tool_input": {"path": str(self.root / path)}})
+
+    def test_running_from_primary_allows_selected_worktree_files(self):
+        main = self.root / "main"
+        worktree = main / ".worktrees/task"
+        guard = self.guard["pre_tool"]
+        with patch.dict(guard.__globals__, {
+            "REPO": main, "RELEASE": main,
+            "checkout": lambda path: worktree if path.is_relative_to(worktree) else main,
+            "selected_skill_worktree": lambda: worktree,
+        }):
+            guard({"tool_name": "write_file", "tool_input": {"path": str(worktree / "skills/demo/SKILL.md")}})
+            guard({"tool_name": "write_file", "tool_input": {"path": str(worktree / "hooks/demo.py")}})
+            with self.assertRaisesRegex(ValueError, "linked feature worktree"):
+                guard({"tool_name": "write_file", "tool_input": {"path": str(main / "skills/demo/SKILL.md")}})
+
+    def test_worktree_can_start_from_remote_when_primary_is_behind(self):
+        main = self.root / "main"
+        guard = self.guard["pre_tool"]
+        with patch.dict(guard.__globals__, {
+            "REPO": main, "checkout": lambda path: main, "pending_worktrees": lambda: [],
+            "default_checkout_clean": lambda: True,
+            "base_matches_remote": lambda ref: ref == "refs/remotes/origin/main",
+        }):
+            def command(base):
+                return {"tool_name": "terminal", "tool_input": {
+                    "workdir": str(main), "command": "git worktree add -b feat/task .worktrees/task " + base,
+                }}
+
+            validate = guard.__globals__["validate_worktree_creation"]
+            with patch.dict(validate.__globals__, {
+                "MANAGED_WORKTREES": main / ".worktrees",
+                "git": lambda *args: SimpleNamespace(returncode=0),
+            }):
+                guard(command("origin/main"))
+                with self.assertRaisesRegex(ValueError, "Fetch origin"):
+                    guard(command("main"))
+                with self.assertRaisesRegex(ValueError, "starting revision"):
+                    guard(command("feat/other"))
 
     def test_create_checks_draft_and_target_without_writing(self):
         check = self.guard["verify_skill_targets"]
