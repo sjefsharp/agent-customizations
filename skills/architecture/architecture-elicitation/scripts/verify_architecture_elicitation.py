@@ -32,7 +32,7 @@ RESULTS_PATH = os.path.join(SKILL_ROOT, "verification-results.json")
 checks = []
 
 
-def check(name, condition, evidence=""):
+def record_check(name, condition, evidence=""):
     checks.append({"name": name, "pass": bool(condition), "evidence": str(evidence)[:400]})
 
 
@@ -62,25 +62,25 @@ def parse_frontmatter(text):
 skill_md = read(os.path.join(SKILL_ROOT, "SKILL.md"))
 motivation_md = read(os.path.join(SKILL_ROOT, "references", "motivation-elicitation.md"))
 
-check("SKILL.md exists", os.path.isfile(os.path.join(SKILL_ROOT, "SKILL.md")))
-check("references/motivation-elicitation.md exists",
+record_check("SKILL.md exists", os.path.isfile(os.path.join(SKILL_ROOT, "SKILL.md")))
+record_check("references/motivation-elicitation.md exists",
       os.path.isfile(os.path.join(SKILL_ROOT, "references", "motivation-elicitation.md")))
-check("scripts/verify_architecture_elicitation.py exists",
+record_check("scripts/verify_architecture_elicitation.py exists",
       os.path.isfile(os.path.join(SKILL_ROOT, "scripts", "verify_architecture_elicitation.py")))
 
 fm = parse_frontmatter(skill_md)
-check("SKILL.md frontmatter parseable", fm is not None)
+record_check("SKILL.md frontmatter parseable", fm is not None)
 if fm:
-    check("SKILL.md frontmatter name == architecture-elicitation", fm.get("name") == "architecture-elicitation")
-    check("SKILL.md frontmatter has description", bool(fm.get("description")))
-    check("SKILL.md frontmatter has version", bool(fm.get("version")))
+    record_check("SKILL.md frontmatter name == architecture-elicitation", fm.get("name") == "architecture-elicitation")
+    record_check("SKILL.md frontmatter has description", bool(fm.get("description")))
+    record_check("SKILL.md frontmatter has version", bool(fm.get("version")))
 
 skill_lines = skill_md.splitlines()
-check("SKILL.md under 500 lines (188 max target)", len(skill_lines) < 500, f"{len(skill_lines)} lines")
+record_check("SKILL.md under 500 lines (188 max target)", len(skill_lines) < 500, f"{len(skill_lines)} lines")
 
 mot_lines = motivation_md.splitlines()
-check("Motivation reference over 100 lines", len(mot_lines) > 100, f"{len(mot_lines)} lines")
-check("Motivation reference has Table of Contents",
+record_check("Motivation reference over 100 lines", len(mot_lines) > 100, f"{len(mot_lines)} lines")
+record_check("Motivation reference has Table of Contents",
       re.search(r"## Table of Contents", motivation_md) is not None)
 
 # Only one architecture-elicitation skill installation in this profile
@@ -92,7 +92,7 @@ for root, _dirs, files in os.walk(skills_dir):
         cand_fm = parse_frontmatter(read(os.path.join(root, "SKILL.md")))
         if cand_fm and cand_fm.get("name") == "architecture-elicitation":
             candidates.append(root)
-check("Exactly one architecture-elicitation skill installation", len(candidates) == 1,
+record_check("Exactly one architecture-elicitation skill installation", len(candidates) == 1,
       f"candidates: {candidates}")
 
 # ---------------------------------------------------------------------------
@@ -109,13 +109,13 @@ for link in ref_links:
     target = target.replace("references/", "")
     if not os.path.isfile(os.path.join(SKILL_ROOT, "references", target)):
         missing.append(target)
-check("All references/ links in SKILL.md resolve", not missing, f"missing: {missing}")
+record_check("All references/ links in SKILL.md resolve", not missing, f"missing: {missing}")
 
 # No links to unimplemented protocol files
 planned = ["strategy-elicitation", "requirements-elicitation", "business-elicitation",
            "application-elicitation", "technology-elicitation", "implementation-migration-elicitation"]
 broken_planned = [p for p in planned if os.path.isfile(os.path.join(SKILL_ROOT, "references", p + ".md"))]
-check("No implemented-looking files for planned (unimplemented) protocols", not broken_planned,
+record_check("No implemented-looking files for planned (unimplemented) protocols", not broken_planned,
       f"found: {broken_planned}")
 
 # ---------------------------------------------------------------------------
@@ -125,23 +125,23 @@ catalogue_section = skill_md[skill_md.find("## Domain-specific protocol catalogu
 for proto in ["Motivation Elicitation", "Strategy Elicitation", "Requirements Elicitation",
               "Business Elicitation", "Application Elicitation", "Technology Elicitation",
               "Implementation and Migration Elicitation"]:
-    check(f"Protocol listed: {proto}", proto in catalogue_section)
-check("Motivation marked implemented", "Implemented" in catalogue_section and
+    record_check(f"Protocol listed: {proto}", proto in catalogue_section)
+record_check("Motivation marked implemented", "Implemented" in catalogue_section and
       "references/motivation-elicitation.md" in catalogue_section)
 for p in planned:
-    check(f"Protocol marked planned: {p}", f"{p.split('-')[0].title()} Elicitation" in catalogue_section or p in skill_md)
-check("Protocols explicitly not seven ArchiMate layers", "not seven ArchiMate layers" in skill_md or
+    record_check(f"Protocol marked planned: {p}", f"{p.split('-')[0].title()} Elicitation" in catalogue_section or p in skill_md)
+record_check("Protocols explicitly not seven ArchiMate layers", "not seven ArchiMate layers" in skill_md or
       "not" in catalogue_section and "layers" in catalogue_section)
-check("Shared methodology separated from domain knowledge",
+record_check("Shared methodology separated from domain knowledge",
       "## Shared elicitation methodology" in skill_md and "## Domain-specific protocol catalogue" in skill_md)
 
 # ---------------------------------------------------------------------------
 # 4. Mandatory Clarify tool usage
 # ---------------------------------------------------------------------------
 flat = skill_md.replace("**", "")
-check("Clarify mandate in SKILL.md", "Mandatory Clarify tool usage" in flat and
+record_check("Clarify mandate in SKILL.md", "Mandatory Clarify tool usage" in flat and
       "native Hermes Clarify tool" in flat and "required interaction mechanism" in flat)
-check("Clarify mandate in Motivation reference", "Mandatory Clarify tool usage" in motivation_md)
+record_check("Clarify mandate in Motivation reference", "Mandatory Clarify tool usage" in motivation_md)
 
 # ---------------------------------------------------------------------------
 # 5. Motivation protocol contract sections
@@ -154,10 +154,10 @@ contract_sections = ["Purpose and scope", "Activation and selection criteria", "
                      "Expected outputs", "Boundaries and handoff conditions",
                      "Source coverage matrix", "Limitations"]
 for section in contract_sections:
-    check(f"Contract section: {section}", section in motivation_md)
+    record_check(f"Contract section: {section}", section in motivation_md)
 
 # Mission/vision not native element types
-check("Mission/Vision not presented as native ArchiMate types",
+record_check("Mission/Vision not presented as native ArchiMate types",
       "not native ArchiMate element types" in motivation_md)
 
 # ---------------------------------------------------------------------------
@@ -196,10 +196,10 @@ for text, expected in scenarios:
     selected = select_protocol(text)
     ok = (selected == expected)
     selection_pass = selection_pass and ok
-    check(f"Selection scenario: {text[:45]}... -> {expected}", ok,
+    record_check(f"Selection scenario: {text[:45]}... -> {expected}", ok,
           f"selected={selected}")
-check("All protocol selection scenarios pass", selection_pass)
-check("Implemented protocol returns actionable status", select_protocol(scenarios[0][0]) == "motivation")
+record_check("All protocol selection scenarios pass", selection_pass)
+record_check("Implemented protocol returns actionable status", select_protocol(scenarios[0][0]) == "motivation")
 
 # ---------------------------------------------------------------------------
 # 7. Model manifest validation (ArchiMate 3.1 motivation semantics)
@@ -283,7 +283,7 @@ def load_fixture(name):
 
 manifest_valid = load_fixture("model-manifest-valid.json")
 errs = validate_manifest(manifest_valid)
-check("Valid motivation manifest validates clean", not errs, f"errors: {errs}")
+record_check("Valid motivation manifest validates clean", not errs, f"errors: {errs}")
 
 negative_fixtures = [
     "model-manifest-invalid-element-type.json",
@@ -296,16 +296,16 @@ for neg in negative_fixtures:
     try:
         neg_manifest = load_fixture(neg)
         neg_errs = validate_manifest(neg_manifest)
-        check(f"Negative fixture rejected: {neg}", bool(neg_errs), f"errors: {neg_errs}")
+        record_check(f"Negative fixture rejected: {neg}", bool(neg_errs), f"errors: {neg_errs}")
     except Exception as exc:  # fixture unreadable is itself a failure
-        check(f"Negative fixture readable: {neg}", False, f"exception: {exc}")
+        record_check(f"Negative fixture readable: {neg}", False, f"exception: {exc}")
 
 # Views reference only existing elements (valid fixture)
 view_elements = set()
 for rel in manifest_valid.get("relationships", []):
     view_elements.add(rel["source"])
     view_elements.add(rel["target"])
-check("View element subsets resolve to manifest elements",
+record_check("View element subsets resolve to manifest elements",
       view_elements <= set(e["id"] for e in manifest_valid["elements"]))
 
 # ---------------------------------------------------------------------------

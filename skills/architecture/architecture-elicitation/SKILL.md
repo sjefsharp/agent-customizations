@@ -1,6 +1,6 @@
 ---
 name: architecture-elicitation
-description: "Stakeholder elicitation into ArchiMate motivation models."
+description: "Stakeholder elicitation into ArchiMate motivation models. Use when an initiative's intent, motivation, or stakeholder concerns are not yet coherent, complete, or stakeholder-validated."
 version: 1.1.0
 license: MIT
 platforms: [linux]
@@ -17,17 +17,19 @@ metadata:
 
 1. [When to Use](#when-to-use)
 2. [Responsibility separation](#responsibility-separation)
-3. [Shared elicitation methodology](#shared-elicitation-methodology)
-4. [Domain-specific protocol catalogue](#domain-specific-protocol-catalogue)
-5. [Protocol selection and transition](#protocol-selection-and-transition)
-6. [Mandatory Clarify tool usage](#mandatory-clarify-tool-usage)
-7. [Knowledge sufficiency and interview completion](#knowledge-sufficiency-and-interview-completion)
-8. [Architectural synthesis and modelling](#architectural-synthesis-and-modelling)
-9. [Viewpoint-driven elicitation and validation](#viewpoint-driven-elicitation-and-validation)
-10. [Human decision authority and approval](#human-decision-authority-and-approval)
-11. [Source coverage and limitations](#source-coverage-and-limitations)
-12. [Evaluation and automated verification](#evaluation-and-automated-verification)
-13. [File map](#file-map)
+3. [Version baseline and normative authority](#version-baseline-and-normative-authority)
+4. [Shared elicitation methodology](#shared-elicitation-methodology)
+5. [Domain-specific protocol catalogue](#domain-specific-protocol-catalogue)
+6. [Protocol selection and transition](#protocol-selection-and-transition)
+7. [Mandatory Clarify tool usage](#mandatory-clarify-tool-usage)
+8. [Knowledge sufficiency and interview completion](#knowledge-sufficiency-and-interview-completion)
+9. [Architectural synthesis and modelling](#architectural-synthesis-and-modelling)
+10. [Viewpoint-driven elicitation and validation](#viewpoint-driven-elicitation-and-validation)
+11. [Human decision authority and approval](#human-decision-authority-and-approval)
+12. [Source coverage and limitations](#source-coverage-and-limitations)
+13. [Evaluation and automated verification](#evaluation-and-automated-verification)
+14. [Related skills and responsibility boundaries](#related-skills-and-responsibility-boundaries)
+15. [File map](#file-map)
 
 ## When to Use
 
@@ -148,7 +150,7 @@ The agent independently formulates proposals (mission, vision, goals, outcomes, 
 - Technical persistence comes from `archi` (official Archi headless CLI).
 - Elicitation, synthesis, and approval come from this skill.
 
-**Realization path (verified):** Generate canonical documents deterministically from the validated manifest (`references/manifest-to-docs.md`); the native Archi CLI alone has no element/relationship creation or navigation/query provider, but the installed jArchi 1.12 extension (`script.runScript`, registered via the `archi` skill §9a) closes that gap: `model.createElement`/`model.createRelationship` create content, `$(element).inRels()`/`.outRels()` navigate, and `view.add(rel, srcObj, tgtObj)` creates diagram connections — all verified headless under `xvfb-run -a`. Realizing an approved Motivation Model as a native `.archimate` file is therefore operationally supported: generate the realization script deterministically from the approved manifest, run it via jArchi, then validate semantically with the `archimate` skill (`validate_model.py` against the B.5 matrix) and persist via `--saveModel`. ArchiMate semantic validation remains the `archimate` skill's responsibility — jArchi operations do not establish semantic correctness. Human approval via Clarify is still required before the realized model is treated as approved (a declined/unanswered/timed-out Clarify never authorizes the model).
+**Realization path (verified):** Generate canonical documents deterministically from the validated manifest (`references/manifest-to-docs.md`); the native Archi CLI alone has no element/relationship creation or navigation/query provider, but the installed jArchi 1.12 extension (`script.runScript`, registered via the `archi` skill §9a) closes that gap: `model.createElement`/`model.createRelationship` create content, `$(element).inRels()`/`.outRels()` navigate, and `view.add(rel, srcObj, tgtObj)` creates diagram connections — all verified headless under `xvfb-run -a`. Realizing an approved Motivation Model as a native `.archimate` file is therefore operationally supported: generate the realization script deterministically from the approved manifest, run it via jArchi, then validate semantically with the `archimate` skill's validator against the B.5 matrix and persist via `--saveModel`. ArchiMate semantic validation remains the `archimate` skill's responsibility — jArchi operations do not establish semantic correctness. Human approval via Clarify is still required before the realized model is treated as approved (a declined/unanswered/timed-out Clarify never authorizes the model).
 
 The native `.archimate` model is the authoritative Single Source of Truth. Markdown documents, the JSON manifest, and Mermaid views are **intermediate specifications** derived from the stakeholder-approved specification — they are **not** alternative authoritative architecture models. The approved Motivation Model manifest (any manifest ID/version) is preserved as a versioned intermediate specification awaiting native model realization. Any native realization that introduces material semantic changes relative to the approved manifest requires renewed stakeholder approval through the native Clarify tool.
 
@@ -200,7 +202,7 @@ Xvfb enables the Archi CLI providers to run headless, but it does **not** give t
 
 ## Evaluation and automated verification
 
-Verification script: `scripts/verify_architecture_elicitation.py` (one command: `python3 scripts/verify_architecture_elicitation.py`). It checks skill structure, link integrity, protocol catalogue completeness, Clarify mandate presence, motivation protocol contract sections, deterministic protocol selection, and a sample motivation model manifest against ArchiMate 3.1 motivation semantics. Run it twice from equivalent clean initial states; all checks must pass. Results are written to `verification-results.json` (machine-readable).
+Verification script: `scripts/verify_architecture_elicitation.py` (one command: `python3 scripts/verify_architecture_elicitation.py`). It checks skill structure, link integrity, protocol catalogue completeness, Clarify mandate presence, motivation protocol contract sections, deterministic protocol selection, and a sample motivation model manifest against ArchiMate 3.1 motivation semantics. Run it twice from equivalent clean initial states; all checks must pass. Results are written as machine-readable JSON.
 
 When the installed skill must not be modified, copy the verifier to a scratch directory and redirect its `RESULTS_PATH` before running; import `validate_manifest` from the scratch copy for arbitrary-manifest checks. The skill's own results file is not part of the skill contract.
 
@@ -245,4 +247,4 @@ architecture-elicitation/
     └── fixtures/                  # valid and negative model manifests used by the verifier
 ```
 
-Planned protocol references (`strategy-elicitation.md`, `requirements-elicitation.md`, `business-elicitation.md`, `application-elicitation.md`, `technology-elicitation.md`, `implementation-migration-elicitation.md`) are **not created** and are not linked, to avoid broken references to unimplemented capabilities.
+Planned protocol references (strategy-elicitation.md, requirements-elicitation.md, business-elicitation.md, application-elicitation.md, technology-elicitation.md, and implementation-migration-elicitation.md) are **not created** and are not linked, to avoid broken references to unimplemented capabilities.
