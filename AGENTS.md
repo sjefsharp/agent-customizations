@@ -1,8 +1,29 @@
 # Agent customization development
 
-- Begin every change by identifying the task and inspecting its linked worktree, branch, remote base and pull request. Resume the existing task worktree. For new authorized work create a linked feature worktree from current `origin/main` through Hermes. Use the primary checkout to inspect or synchronize the default branch.
-- Use native Hermes skill management in the selected worktree. Confirm `skills.create_dir` points at that worktree's `skills/` directory before creating or refining a skill. Make hook changes in that worktree's `hooks/` directory. Keep skill-internal categories and references relative to the skill root; keep repository-level harness paths outside any skill and label them explicitly as repo extensions. Review autonomous maintenance and keep models, credentials, caches and temporary assessment data outside Git.
-- Keep unfinished changes in their worktree. Git stash and autostash are forbidden. Source changes must contain zero added or changed code comments or docstrings. Put explanation in the appropriate Markdown documentation. Preserve existing source comments while editing unrelated lines.
-- Before completing a change session, review and validate the diff, commit the authorized changes, and create or update the task's pull request. Reuse an existing pull request. Record the exact head and verification evidence. Open a draft or report a concrete blocker when required evidence is pending.
-- Enable squash auto-merge only after the exact head satisfies required checks, independent review, thread disposition and any human acceptance that the task requires. Confirm the merge on GitHub and that the remote source branch is gone. Allow native Hermes worktree maintenance to remove clean merged worktrees and local branches. Preserve active worktrees, unique commits and uncommitted changes.
-- The primary checkout on the default branch supplies shared skills and hooks. Review changes in the feature PR before merge. Reconcile the primary checkout with a fast-forward from the configured upstream. Keep profile registrations and consent local. Record the previous revision, target revision and update outcome.
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `skills/` | Hermes skill packages. A package root contains `SKILL.md`. Use a domain grouping such as `skills/architecture/` where it helps discovery, and use direct children for cross-cutting skills. |
+| `hooks/` | Shared Hermes shell hooks and repository policy checks. |
+| `tools/` | Repository and deployment utilities, including shared-checkout reconciliation and status reporting. |
+| `tests/` | Repository integration and policy tests, including their fixtures. Run them with `python3 -B -m unittest discover -s tests`. |
+| `evals/` | Repository-level evaluation scenarios and rubrics. |
+| `audit/` | Versioned review evidence tied to an identified revision. |
+| `.github/workflows/` | CI for repository checks and skill validation. |
+| `.worktrees/` | Git-ignored linked task worktrees created through Hermes. |
+
+Keep a skill's own references, scripts, assets, hooks, tests and evaluations inside its package when they belong to the skill. Resolve package references relative to the skill root. Put new skill-local test suites under `tests/` within the package and preserve existing `test/` paths until an explicit migration updates their callers. Keep repository-level harnesses outside skill packages and label any use of them explicitly as a repository extension. Keep model assets, credentials, caches and temporary assessment data outside Git.
+
+## Checkouts and authoring
+
+- The primary checkout tracks `origin/main` and supplies the shared `skills/` and `hooks/` to consuming Hermes profiles. Use it to inspect and reconcile the default branch. Keep live profile configuration, hook registrations and consent local. See [the README](README.md) for deployment and reporting.
+- Begin by identifying the task and inspecting its branch, linked worktree, remote base and pull request. Resume the existing worktree for that task. For authorized new work, use Hermes to create a named linked worktree under `.worktrees/` from freshly fetched `origin/main`. Verify the starting commit and worktree path before editing.
+- Use native Hermes skill management in the task worktree. Before creating or refining a skill, confirm the authoring profile's `skills.create_dir` points at that worktree's `skills/` directory. Edit shared hooks under that worktree's `hooks/`. Resolve any staged Hermes skill request for that worktree before switching or clearing the authoring selection.
+- Keep unfinished changes in their own worktree. Git stash and autostash are forbidden. Use native file and patch tools for source edits so the code comment guard can check them. Source changes must contain zero added or changed code comments or docstrings. Preserve existing source comments while editing unrelated lines and put explanations in Markdown.
+
+## Review, merge and maintenance
+
+- Review and validate the task diff, commit the authorized changes and open or update its pull request. Reuse the task's existing pull request. Record the exact head and verification evidence. Open a draft or report a concrete blocker when required evidence is pending.
+- Enable squash auto-merge only after the exact head satisfies required checks, independent review, thread disposition and any required human acceptance. Confirm the merge on GitHub and verify that the source branch is gone on the remote. Reconcile the primary checkout by fast-forward from its configured upstream and record the previous revision, target revision and update outcome.
+- Before cleaning up branches, compare the live remote heads, local branches, remote-tracking refs, linked worktree status and pull-request state. A remote-tracking ref can outlive its remote branch. After a squash merge, verify the integrated changes against the merge commit and inspect any changes beyond the reviewed PR head. Confirm that associated worktrees are clean and inactive before letting native Hermes maintenance reclaim eligible merged worktrees and local branches. Preserve active worktrees, unintegrated commits and uncommitted changes.
