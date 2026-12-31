@@ -41,11 +41,30 @@ class SkillTargetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "linked feature worktree"):
                 guard({"tool_name": "write_file", "tool_input": {"path": str(main / "skills/demo/SKILL.md")}})
 
-    def test_worktree_can_start_from_remote_when_primary_is_behind(self):
-        main = self.root / "main"
+    def test_skill_file_edits_use_the_session_worktree(self):
+        main = self.root
+        authoring = main / ".worktrees/authoring"
+        workflow = main / ".worktrees/workflow"
         guard = self.guard["pre_tool"]
         with patch.dict(guard.__globals__, {
-            "REPO": main, "checkout": lambda path: main, "pending_worktrees": lambda: [],
+            "REPO": main, "RELEASE": main,
+            "checkout": lambda path: workflow if path.is_relative_to(workflow) else authoring,
+            "selected_skill_worktree": lambda: authoring,
+        }):
+            guard({"tool_name": "write_file", "cwd": str(workflow),
+                   "tool_input": {"path": str(workflow / "skills/demo/SKILL.md")}})
+            with self.assertRaisesRegex(ValueError, "this session's linked worktree"):
+                guard({"tool_name": "write_file", "cwd": str(workflow),
+                       "tool_input": {"path": str(authoring / "skills/demo/SKILL.md")}})
+
+    def test_worktree_can_start_from_remote_with_unfinished_work_elsewhere(self):
+        main = self.root / "main"
+        guard = self.guard["pre_tool"]
+        (main / ".worktrees/unfinished").mkdir(parents=True)
+        with patch.dict(guard.__globals__, {
+            "REPO": main, "checkout": lambda path: main,
+            "worktrees": lambda: [{"worktree": str(main / ".worktrees/unfinished"),
+                                   "branch": "refs/heads/feat/unfinished"}],
             "default_checkout_clean": lambda: True,
             "base_matches_remote": lambda ref: ref == "refs/remotes/origin/main",
         }):
@@ -57,13 +76,32 @@ class SkillTargetTests(unittest.TestCase):
             validate = guard.__globals__["validate_worktree_creation"]
             with patch.dict(validate.__globals__, {
                 "MANAGED_WORKTREES": main / ".worktrees",
-                "git": lambda *args: SimpleNamespace(returncode=0),
+                "git": lambda *args: SimpleNamespace(returncode=0, stdout=" M unfinished.md"),
             }):
                 guard(command("origin/main"))
                 with self.assertRaisesRegex(ValueError, "Fetch origin"):
                     guard(command("main"))
                 with self.assertRaisesRegex(ValueError, "starting revision"):
                     guard(command("feat/other"))
+
+    def test_pre_verify_only_continues_when_new_skill_has_findings(self):
+        worktree = self.root / ".worktrees/task"
+        verify = self.guard["pre_verify"]
+        path = Path("skills/demo")
+        payload = {"cwd": str(worktree), "extra": {"coding": True, "changed_paths": [str(path / "SKILL.md")]}}
+        protect = []
+        with patch.dict(verify.__globals__, {
+            "checkout": lambda target: worktree,
+            "git": lambda *args: SimpleNamespace(stdout="base", check_returncode=lambda: None),
+            "added_skill_paths": lambda *args, **kwargs: [path],
+            "check_packages": lambda *args: [],
+            "protect_pushed_pull_request_worktree": protect.append,
+        }):
+            self.assertIsNone(verify(payload))
+            self.assertEqual(protect, [worktree])
+            with patch.dict(verify.__globals__, {"check_packages": lambda *args: ["Invalid skill"]}):
+                self.assertEqual(verify(payload)["action"], "continue")
+                self.assertIsNone(verify({**payload, "extra": {**payload["extra"], "attempt": 1}}))
 
     def test_create_checks_draft_and_target_without_writing(self):
         check = self.guard["verify_skill_targets"]
