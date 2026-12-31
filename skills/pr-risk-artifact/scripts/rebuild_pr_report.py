@@ -13,25 +13,25 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_ROOT / "scripts"
 
 
-def run_collect(repo, pr, git_dir, out, now, workdir):
+def collect_argv(repo, pr, git_dir, out, now, workdir):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     repo = cli_safety.safe_repo(repo, "repository")
     pr = cli_safety.safe_pr(pr, "pull request")
     git_dir = cli_safety.safe_path(git_dir, allowed, "git directory", must_exist=True, want_dir=True)
     out = cli_safety.safe_path(out, allowed, "context output", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "collect_pr_context.py"), "--repo", repo, "--pr", str(pr), "--git-dir", str(git_dir), "--out", str(out), "--now", now], capture_output=True, text=True)
+    return [sys.executable, str(SCRIPTS / "collect_pr_context.py"), "--repo", repo, "--pr", str(pr), "--git-dir", str(git_dir), "--out", str(out), "--now", now]
 
 
-def run_risk(context_path, risk_path, now, workdir):
+def risk_argv(context_path, risk_path, now, workdir):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     context = cli_safety.safe_path(context_path, allowed, "context", must_exist=True, want_file=True)
     out = cli_safety.safe_path(risk_path, allowed, "risk output", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "risk_model.py"), "--context", str(context), "--out", str(out), "--now", now], capture_output=True, text=True)
+    return [sys.executable, str(SCRIPTS / "risk_model.py"), "--context", str(context), "--out", str(out), "--now", now]
 
 
-def run_body_create(risk_path, criteria_path, body_out, now, artifact_name, workdir):
+def body_create_argv(risk_path, criteria_path, body_out, now, artifact_name, workdir):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     risk = cli_safety.safe_path(risk_path, allowed, "risk", must_exist=True, want_file=True)
     criteria = cli_safety.safe_path(criteria_path, allowed, "criteria", must_exist=True, want_file=True)
@@ -39,16 +39,16 @@ def run_body_create(risk_path, criteria_path, body_out, now, artifact_name, work
     artifact = cli_safety.safe_path(artifact_name, allowed, "artifact", must_exist=False)
     body.parent.mkdir(parents=True, exist_ok=True)
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "pr_body.py"), "create", "--risk", str(risk), "--criteria", str(criteria), "--out", str(body), "--now", now, "--artifact", str(artifact)], capture_output=True, text=True)
+    return [sys.executable, str(SCRIPTS / "pr_body.py"), "create", "--risk", str(risk), "--criteria", str(criteria), "--out", str(body), "--now", now, "--artifact", str(artifact)]
 
 
-def run_body_test(body_out, workdir, now):
+def body_test_argv(body_out, workdir, now):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     body = cli_safety.safe_path(body_out, allowed, "body", must_exist=True, want_file=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "pr_body.py"), "test", str(body), "--run-checks", "--workdir", str(workdir), "--now", now], capture_output=True, text=True)
+    return [sys.executable, str(SCRIPTS / "pr_body.py"), "test", str(body), "--run-checks", "--workdir", str(workdir), "--now", now]
 
 
-def run_artifact_create(risk_path, diagram_path, artifact_out, now, criteria_path, head, current, workdir):
+def artifact_create_argv(risk_path, diagram_path, artifact_out, now, criteria_path, head, current, workdir):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     risk = cli_safety.safe_path(risk_path, allowed, "risk", must_exist=True, want_file=True)
     diagram = cli_safety.safe_path(diagram_path, allowed, "diagram", must_exist=True, want_file=True)
@@ -60,16 +60,16 @@ def run_artifact_create(risk_path, diagram_path, artifact_out, now, criteria_pat
         args.extend(["--head-sha", head])
     if current:
         args.extend(["--current-head-sha", current])
-    return subprocess.run(args, capture_output=True, text=True)
+    return args
 
 
-def run_artifact_test(artifact_out, current, workdir):
+def artifact_test_argv(artifact_out, current, workdir):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     artifact = cli_safety.safe_path(artifact_out, allowed, "artifact", must_exist=True, want_file=True)
     args = [sys.executable, str(SCRIPTS / "pr_artifact.py"), "test", str(artifact), "--require-fresh"]
     if current:
         args.extend(["--head-sha", current])
-    return subprocess.run(args, capture_output=True, text=True)
+    return args
 
 
 def require(result, label):
@@ -123,7 +123,7 @@ def main():
             elif args.repo and args.pr:
                 repo = cli_safety.safe_repo(args.repo, "repository")
                 pr = cli_safety.safe_pr(args.pr, "pull request")
-                result = run_collect(repo, pr, workdir, context_path, now, workdir)
+                result = subprocess.run(collect_argv(repo, pr, workdir, context_path, now, workdir), capture_output=True, text=True)
                 require(result, "collect_pr_context.py")
             else:
                 print("error: provide --context or --repo with --pr", file=sys.stderr)
@@ -139,7 +139,7 @@ def main():
             if not context_path.exists():
                 print("error: context file not found", file=sys.stderr)
                 return 2
-            result = run_risk(context_path, risk_path, now, workdir)
+            result = subprocess.run(risk_argv(context_path, risk_path, now, workdir), capture_output=True, text=True)
             require(result, "risk_model.py")
         risk = json.loads(risk_path.read_text(encoding="utf-8"))
         criteria_path = cli_safety.safe_path(args.criteria, allowed, "criteria", must_exist=True, want_file=True) if args.criteria else None
@@ -169,16 +169,16 @@ def main():
         else:
             body_out = cli_safety.safe_path(args.body, allowed, "body output", must_exist=not bool(args.criteria))
             artifact_out = cli_safety.safe_path(args.artifact, allowed, "artifact output", must_exist=False)
-        result = run_body_create(risk_path, criteria_path, body_out, now, artifact_out, workdir)
+        result = subprocess.run(body_create_argv(risk_path, criteria_path, body_out, now, artifact_out, workdir), capture_output=True, text=True)
         require(result, "pr_body.py create")
-        result = run_body_test(body_out, workdir, now)
+        result = subprocess.run(body_test_argv(body_out, workdir, now), capture_output=True, text=True)
         require(result, "pr_body.py test")
         from pr_body import extract_manifest
         updated_manifest = extract_manifest(body_out.read_text(encoding="utf-8"))
         criteria_path.write_text(json.dumps({"criteria": updated_manifest.get("acceptance_criteria", [])}), encoding="utf-8")
-        result = run_artifact_create(risk_path, diagram_path, artifact_out, now, criteria_path, head, current, workdir)
+        result = subprocess.run(artifact_create_argv(risk_path, diagram_path, artifact_out, now, criteria_path, head, current, workdir), capture_output=True, text=True)
         require(result, "pr_artifact.py create")
-        result = run_artifact_test(artifact_out, current, workdir)
+        result = subprocess.run(artifact_test_argv(artifact_out, current, workdir), capture_output=True, text=True)
         require(result, "pr_artifact.py test")
         print(f"rebuild ok: body={body_out} artifact={artifact_out} head={head or ''} current={current or ''}")
         return 0
