@@ -10,6 +10,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import pr_artifact
+import pr_body
 
 
 def gh_auth_status(env):
@@ -93,6 +94,25 @@ def main():
         )
         return 1
     artifact_cmd, body_cmd = publish_argv(args.pr, url, args.body, args.artifact, args.name, args.repo)
+    try:
+        body_path = cli_safety.safe_path(args.body, cli_safety.allowed_roots(SKILL_ROOT), "body", must_exist=True, want_file=True)
+        body_text = body_path.read_text(encoding="utf-8")
+        body_manifest = pr_body.extract_manifest(body_text)
+        problems = pr_body.consistency_problems(body_text, body_manifest) + pr_body.evidence_problems(body_manifest)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"error: unreadable PR body manifest: {exc}", file=sys.stderr)
+        return 2
+    body_pr = body_manifest["pr"]
+    artifact_pr = manifest["pr"]
+    if not bound or body_pr.get("head_sha") != bound or artifact_pr.get("head_sha") != bound:
+        problems.append("body and artifact must describe the same revision")
+    if body_pr.get("number") != number or artifact_pr.get("number") != number:
+        problems.append("body and artifact must describe the target pull request")
+    if body_manifest["acceptance_criteria"] != manifest["acceptance_criteria"]:
+        problems.append("body and artifact acceptance evidence must match")
+    if problems:
+        print("error: " + "; ".join(problems), file=sys.stderr)
+        return 1
     if args.dry_run:
         print(" ".join(artifact_cmd))
         print(" ".join(body_cmd))

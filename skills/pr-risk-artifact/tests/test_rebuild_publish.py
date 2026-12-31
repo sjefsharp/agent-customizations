@@ -25,6 +25,14 @@ class RebuildPublishTests(unittest.TestCase):
         self.dir = Path(self.temp.name)
         self.body = self.dir / "pr-body.md"
         self.artifact = self.dir / "pr-artifact.html"
+        subprocess.run(["git", "init", "-q"], cwd=self.dir, check=True)
+        git_args = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
+        subprocess.run(git_args + ["commit", "--allow-empty", "-qm", "Fixture"], cwd=self.dir, check=True)
+        self.head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.dir, text=True).strip()
+        self.context = self.dir / "context.json"
+        self.context.write_text(CONTEXT.read_text(encoding="utf-8").replace(HEAD, self.head), encoding="utf-8")
+        self.criteria = self.dir / "criteria.json"
+        self.criteria.write_text(CRITERIA.read_text(encoding="utf-8").replace(HEAD, self.head), encoding="utf-8")
         self.bin = self.dir / "bin"
         self.bin.mkdir()
         self.log = self.dir / "gh.log"
@@ -83,7 +91,7 @@ sys.exit(1)
 
     def rebuild(self, *extra, check_only=False):
         args = [
-            "--context", str(CONTEXT), "--criteria", str(CRITERIA), "--diagram", str(DIAGRAM),
+            "--context", str(self.context), "--criteria", str(self.criteria), "--diagram", str(DIAGRAM),
             "--body", str(self.body), "--artifact", str(self.artifact),
             "--workdir", str(self.dir), "--now", NOW,
         ]
@@ -120,7 +128,7 @@ sys.exit(1)
         self.assertFalse(self.artifact.exists())
 
     def test_rebuild_does_not_overwrite_input_criteria(self):
-        criteria = json.loads(CRITERIA.read_text(encoding="utf-8"))
+        criteria = json.loads(self.criteria.read_text(encoding="utf-8"))
         criteria_path = self.dir / "criteria-input.json"
         criteria_path.write_text(json.dumps(criteria, indent=2) + "\n", encoding="utf-8")
         original = criteria_path.read_text(encoding="utf-8")
@@ -129,13 +137,13 @@ sys.exit(1)
         self.assertEqual(criteria_path.read_text(encoding="utf-8"), original)
 
     def test_rebuild_rejects_stale_manual_evidence_commit(self):
-        criteria = json.loads(CRITERIA.read_text(encoding="utf-8"))
+        criteria = json.loads(self.criteria.read_text(encoding="utf-8"))
         ac03 = next(item for item in criteria["criteria"] if item["id"] == "AC-03")
         ac03["required"] = True
         ac03["commit"] = OTHER_HEAD
         criteria_path = self.dir / "criteria-stale.json"
         criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
-        result = self.rebuild("--criteria", str(criteria_path), "--current-head-sha", HEAD)
+        result = self.rebuild("--criteria", str(criteria_path), "--current-head-sha", self.head)
         self.assertEqual(result.returncode, 1)
         self.assertIn("does not match head", result.stderr + result.stdout)
 
@@ -150,7 +158,7 @@ sys.exit(1)
         outside = self.dir.parent / "outside-body.md"
         result = self.run_script(
             "rebuild_pr_report.py",
-            ["--context", str(CONTEXT), "--criteria", str(CRITERIA), "--diagram", str(DIAGRAM),
+            ["--context", str(self.context), "--criteria", str(self.criteria), "--diagram", str(DIAGRAM),
              "--body", str(outside), "--artifact", str(self.artifact),
              "--workdir", str(self.dir), "--now", NOW],
         )
@@ -161,7 +169,7 @@ sys.exit(1)
         outside = self.dir.parent / "outside-criteria.json"
         result = self.run_script(
             "rebuild_pr_report.py",
-            ["--context", str(CONTEXT), "--criteria", str(outside), "--diagram", str(DIAGRAM),
+            ["--context", str(self.context), "--criteria", str(outside), "--diagram", str(DIAGRAM),
              "--body", str(self.body), "--artifact", str(self.artifact),
              "--workdir", str(self.dir), "--now", NOW],
         )
@@ -187,12 +195,25 @@ sys.exit(1)
             "publish_pr_report.py",
             ["--pr", "418", "--body", str(self.body), "--artifact", str(self.artifact),
              "--repo", "o/r", "--dry-run"],
-            {"FAKE_HEAD": HEAD},
+            {"FAKE_HEAD": self.head},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.log.exists())
         self.assertIn("gh pr-artifact publish", result.stdout)
         self.assertIn("gh pr edit", result.stdout)
+
+    def test_publish_refuses_mismatched_body_before_remote_writes(self):
+        self.assertEqual(self.rebuild().returncode, 0)
+        self.body.write_text(self.body.read_text(encoding="utf-8").replace(self.head, OTHER_HEAD), encoding="utf-8")
+        result = self.run_script(
+            "publish_pr_report.py",
+            ["--pr", "418", "--body", str(self.body), "--artifact", str(self.artifact),
+             "--repo", "o/r", "--confirm-publish"],
+            {"FAKE_HEAD": self.head},
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("body and artifact must describe the same revision", result.stderr)
+        self.assertFalse(self.log.exists())
 
     def test_publish_requires_confirm(self):
         self.assertEqual(self.rebuild().returncode, 0)
@@ -200,7 +221,7 @@ sys.exit(1)
             "publish_pr_report.py",
             ["--pr", "418", "--body", str(self.body), "--artifact", str(self.artifact),
              "--repo", "o/r"],
-            {"FAKE_HEAD": HEAD},
+            {"FAKE_HEAD": self.head},
         )
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())
@@ -235,7 +256,7 @@ sys.exit(1)
             "publish_pr_report.py",
             ["--pr", "418", "--body", str(self.body), "--artifact", str(self.artifact),
              "--repo", "o/r", "--confirm-publish"],
-            {"FAKE_HEAD": HEAD, "FAKE_NO_EXT": "1"},
+            {"FAKE_HEAD": self.head, "FAKE_NO_EXT": "1"},
         )
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())
@@ -246,7 +267,7 @@ sys.exit(1)
             "publish_pr_report.py",
             ["--pr", "418", "--body", str(self.dir.parent / "outside-body.md"), "--artifact", str(self.artifact),
              "--repo", "o/r", "--dry-run"],
-            {"FAKE_HEAD": HEAD},
+            {"FAKE_HEAD": self.head},
         )
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())
@@ -257,7 +278,7 @@ sys.exit(1)
             "publish_pr_report.py",
             ["--pr", "418", "--body", str(self.body), "--artifact", str(self.dir.parent / "outside-artifact.html"),
              "--repo", "o/r", "--dry-run"],
-            {"FAKE_HEAD": HEAD},
+            {"FAKE_HEAD": self.head},
         )
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())

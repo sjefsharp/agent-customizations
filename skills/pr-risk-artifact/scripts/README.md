@@ -52,7 +52,8 @@ python3 scripts/pr_body.py delete pr-body.md --yes
 `test` is dry-run by default and does not execute acceptance commands. Add
 `--run-checks` to run command-based checks, `--strict` to require every required
 criterion to be passed or manually evidenced, and `--repair` to rewrite a
-drifted checklist. `update --set` requires evidence for `passed` and
+drifted checklist. Before executing checks, the tool verifies that the
+working checkout's HEAD matches the body manifest. `update --set` requires evidence for `passed` and
 `verified_at`/`commit` when the evidence is tied to the head.
 
 ## pr_artifact.py

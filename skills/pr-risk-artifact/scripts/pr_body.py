@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from manifest_common import normalize_criteria, now_utc, verification_command
+from manifest_common import normalize_criteria, now_utc, verification_text
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TEMPLATE = SKILL_ROOT / "assets" / "pr-body-template.md"
@@ -218,7 +218,7 @@ def run_verification(item, workdir, timeout=300):
     verification = item.get("verification") or {}
     kind = verification.get("type")
     if kind == "command":
-        command = verification_command(verification, item["id"])
+        command = verification_text(verification.get("command"), item["id"], "command")
         try:
             result = subprocess.run(command, shell=True, cwd=str(workdir),
                                     capture_output=True, text=True, timeout=timeout)
@@ -233,8 +233,8 @@ def run_verification(item, workdir, timeout=300):
         exists = bool(path) and (Path(workdir) / path).exists()
         return ("passed" if exists else "failed"), ("found " + path if exists else "missing " + str(path)), 0 if exists else 1
     if kind == "git_contains":
-        needle = verification.get("needle") or verification.get("command")
-        result = subprocess.run(["git", "grep", "-q", "--", needle or ""], cwd=str(workdir),
+        needle = verification_text(verification.get("needle") or verification.get("command"), item["id"], "search pattern")
+        result = subprocess.run(["git", "grep", "-q", "--", needle], cwd=str(workdir),
                                 capture_output=True, text=True)
         return ("passed" if result.returncode == 0 else "failed"), "git grep matched" if result.returncode == 0 else "git grep did not match", result.returncode
     if kind == "manual":
@@ -383,20 +383,28 @@ def build_read(args):
     return None
 
 
+def verify_criteria(manifest, workdir, now):
+    expected = (manifest.get("pr") or {}).get("head_sha")
+    revision = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"], cwd=workdir, capture_output=True, text=True,
+    )
+    if not expected or revision.returncode or revision.stdout.strip() != expected:
+        raise ValueError("verification workdir HEAD does not match the manifest head")
+    for item in manifest["acceptance_criteria"]:
+        status, evidence, _ = run_verification(item, workdir)
+        if status:
+            item["status"] = status
+            item["evidence"] = evidence
+            item["verified_at"] = now
+            item["commit"] = expected
+
+
 def update_manifest(args, manifest):
     if args.repair:
         return manifest
     if args.set or args.evidence is not None or args.run_checks:
         if args.run_checks:
-            body = Path(args.body).read_text(encoding="utf-8")
-            workdir = Path(args.workdir)
-            for item in manifest["acceptance_criteria"]:
-                status, evidence, _ = run_verification(item, workdir)
-                if status:
-                    item["status"] = status
-                    item["evidence"] = evidence
-                    item["verified_at"] = args.now or now_utc()
-                    item["commit"] = (manifest.get("pr") or {}).get("head_sha")
+            verify_criteria(manifest, Path(args.workdir), args.now or now_utc())
         if args.set or args.evidence is not None:
             manifest = apply_sets(
                 manifest,
@@ -442,14 +450,7 @@ def build_test(args):
     body = Path(args.body).read_text(encoding="utf-8")
     manifest = extract_manifest(body)
     if args.run_checks:
-        workdir = Path(args.workdir)
-        for item in manifest["acceptance_criteria"]:
-            status, evidence, _ = run_verification(item, workdir)
-            if status:
-                item["status"] = status
-                item["evidence"] = evidence
-                item["verified_at"] = args.now or now_utc()
-                item["commit"] = (manifest.get("pr") or {}).get("head_sha")
+        verify_criteria(manifest, Path(args.workdir), args.now or now_utc())
         manifest["acceptance_criteria"].sort(key=lambda item: item["id"])
         updated = normalize_body(body, manifest)
         problems = consistency_problems(updated, manifest) + evidence_problems(manifest)

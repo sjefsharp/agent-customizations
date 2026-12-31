@@ -21,6 +21,17 @@ class PrBodyTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.dir = Path(self.temp.name)
         self.body = self.dir / "pr-body.md"
+        subprocess.run(["git", "init", "-q"], cwd=self.dir, check=True)
+        git_args = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
+        subprocess.run(git_args + ["commit", "--allow-empty", "-qm", "Fixture"], cwd=self.dir, check=True)
+        self.head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.dir, text=True).strip()
+        risk = json.loads(RISK.read_text(encoding="utf-8"))
+        fixture_head = risk["pr"]["head_sha"]
+        self.risk = self.dir / "risk.json"
+        self.risk.write_text(RISK.read_text(encoding="utf-8").replace(fixture_head, self.head), encoding="utf-8")
+        self.passing_criteria = self.dir / "passing-criteria.json"
+        passing = (FIXTURES / "acceptance-criteria-passing.json").read_text(encoding="utf-8")
+        self.passing_criteria.write_text(passing.replace(fixture_head, self.head), encoding="utf-8")
 
     def run_script(self, *args):
         return subprocess.run(
@@ -30,7 +41,7 @@ class PrBodyTests(unittest.TestCase):
 
     def create(self):
         result = self.run_script(
-            "create", "--risk", str(RISK), "--criteria", str(CRITERIA),
+            "create", "--risk", str(self.risk), "--criteria", str(CRITERIA),
             "--out", str(self.body), "--now", NOW,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -75,7 +86,7 @@ class PrBodyTests(unittest.TestCase):
 
     def test_dry_run_does_not_write(self):
         result = self.run_script(
-            "create", "--risk", str(RISK), "--criteria", str(CRITERIA),
+            "create", "--risk", str(self.risk), "--criteria", str(CRITERIA),
             "--out", str(self.body), "--now", NOW, "--dry-run",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -106,12 +117,12 @@ class PrBodyTests(unittest.TestCase):
 
     def test_run_checks_pass_with_manual_evidence(self):
         body = self.dir / "passing.md"
-        criteria = json.loads((FIXTURES / "acceptance-criteria-passing.json").read_text(encoding="utf-8"))
+        criteria = json.loads(self.passing_criteria.read_text(encoding="utf-8"))
         criteria["criteria"][2]["required"] = True
         criteria_path = self.dir / "criteria-passing-required.json"
         criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
         result = self.run_script(
-            "create", "--risk", str(RISK), "--criteria", str(criteria_path),
+            "create", "--risk", str(self.risk), "--criteria", str(criteria_path),
             "--out", str(body), "--now", NOW,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -144,7 +155,7 @@ class PrBodyTests(unittest.TestCase):
         self.assertIn("<redacted>", redacted)
 
     def test_manual_without_evidence_is_not_satisfied(self):
-        criteria = json.loads((FIXTURES / "acceptance-criteria-passing.json").read_text(encoding="utf-8"))
+        criteria = json.loads(self.passing_criteria.read_text(encoding="utf-8"))
         criteria_path = self.dir / "criteria-no-evidence.json"
         criteria["criteria"][2]["required"] = True
         for key in ("evidence", "verified_at", "commit"):
@@ -152,7 +163,7 @@ class PrBodyTests(unittest.TestCase):
         criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
         body = self.dir / "manual.md"
         result = self.run_script(
-            "create", "--risk", str(RISK), "--criteria", str(criteria_path),
+            "create", "--risk", str(self.risk), "--criteria", str(criteria_path),
             "--out", str(body), "--now", NOW,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -164,8 +175,8 @@ class PrBodyTests(unittest.TestCase):
     def test_stale_manual_evidence_is_rejected(self):
         body = self.dir / "passing.md"
         result = self.run_script(
-            "create", "--risk", str(RISK),
-            "--criteria", str(FIXTURES / "acceptance-criteria-passing.json"),
+            "create", "--risk", str(self.risk),
+            "--criteria", str(self.passing_criteria),
             "--out", str(body), "--now", NOW,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -192,7 +203,7 @@ class PrBodyTests(unittest.TestCase):
         }]
         criteria_path = self.dir / "sentinel-criteria.json"
         criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
-        result = self.run_script("create", "--risk", str(RISK), "--criteria", str(criteria_path), "--out", str(self.body))
+        result = self.run_script("create", "--risk", str(self.risk), "--criteria", str(criteria_path), "--out", str(self.body))
         self.assertEqual(result.returncode, 0, result.stderr)
         check = ("test", str(self.body), "--run-checks", "--workdir", str(self.dir), "--now", NOW)
         result = self.run_script(*check)
@@ -217,6 +228,30 @@ class PrBodyTests(unittest.TestCase):
                 self.assertIn("nonempty verification command", result.stderr)
                 self.assertEqual(self.manifest()["acceptance_criteria"][0]["status"], "pending")
 
+    def test_review_checks_reject_mismatched_checkout(self):
+        self.create()
+        original = self.body.read_bytes()
+        other = self.dir / "unrelated"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=other, check=True)
+        git_args = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
+        subprocess.run(git_args + ["commit", "--allow-empty", "-qm", "Different revision"], cwd=other, check=True)
+        for action in ("test", "update"):
+            with self.subTest(action=action):
+                result = self.run_script(action, str(self.body), "--run-checks", "--workdir", str(other))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("workdir HEAD does not match", result.stderr)
+                self.assertEqual(self.body.read_bytes(), original)
+
+    def test_git_contains_requires_search_pattern(self):
+        for verification in ({"type": "git_contains"}, {"type": "git_contains", "needle": "  "}):
+            with self.subTest(verification=verification):
+                criterion = {"id": "AC-01", "statement": "Verify expected content", "verification": verification}
+                with self.assertRaisesRegex(ValueError, "nonempty verification search pattern"):
+                    pr_body.normalize_criteria([criterion])
+                with self.assertRaisesRegex(ValueError, "nonempty verification search pattern"):
+                    pr_body.run_verification(criterion, self.dir)
+
     def test_checklist_preserves_backslashes(self):
         criteria = json.loads(CRITERIA.read_text(encoding="utf-8"))
         criteria["criteria"][0]["statement"] = "AC-01 must match \\d+ requests"
@@ -224,7 +259,7 @@ class PrBodyTests(unittest.TestCase):
         criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
         body = self.dir / "backslash.md"
         result = self.run_script(
-            "create", "--risk", str(RISK), "--criteria", str(criteria_path),
+            "create", "--risk", str(self.risk), "--criteria", str(criteria_path),
             "--out", str(body), "--now", NOW,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
