@@ -2,6 +2,13 @@
 
 `skills/` contains the skills loaded by Hermes. `hooks/` contains the shared tool and repository guards. `tests/` verifies the guards and release activation, and `skills/skill-quality-assurance/scripts/validate_skill_md.py` owns structural skill quality checks S01–S09: frontmatter/name/description, line/token limits, table of contents, package-relative references and documented commands, its 28-case self-test, script/function naming, script/command integrity, reference depth/link completeness, and optional evaluation metadata. Run `python3 -B -m unittest discover -s tests`; CI adds clean-room, determinism, JSON/self-audit, and pre-existing non-gating reports. [AGENTS.md](AGENTS.md) defines the Git and review workflow.
 
+## Skill catalog and discovery
+
+The repository publishes reusable packages from `skills/`. Each directory containing `SKILL.md` is a package, including those grouped under `skills/architecture/`. CI uses the reference validator for the open format and the repository's S01–S09 checks for local quality policy. Skill metadata uses string values. Linux compatibility is documented in the manifests. [Agent Skills specification](https://agentskills.io/specification)
+
+- **Hermes profiles.** Configure `skills.external_dirs` with the checkout's `skills/` directory. Hermes supports category directories for filesystem discovery. A GitHub tap scans the immediate children of its configured path, so a tap at `skills/` only lists direct packages. Configure an architecture tap at `skills/architecture/` or install an individual package by path if distributing through taps. [Hermes skill discovery and taps](https://hermesagent.com/docs/user-guide/features/skills)
+- **Codex projects.** Install a selected package directory with its supporting files under the consuming project's `.agents/skills/` or the user's `~/.agents/skills/`. [Codex skill discovery](https://developers.openai.com/codex/skills)
+
 ## Authoring
 
 Use the task's existing linked worktree, branch and pull request. For new work, fetch the remote and start one worktree from `origin/main`. Set `skills.create_dir` for the authoring profile to that worktree's `skills/` directory with `hermes config set`. The repository hook rejects skill mutations that resolve to any other skill directory. The authoring profile sees the selected working copies first. Other profiles load the primary checkout. Resolve any matching staged skill change before switching or clearing the worktree selection.
@@ -9,6 +16,8 @@ Use the task's existing linked worktree, branch and pull request. For new work, 
 Write hook changes under the same worktree's `hooks/` directory. Run the tests and open or update the task's pull request. Record the change, rationale, verification and exact head in the PR. Use squash auto-merge after successful checks and review.
 
 ## Hermes hook policy
+
+The repository's `hooks/` directory contains the shared shell commands and their policy helpers. Hermes loads shell-hook registrations from the consuming profile's `config.yaml`. The `~/.hermes/agent-hooks/` location is a convention for installed commands. This deployment points those registrations directly to the primary checkout. Hermes gateway hook packages use a separate `HOOK.yaml` and `handler.py` layout. Codex and Claude Code use their own configuration and event contracts. [Hermes events](https://hermesagent.com/docs/user-guide/features/hooks) · [Codex hooks](https://developers.openai.com/codex/hooks) · [Claude Code hooks](https://code.claude.com/docs/en/hooks)
 
 Register the guards as [Hermes shell hooks](https://hermesagent.com/docs/user-guide/features/hooks#shell-hooks). Give the comment and repository guards a user-managed Python interpreter with Pygments and PyYAML. Pass the profile home, repository path and expected origin in the repository guard command as before. Both guards use the documented hook JSON on stdin and have no Hermes Python imports.
 

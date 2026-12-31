@@ -13,7 +13,9 @@
 | `.github/workflows/` | CI for repository checks and skill validation. |
 | `.worktrees/` | Git-ignored linked task worktrees created through Hermes. |
 
-Keep a skill's own references, scripts, assets, hooks, tests and evaluations inside its package when they belong to the skill. Resolve package references relative to the skill root. Put new skill-local test suites under `tests/` within the package and preserve existing `test/` paths until an explicit migration updates their callers. Keep repository-level harnesses outside skill packages and label any use of them explicitly as a repository extension. Keep model assets, credentials, caches and temporary assessment data outside Git.
+Keep a skill's own references, scripts, assets, hooks, tests and evaluations inside its package when they belong to the skill. Resolve package references relative to the skill root. Put skill-local test suites and fixtures under `tests/` within the package. Update their callers when a package path changes. Keep repository-level harnesses outside skill packages and label any use of them explicitly as a repository extension. Keep model assets, credentials, caches and temporary assessment data outside Git.
+
+Use [Agent Skills frontmatter](https://agentskills.io/specification) for every versioned skill. Match `name` to the package directory, use string keys and values in `metadata`, and declare runtime requirements in `compatibility`. CI runs the official reference validator against the catalog and the repository's skill quality checks separately. Keep hook registration and consent in the consuming host. A package may include an optional hook adapter together with the scripts it invokes.
 
 ## Checkouts and authoring
 

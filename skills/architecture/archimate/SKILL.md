@@ -1,14 +1,13 @@
 ---
 name: archimate
 description: ArchiMate semantics, derivation, viewpoints and validation.
-version: "1.4.0"
-author: Hermes
 license: MIT
-platforms: [linux]
+compatibility: Verified on Linux.
 metadata:
-  hermes:
-    tags: [ArchiMate, Architecture, Modeling, Semantics]
-    related_skills: [archi, architecture-elicitation]
+  version: "1.4.0"
+  author: "Hermes"
+  tags: "ArchiMate, Architecture, Modeling, Semantics"
+  related-skills: "archi, architecture-elicitation"
 ---
 
 # `archimate` — ArchiMate Language & Architectural Reasoning Skill
