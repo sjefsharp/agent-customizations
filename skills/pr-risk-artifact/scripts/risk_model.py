@@ -3,6 +3,9 @@ import hashlib
 import json
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
+
+import cli_safety
 
 DOMAIN_WEIGHTS = {
     "payments": 25,
@@ -151,15 +154,24 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--now")
     args = parser.parse_args()
+    allowed = cli_safety.allowed_roots(Path(__file__).resolve().parents[1])
+    context = cli_safety.safe_path(args.context, allowed, "context", must_exist=True, want_file=True)
+    output = cli_safety.safe_path(args.out, allowed, "output", must_exist=False)
     now = args.now or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    with open(args.context, encoding="utf-8") as handle:
-        context = json.load(handle)
-    result = compute(context, now)
-    with open(args.out, "w", encoding="utf-8") as handle:
+    if args.now:
+        now = cli_safety.safe_now(args.now, "timestamp")
+    with open(context, encoding="utf-8") as handle:
+        data = json.load(handle)
+    result = compute(data, now)
+    with open(output, "w", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2)
         handle.write("\n")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except cli_safety.CliError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)

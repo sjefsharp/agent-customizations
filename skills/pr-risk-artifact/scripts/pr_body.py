@@ -388,7 +388,7 @@ def build_create(args):
         return 0
     write_body(args.out, body)
     print(f"wrote {args.out}")
-    return 0
+    return None
 
 
 def build_read(args):
@@ -401,7 +401,7 @@ def build_read(args):
     print(f"Risk: {manifest['risk']['verdict']} ({manifest['risk']['overall_risk_index']}%)")
     for item in manifest["acceptance_criteria"]:
         print(f"{item['id']} [{item['status']}] {'required' if item.get('required') else 'optional'}: {item['statement']}")
-    return 0
+    return None
 
 
 def update_manifest(args, manifest):
@@ -578,7 +578,8 @@ def main():
 
     args = parser.parse_args()
     try:
-        return args.func(args)
+        result = args.func(args)
+        return 0 if result is None else result
     except (ValueError, OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -4,19 +4,41 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cli_safety
+
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import pr_artifact
 
 
-def gh(args, env):
-    return subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
+def gh_auth_status(env):
+    return subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, env=env)
 
 
-def publish_command(pr, url, body, artifact, name, repo):
-    artifact_cmd = ["gh", "pr-artifact", "publish", url, "--name", name, str(artifact)]
-    body_cmd = ["gh", "pr", "edit", str(pr), "--body-file", str(body)]
+def gh_extension_list(env):
+    return subprocess.run(["gh", "extension", "list"], capture_output=True, text=True, env=env)
+
+
+def gh_pr_view(pr, repo, env):
+    pr = cli_safety.safe_pr(pr, "pull request")
+    cmd = ["gh", "pr", "view", str(pr), "--json", "number,url,headRefOid"]
+    if repo:
+        cmd.extend(["--repo", cli_safety.safe_repo(repo, "repository")])
+    return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+
+def publish_argv(pr, url, body, artifact, name, repo):
+    pr = cli_safety.safe_pr(pr, "pull request")
+    name = cli_safety.safe_name(name, "artifact name")
+    allowed = cli_safety.allowed_roots(SKILL_ROOT)
+    body_path = cli_safety.safe_path(body, allowed, "body", must_exist=True, want_file=True)
+    artifact_path = cli_safety.safe_path(artifact, allowed, "artifact", must_exist=True, want_file=True)
+    if repo:
+        repo = cli_safety.safe_repo(repo, "repository")
+    url = cli_safety.safe_url(url, "pull request URL")
+    artifact_cmd = ["gh", "pr-artifact", "publish", url, "--name", name, str(artifact_path)]
+    body_cmd = ["gh", "pr", "edit", str(pr), "--body-file", str(body_path)]
     if repo:
         body_cmd.extend(["--repo", repo])
     return artifact_cmd, body_cmd
@@ -35,18 +57,15 @@ def main():
     args = parser.parse_args()
 
     env = None
-    auth = gh(["auth", "status"], env)
+    auth = gh_auth_status(env)
     if auth.returncode != 0:
         print("error: gh is not authenticated; run 'gh auth login' first", file=sys.stderr)
         return 2
-    extensions = gh(["extension", "list"], env)
+    extensions = gh_extension_list(env)
     if "gh-pr-artifact" not in extensions.stdout:
         print("error: gh-pr-artifact extension is not installed; run 'gh extension install github/gh-pr-artifact'", file=sys.stderr)
         return 2
-    view_args = ["pr", "view", args.pr, "--json", "number,url,headRefOid"]
-    if args.repo:
-        view_args.extend(["--repo", args.repo])
-    view = gh(view_args, env)
+    view = gh_pr_view(args.pr, args.repo, env)
     if view.returncode != 0:
         print("error: unable to read the pull request with gh", file=sys.stderr)
         print(view.stderr, file=sys.stderr)
@@ -60,7 +79,8 @@ def main():
         print(f"error: unexpected gh output: {exc}", file=sys.stderr)
         return 2
     try:
-        manifest = pr_artifact.extract_manifest(Path(args.artifact).read_text(encoding="utf-8"))
+        artifact_path = cli_safety.safe_path(args.artifact, cli_safety.allowed_roots(SKILL_ROOT), "artifact", must_exist=True, want_file=True)
+        manifest = pr_artifact.extract_manifest(artifact_path.read_text(encoding="utf-8"))
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"error: unreadable PR artifact manifest: {exc}", file=sys.stderr)
         return 2
@@ -72,7 +92,7 @@ def main():
             file=sys.stderr,
         )
         return 1
-    artifact_cmd, body_cmd = publish_command(args.pr, url, args.body, args.artifact, args.name, args.repo)
+    artifact_cmd, body_cmd = publish_argv(args.pr, url, args.body, args.artifact, args.name, args.repo)
     if args.dry_run:
         print(" ".join(artifact_cmd))
         print(" ".join(body_cmd))
@@ -103,4 +123,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except cli_safety.CliError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)

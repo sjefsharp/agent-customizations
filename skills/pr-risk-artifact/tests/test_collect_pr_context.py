@@ -41,7 +41,7 @@ class CollectContextTests(unittest.TestCase):
                 [sys.executable, str(SCRIPT), "--git-dir", str(repo), "--base", "HEAD~1",
                  "--head", "HEAD", "--no-gh", "--out", str(out),
                  "--coverage-delta", "-1", "--reversibility", "low"],
-                capture_output=True, text=True,
+                capture_output=True, text=True, cwd=tmp,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             context = json.loads(out.read_text(encoding="utf-8"))
@@ -85,7 +85,7 @@ class CollectContextTests(unittest.TestCase):
                 [sys.executable, str(SCRIPT), "--repo", "o/r", "--pr", "418", "--git-dir", str(repo),
                  "--base", "HEAD~1", "--head", "HEAD", "--out", str(out),
                  "--coverage-delta", "-1", "--reversibility", "low"],
-                capture_output=True, text=True, env=env,
+                capture_output=True, text=True, cwd=tmp, env=env,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             context = json.loads(out.read_text(encoding="utf-8"))
@@ -104,7 +104,43 @@ class CollectContextTests(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--repo", "o/r", "--pr", "1", "--git-dir", str(repo),
                  "--base", "HEAD~1", "--head", "HEAD", "--out", str(out), "--strict", "--no-gh"],
-                capture_output=True, text=True,
+                capture_output=True, text=True, cwd=tmp,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(out.exists())
+
+    def test_rejects_output_outside_allowed_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp))
+            out = Path(tmp).parent / "outside-context.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--git-dir", str(repo), "--base", "HEAD~1",
+                 "--head", "HEAD", "--no-gh", "--out", str(out)],
+                capture_output=True, text=True, cwd=tmp,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(out.exists())
+
+    def test_rejects_option_injection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp))
+            out = Path(tmp) / "context.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--git-dir", str(repo), "--base", "-x",
+                 "--head", "HEAD", "--no-gh", "--out", str(out)],
+                capture_output=True, text=True, cwd=tmp,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(out.exists())
+
+    def test_rejects_invalid_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp))
+            out = Path(tmp) / "context.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--repo", "bad repo", "--pr", "1", "--git-dir", str(repo),
+                 "--base", "HEAD~1", "--head", "HEAD", "--out", str(out)],
+                capture_output=True, text=True, cwd=tmp,
             )
             self.assertEqual(result.returncode, 2)
             self.assertFalse(out.exists())

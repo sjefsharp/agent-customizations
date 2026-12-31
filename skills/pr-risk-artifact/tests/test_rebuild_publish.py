@@ -125,6 +125,36 @@ sys.exit(1)
         )
         self.assertEqual(result.returncode, 2)
 
+    def test_rebuild_rejects_outside_body(self):
+        outside = self.dir.parent / "outside-body.md"
+        result = self.run_script(
+            "rebuild_pr_report.py",
+            ["--context", str(CONTEXT), "--criteria", str(CRITERIA), "--diagram", str(DIAGRAM),
+             "--body", str(outside), "--artifact", str(self.artifact),
+             "--workdir", str(self.dir), "--now", NOW],
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(outside.exists())
+
+    def test_rebuild_rejects_outside_criteria(self):
+        outside = self.dir.parent / "outside-criteria.json"
+        result = self.run_script(
+            "rebuild_pr_report.py",
+            ["--context", str(CONTEXT), "--criteria", str(outside), "--diagram", str(DIAGRAM),
+             "--body", str(self.body), "--artifact", str(self.artifact),
+             "--workdir", str(self.dir), "--now", NOW],
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(outside.exists())
+
+    def test_rebuild_rejects_bad_head(self):
+        result = self.rebuild("--current-head-sha", "not-a-sha")
+        self.assertEqual(result.returncode, 2)
+
+    def test_rebuild_rejects_bad_now(self):
+        result = self.rebuild("--now", "not-a-timestamp")
+        self.assertEqual(result.returncode, 2)
+
     def test_rebuild_stale_fails(self):
         result = self.rebuild("--current-head-sha", OTHER_HEAD)
         self.assertEqual(result.returncode, 1)
@@ -185,6 +215,28 @@ sys.exit(1)
             ["--pr", "418", "--body", str(self.body), "--artifact", str(self.artifact),
              "--repo", "o/r", "--confirm-publish"],
             {"FAKE_HEAD": HEAD, "FAKE_NO_EXT": "1"},
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.log.exists())
+
+    def test_publish_rejects_outside_body(self):
+        self.assertEqual(self.rebuild().returncode, 0)
+        result = self.run_script(
+            "publish_pr_report.py",
+            ["--pr", "418", "--body", str(self.dir.parent / "outside-body.md"), "--artifact", str(self.artifact),
+             "--repo", "o/r", "--dry-run"],
+            {"FAKE_HEAD": HEAD},
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.log.exists())
+
+    def test_publish_rejects_outside_artifact(self):
+        self.assertEqual(self.rebuild().returncode, 0)
+        result = self.run_script(
+            "publish_pr_report.py",
+            ["--pr", "418", "--body", str(self.body), "--artifact", str(self.dir.parent / "outside-artifact.html"),
+             "--repo", "o/r", "--dry-run"],
+            {"FAKE_HEAD": HEAD},
         )
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())

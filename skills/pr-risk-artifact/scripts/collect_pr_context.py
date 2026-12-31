@@ -5,6 +5,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import cli_safety
+
 DOMAIN_RULES = [
     (("payment", "billing", "checkout", "webhook"), "payments"),
     (("auth", "login", "session", "permission"), "auth"),
@@ -24,15 +26,20 @@ FLAG_RULES = [
 ]
 
 
-def run_git(git_dir, *args):
-    return subprocess.run(["git", "-C", str(git_dir), *args], capture_output=True, text=True)
+def git_numstat(git_dir, base, head):
+    return subprocess.run(["git", "-C", str(git_dir), "diff", "--numstat", f"{base}...{head}"], capture_output=True, text=True)
 
 
-def git_output(git_dir, *args):
-    result = run_git(git_dir, *args)
-    if result.returncode != 0:
-        return ""
-    return result.stdout.strip()
+def git_name_status(git_dir, base, head):
+    return subprocess.run(["git", "-C", str(git_dir), "diff", "--name-status", f"{base}...{head}"], capture_output=True, text=True)
+
+
+def git_verify(git_dir, ref):
+    return subprocess.run(["git", "-C", str(git_dir), "rev-parse", "--verify", ref], capture_output=True, text=True)
+
+
+def git_rev_parse(git_dir, ref):
+    return subprocess.run(["git", "-C", str(git_dir), "rev-parse", ref], capture_output=True, text=True)
 
 
 def now_utc():
@@ -40,7 +47,7 @@ def now_utc():
 
 
 def parse_diff(git_dir, base, head):
-    result = run_git(git_dir, "diff", "--numstat", f"{base}...{head}")
+    result = git_numstat(git_dir, base, head)
     if result.returncode != 0:
         return None
     files_changed = 0
@@ -60,7 +67,7 @@ def parse_diff(git_dir, base, head):
         else:
             additions += int(added)
             deletions += int(deleted)
-    rename_result = run_git(git_dir, "diff", "--name-status", f"{base}...{head}")
+    rename_result = git_name_status(git_dir, base, head)
     renames = 0
     if rename_result.returncode == 0:
         for line in rename_result.stdout.splitlines():
@@ -77,10 +84,10 @@ def parse_diff(git_dir, base, head):
 
 
 def resolve_base(git_dir, preferred):
-    if git_output(git_dir, "rev-parse", "--verify", preferred):
+    if git_verify(git_dir, preferred).returncode == 0:
         return preferred, None
     for candidate in ("origin/main", "main", "HEAD~1"):
-        if git_output(git_dir, "rev-parse", "--verify", candidate):
+        if git_verify(git_dir, candidate).returncode == 0:
             return candidate, f"base {preferred} not found; used {candidate}"
     return None, "no base ref found"
 
@@ -106,8 +113,22 @@ def infer_flags(paths):
     return flags
 
 
-def gh_json(*args):
-    result = subprocess.run(["gh", *args], capture_output=True, text=True)
+def gh_pr_view(repo, pr):
+    repo = cli_safety.safe_repo(repo, "repository")
+    pr = cli_safety.safe_pr(pr, "pull request")
+    result = subprocess.run(["gh", "pr", "view", str(pr), "--repo", repo, "--json", "number,url,title,baseRefName,headRefName,headRefOid,baseRefOid"], capture_output=True, text=True)
+    if result.returncode != 0:
+        return None, result.stderr.strip() or result.stdout.strip()
+    try:
+        return json.loads(result.stdout), ""
+    except json.JSONDecodeError as exc:
+        return None, f"invalid JSON from gh: {exc}"
+
+
+def gh_pr_checks(repo, pr):
+    repo = cli_safety.safe_repo(repo, "repository")
+    pr = cli_safety.safe_pr(pr, "pull request")
+    result = subprocess.run(["gh", "pr", "checks", str(pr), "--repo", repo, "--json", "name,status,conclusion"], capture_output=True, text=True)
     if result.returncode != 0:
         return None, result.stderr.strip() or result.stdout.strip()
     try:
@@ -130,8 +151,7 @@ def enrich_with_gh(repo, pr, git_dir, base, head):
     warnings = []
     if not repo or pr is None:
         return pull_request, ci, ["gh enrichment skipped: --repo and --pr are required"]
-    view, error = gh_json("pr", "view", str(pr), "--repo", repo, "--json",
-                          "number,url,title,baseRefName,headRefName,headRefOid,baseRefOid")
+    view, error = gh_pr_view(repo, pr)
     if view is None:
         warnings.append(f"gh pr view failed: {error}")
     else:
@@ -144,7 +164,7 @@ def enrich_with_gh(repo, pr, git_dir, base, head):
             "head_sha": view.get("headRefOid"),
             "base_sha": view.get("baseRefOid"),
         })
-    checks, error = gh_json("pr", "checks", str(pr), "--repo", repo, "--json", "name,status,conclusion")
+    checks, error = gh_pr_checks(repo, pr)
     if checks is None:
         warnings.append(f"gh pr checks failed: {error}")
     else:
@@ -159,9 +179,9 @@ def enrich_with_gh(repo, pr, git_dir, base, head):
         elif checks:
             ci["conclusion"] = "success"
     if pull_request["head_sha"] is None:
-        pull_request["head_sha"] = git_output(git_dir, "rev-parse", head) or None
+        pull_request["head_sha"] = git_rev_parse(git_dir, head).stdout.strip() or None
     if pull_request["base_sha"] is None:
-        pull_request["base_sha"] = git_output(git_dir, "rev-parse", base) or None
+        pull_request["base_sha"] = git_rev_parse(git_dir, base).stdout.strip() or None
     return pull_request, ci, warnings
 
 
@@ -181,33 +201,39 @@ def main():
     parser.add_argument("--public-api-change", action=argparse.BooleanOptionalAction)
     parser.add_argument("--security-sensitive", action=argparse.BooleanOptionalAction)
     parser.add_argument("--infrastructure-change", action=argparse.BooleanOptionalAction)
+    parser.add_argument("--now")
     args = parser.parse_args()
 
-    git_dir = Path(args.git_dir)
-    if not git_dir.is_dir():
-        print(f"error: git dir not found: {git_dir}", file=sys.stderr)
-        return 2
-    head_sha = git_output(git_dir, "rev-parse", args.head)
+    allowed = cli_safety.allowed_roots(Path(__file__).resolve().parents[1])
+    git_dir = cli_safety.safe_path(args.git_dir, allowed, "git directory", must_exist=True, want_dir=True)
+    base = cli_safety.safe_ref(args.base, "base")
+    head = cli_safety.safe_ref(args.head, "head")
+    repo = cli_safety.safe_repo(args.repo, "repository") if args.repo else None
+    pr = cli_safety.safe_pr(args.pr, "pull request") if args.pr is not None else None
+    now = cli_safety.safe_now(args.now, "timestamp") if args.now else now_utc()
+    output = cli_safety.safe_path(args.out, allowed, "output", must_exist=False)
+
+    head_sha = git_rev_parse(git_dir, head).stdout.strip()
     if not head_sha:
-        print(f"error: cannot resolve head {args.head}", file=sys.stderr)
+        print(f"error: cannot resolve head {head}", file=sys.stderr)
         return 2
-    base, base_warning = resolve_base(git_dir, args.base)
-    if base is None:
+    resolved_base, base_warning = resolve_base(git_dir, base)
+    if resolved_base is None:
         print(f"error: {base_warning}", file=sys.stderr)
         return 2
-    diff = parse_diff(git_dir, base, args.head)
+    diff = parse_diff(git_dir, resolved_base, head)
     if diff is None:
-        print(f"error: cannot diff {base}...{args.head}", file=sys.stderr)
+        print(f"error: cannot diff {resolved_base}...{head}", file=sys.stderr)
         return 2
 
     pull_request = {
-        "number": args.pr,
+        "number": pr,
         "url": None,
         "title": None,
-        "base": base,
-        "head": args.head,
+        "base": resolved_base,
+        "head": head,
         "head_sha": head_sha,
-        "base_sha": git_output(git_dir, "rev-parse", base) or None,
+        "base_sha": git_rev_parse(git_dir, resolved_base).stdout.strip() or None,
     }
     ci = {"conclusion": None, "total": 0, "passed": 0, "failed": 0}
     warnings = []
@@ -215,8 +241,8 @@ def main():
         warnings.append(base_warning)
     if args.no_gh:
         warnings.append("gh enrichment disabled with --no-gh")
-    elif args.repo and args.pr:
-        pull_request, ci, gh_warnings = enrich_with_gh(args.repo, args.pr, git_dir, base, args.head)
+    elif repo and pr:
+        pull_request, ci, gh_warnings = enrich_with_gh(repo, pr, git_dir, resolved_base, head)
         warnings.extend(gh_warnings)
     else:
         warnings.append("gh enrichment skipped: --repo and --pr are required")
@@ -254,23 +280,26 @@ def main():
 
     context = {
         "schema_version": "pr-context/1",
-        "generated_at": now_utc(),
+        "generated_at": now,
         "generator": "collect_pr_context.py/1",
-        "repository": args.repo,
+        "repository": repo,
         "pull_request": pull_request,
         "diff": diff,
         "signals": signals,
-        "source": {"git": True, "gh": bool(args.repo and args.pr and not args.no_gh)},
+        "source": {"git": True, "gh": bool(repo and pr and not args.no_gh)},
         "warnings": warnings,
     }
-    if args.strict and not (args.repo and args.pr and not args.no_gh and ci["conclusion"] is not None):
+    if args.strict and not (repo and pr and not args.no_gh and ci["conclusion"] is not None):
         print("error: strict mode requires successful gh enrichment with a CI conclusion", file=sys.stderr)
         return 2
-    output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(context, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except cli_safety.CliError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)

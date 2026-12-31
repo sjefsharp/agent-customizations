@@ -61,9 +61,9 @@ Check: run the full suite and the QA checker from a clean archive.
 
 | Model | Focus |
 | --- | --- |
-| haiku | Minimal correct invocation; no unnecessary research. |
-| sonnet | Correct script sequencing and exit-code handling. |
-| opus | Clean summaries, no over-editing, explicit stale/publish caveats. |
+| Model A | Minimal correct invocation; no unnecessary research. |
+| Model B | Correct script sequencing and exit-code handling. |
+| Model C | Clean summaries, no over-editing, explicit stale/publish caveats. |
 
 Record actual results after running the suite on the planned models. If a model
 is not run, say so rather than claiming coverage.

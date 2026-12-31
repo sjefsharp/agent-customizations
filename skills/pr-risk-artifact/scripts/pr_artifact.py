@@ -579,7 +579,7 @@ def build_read(args):
     print(f"Risk: {manifest['risk']['verdict']} ({manifest['risk']['overall_risk_index']}%)")
     print(f"Freshness: {manifest['risk']['freshness']['status']} {manifest['risk']['freshness']['head_sha']}")
     print(f"Diagram: {manifest['diagram']['type']} — {manifest['diagram'].get('title')}")
-    return 0
+    return None
 
 
 def build_update(args):
@@ -673,7 +673,8 @@ def main():
 
     args = parser.parse_args()
     try:
-        return args.func(args)
+        result = args.func(args)
+        return 0 if result is None else result
     except (ValueError, OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -5,6 +5,10 @@ library; `gh` is optional for collection and required for publishing. Exit
 codes are `0` success/pass, `1` a check or freshness condition failed, and
 `2` invalid input or an internal error.
 
+## cli_safety.py
+
+`scripts/cli_safety.py` holds the shared path, git-ref, repository, pull-request, artifact-name, URL, SHA, and timestamp validators used by the report scripts. Paths are resolved and confined to the allowed directories; refs and repository values reject option-like or malformed input.
+
 ## collect_pr_context.py
 
 Reads git facts and, when available, `gh` PR/CI metadata into a `pr-context/1`

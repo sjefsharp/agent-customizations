@@ -1,10 +1,13 @@
 import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = SKILL_ROOT / "scripts" / "risk_model.py"
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 
 import risk_model
@@ -74,6 +77,19 @@ class RiskModelTests(unittest.TestCase):
         changed = deepcopy(context)
         changed["diff"]["files_changed"] = 15
         self.assertNotEqual(first, risk_model.input_fingerprint(changed))
+
+    def test_cli_rejects_outside_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            context = root / "context.json"
+            context.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+            outside = root.parent / "outside-risk.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--context", str(context), "--out", str(outside)],
+                capture_output=True, text=True, cwd=root,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(outside.exists())
 
 
 if __name__ == "__main__":
