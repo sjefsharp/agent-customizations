@@ -141,9 +141,15 @@ def pre_tool(payload):
             if ((RELEASE != REPO and path.is_relative_to(RELEASE)) or owner == REPO
                     or (AUTHOR_SKILLS and any(path.is_relative_to(root) for root in LOCAL_CUSTOMIZATION_ROOTS))):
                 raise ValueError("Write repository files in the linked feature worktree.")
-            if (AUTHOR_SKILLS and owner and path.is_relative_to(owner / "skills")
-                    and owner != selected_skill_worktree()):
-                raise ValueError("Edit skills inside the selected authoring worktree.")
+            if AUTHOR_SKILLS and owner and path.is_relative_to(owner / "skills"):
+                session_checkout = checkout(cwd)
+                authoring_checkout = (
+                    session_checkout
+                    if session_checkout and session_checkout.parent == MANAGED_WORKTREES
+                    else selected_skill_worktree()
+                )
+                if owner != authoring_checkout:
+                    raise ValueError("Edit skills in this session's linked worktree.")
         return
     if name not in {"terminal", "execute_code"}:
         if checkout(cwd) and name and "github" in name:
@@ -172,9 +178,6 @@ def pre_tool(payload):
     if creates_work_container and selected:
         if name != "terminal" or re.search(r"[;&|\n\r`$<>]", command):
             raise ValueError("Create an authorized branch and worktree with one standalone terminal command.")
-        pending = pending_worktrees()
-        if pending:
-            raise ValueError(f"Resume the unfinished worktree before creating a branch or worktree: {pending[0]}.")
         if selected != REPO or not default_checkout_clean():
             raise ValueError(f"Start the next task from the clean primary {DEFAULT_BRANCH} checkout.")
         base_ref = validate_worktree_creation(command)
@@ -216,46 +219,11 @@ def worktrees():
         yield dict(line.partition(" ")[::2] for line in entry.splitlines())
 
 
-def pending_worktrees():
-    pending = []
-    for entry in worktrees():
-        ref = entry.get("branch", "")
-        root = Path(entry["worktree"])
-        head = entry.get("HEAD", "")
-        if root.parent != MANAGED_WORKTREES or not ref.startswith("refs/heads/") or not root.is_dir():
-            continue
-        status = git(root, "status", "--porcelain")
-        status.check_returncode()
-        if status.stdout.strip():
-            pending.append(root)
-        elif not merged_pr(ref.removeprefix("refs/heads/"), head):
-            pending.append(root)
-    return pending
-
-
 def protect_pull_request_worktree(root):
     for entry in worktrees():
         if entry.get("worktree") == str(root) and "locked" not in entry:
             git(REPO, "worktree", "lock", "--reason", PR_LOCK, str(root)).check_returncode()
             return
-
-
-def merged_pr(branch, head):
-    result = subprocess.run(
-        ["gh", "pr", "list", "--repo", ORIGIN, "--head", branch,
-         "--state", "all", "--limit", "30",
-         "--json", "state,headRefOid,mergeCommit,isCrossRepository,baseRefName"],
-        capture_output=True, text=True, timeout=12, check=True,
-        env={**os.environ, "GH_PROMPT_DISABLED": "1"},
-    )
-    candidates = [pr for pr in json.loads(result.stdout) if not pr["isCrossRepository"]]
-    if any(pr["state"] == "OPEN" for pr in candidates):
-        return None
-    return next(
-        (pr["mergeCommit"]["oid"] for pr in candidates
-         if pr["state"] == "MERGED" and pr["baseRefName"] == DEFAULT_BRANCH
-         and pr["headRefOid"] == head and pr.get("mergeCommit")), None,
-    )
 
 
 def default_checkout_clean():
@@ -302,7 +270,7 @@ def branch_pull_requests(branch, *, state):
     return [pr for pr in json.loads(lookup.stdout) if not pr["isCrossRepository"]]
 
 
-def existing_pr_for_pushed_head(root):
+def protect_pushed_pull_request_worktree(root):
     branch = git(root, "symbolic-ref", "--short", "HEAD").stdout.strip()
     upstream = git(root, "rev-parse", "--abbrev-ref", "@{upstream}").stdout.strip()
     head = git(root, "rev-parse", "HEAD").stdout.strip()
@@ -313,11 +281,8 @@ def existing_pr_for_pushed_head(root):
         return None
     if git(root, "remote", "get-url", "--push", "origin").stdout.strip() not in {f"https://github.com/{ORIGIN}.git", f"git@github.com:{ORIGIN}.git"}:
         return None
-    existing = branch_pull_requests(branch, state="open")
-    if existing:
+    if branch_pull_requests(branch, state="open"):
         protect_pull_request_worktree(root)
-        return next((pr["url"] for pr in existing if pr["headRefOid"] == head), None)
-    return None
 
 
 def post_tool(payload):
@@ -353,9 +318,6 @@ def pre_verify(payload):
     cwd = session_directory(payload)
     paths = [cwd / path for path in extra.get("changed_paths") or []]
     checkouts = {checkout(path.resolve()) for path in [cwd, *paths]}
-    if not checkouts - {None}:
-        return
-    pr = None
     local_worktrees = {root for root in checkouts - {None, REPO} if root.parent == MANAGED_WORKTREES}
     for root in sorted(local_worktrees):
         base = git(root, "rev-parse", "--verify", TRACKING_REF)
@@ -367,15 +329,9 @@ def pre_verify(payload):
             return {"action": "continue", "message": "Fix new skill quality findings:\n" + "\n".join(issues)}
     if len(local_worktrees) == 1:
         try:
-            pr = existing_pr_for_pushed_head(next(iter(local_worktrees)))
+            protect_pushed_pull_request_worktree(next(iter(local_worktrees)))
         except (ValueError, KeyError, OSError, subprocess.SubprocessError):
             pass
-    status = f"Update and report the existing PR {pr}. " if pr else ""
-    return {"action": "continue", "message": status + (
-        "Finish the selected task in its existing worktree, branch and pull request. Open a new pull "
-        "request once the implementation and local verification are complete. For an eligible PR use "
-        "squash auto-merge on the exact reviewed head. Keep blockers and unfinished changes in the existing worktree."
-    )}
 
 
 def pre_llm(payload):
@@ -391,8 +347,8 @@ def pre_llm(payload):
     return {"context": (selected +
         f"Before changing {ORIGIN}, check the selected Git worktree, its branch, "
         "status and open PR. For an existing task continue that task's linked worktree. "
-        "Finish the active task before starting a new branch or worktree. Publish after local "
-        "verification and use squash auto-merge when the PR's exact head satisfies the merge requirements. "
+        "Use a separate linked worktree for each independent task. Follow the repository's verification "
+        "and pull-request workflow for the task you are performing. "
         "Use the primary checkout for reading. Keep unfinished changes in their worktree and never stash."
     )}
 
