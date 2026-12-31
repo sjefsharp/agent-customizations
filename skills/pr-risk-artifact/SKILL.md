@@ -1,13 +1,12 @@
 ---
 name: pr-risk-artifact
 description: "Use when creating a PR Body and HTML risk artifact."
-version: "0.1.0"
-author: Hermes Agent
 license: MIT
-platforms: [linux]
+compatibility: "Verified on Linux. Report generation uses Python 3. GitHub operations require the gh CLI."
 metadata:
-  hermes:
-    tags: [pull-request, risk, pr-body, html-report, validation]
+  version: "0.1.0"
+  author: "Hermes Agent"
+  tags: "pull-request, risk, pr-body, html-report, validation"
 ---
 
 # `pr-risk-artifact` — PR Body & Risk Artifact
