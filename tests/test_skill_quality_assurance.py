@@ -609,7 +609,7 @@ class S09Tests(unittest.TestCase):
             self.assertEqual(rule_status(report, "S09")["severity"], "MAJOR")
 
     def test_four_evals_with_models_pass(self):
-        evals = "models:\n  - haiku\n  - sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        evals = "models:\n  - model-a\n  - model-b\n  - model-c\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
             result = run_validator(root, "--format", "json", "--evals", "evals.yaml")
@@ -617,8 +617,19 @@ class S09Tests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, report)
             self.assertEqual(rule_status(report, "S09")["status"], "pass")
 
+    def test_claude_model_names_are_rejected(self):
+        evals = "models:\n  - claude-haiku\n  - model-b\n  - model-c\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
+            result = run_validator(root, "--format", "json", "--evals", "evals.yaml")
+            report = parse_report(result)
+            self.assertEqual(result.returncode, 3, report)
+            s09 = rule_status(report, "S09")
+            self.assertEqual(s09["severity"], "MAJOR")
+            self.assertIn("vendor", s09["evidence"].lower())
+
     def test_string_models_is_exit_2(self):
-        evals = "models: haiku\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        evals = "models: model-a\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
             result = run_validator(root, "--format", "json", "--evals", "evals.yaml")
@@ -626,7 +637,7 @@ class S09Tests(unittest.TestCase):
             self.assertIn("validator input failed", result.stdout)
 
     def test_malformed_models_list_is_exit_2(self):
-        evals = "models:\n  - haiku\n  - name: sonnet\n    model: sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        evals = "models:\n  - model-a\n  - name: model-b\n    model: model-b\n  - model-c\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
             result = run_validator(root, "--format", "json", "--evals", "evals.yaml")
@@ -634,7 +645,7 @@ class S09Tests(unittest.TestCase):
             self.assertIn("validator input failed", result.stdout)
 
     def test_external_evals_with_accepted_basename_is_exit_2(self):
-        evals = "models:\n  - haiku\n  - sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        evals = "models:\n  - model-a\n  - model-b\n  - model-c\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals)
             external = Path(folder) / "other" / "evals.yaml"
@@ -645,7 +656,7 @@ class S09Tests(unittest.TestCase):
             self.assertIn("validator input failed", result.stdout)
 
     def test_relative_subdirectory_evals_path_is_exit_2(self):
-        evals = "models:\n  - haiku\n  - sonnet\n  - opus\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
+        evals = "models:\n  - model-a\n  - model-b\n  - model-c\ncases:\n  - id: C1\n    expected: one\n  - id: C2\n    expected: two\n  - id: C3\n    expected: three\n  - id: C4\n    expected: four\n"
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", base_skill(), evals=evals, extra_files={"sub/evals.yaml": evals})
             result = run_validator(root, "--format", "json", "--evals", "sub/evals.yaml")
@@ -665,9 +676,11 @@ class EvalSuiteTests(unittest.TestCase):
         suite = yaml.safe_load((REPO / "skills/skill-quality-assurance/evals.yaml").read_text(encoding="utf-8"))
         self.assertEqual(len(suite["cases"]), 8)
         self.assertEqual(len(set(suite["models"])), 3)
-        self.assertIn("haiku", suite["models"])
-        self.assertIn("sonnet", suite["models"])
-        self.assertIn("opus", suite["models"])
+        self.assertIn("model-a", suite["models"])
+        self.assertIn("model-b", suite["models"])
+        self.assertIn("model-c", suite["models"])
+        forbidden = ("claude", "haiku", "sonnet", "opus")
+        self.assertFalse([model for model in suite["models"] if any(name in model.lower() for name in forbidden)])
         self.assertTrue((REPO / "skills/skill-quality-assurance/evals/rubric.md").is_file())
 
     def test_skill_eval_suite_passes_s09(self):

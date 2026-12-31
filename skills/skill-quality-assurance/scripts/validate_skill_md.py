@@ -592,6 +592,9 @@ def resolve_evals_path(evals: Optional[Path], root: Path) -> Optional[Path]:
     raise ValueError('evals file must be evals.yaml, evals.yml, or evals.json directly inside the skill root')
 
 
+VENDOR_MODEL_PATTERN = re.compile(r"(?:claude|haiku|sonnet|opus)", re.IGNORECASE)
+
+
 def model_identifiers(models: Any) -> List[str]:
     if not isinstance(models, list):
         raise ValueError('models must be a list of model identifiers')
@@ -620,11 +623,15 @@ def audit_evals(findings: Findings, evals_path: Optional[Path]) -> None:
     else:
         identifiers = model_identifiers(models)
         distinct_models = len(set(identifiers))
+        vendor_models = [identifier for identifier in identifiers if VENDOR_MODEL_PATTERN.search(identifier)]
+        if vendor_models:
+            s09_fail = True
+            findings.add('S09', 'MAJOR', 'fail', 'evals', 'vendor_model_names=' + ','.join(vendor_models), 'The eval model list must use provider-neutral identifiers and must not name a specific vendor model tier (for example, claude/haiku/sonnet/opus).', 'Replace vendor-specific names with provider-neutral labels such as model-a/model-b/model-c, then re-run.', 'Re-run; expect S09 pass.')
         if distinct_models < 3:
             s09_fail = True
             findings.add('S09', 'MAJOR', 'fail', 'evals', f'model_coverage={distinct_models} limit=3', 'The planned model matrix should include at least three distinct models.', 'Record the models you plan to test, then re-run.', 'Re-run; expect S09 pass.')
         if not s09_fail:
-            findings.add('S09', 'BLOCKER', 'pass', 'evals', f'cases={len(cases)} models={distinct_models}', 'The eval file includes at least three cases and three distinct recorded models.', '', 'Re-run; expect S09 pass.')
+            findings.add('S09', 'BLOCKER', 'pass', 'evals', f'cases={len(cases)} models={distinct_models}', 'The eval file includes at least three cases and three distinct provider-neutral recorded models.', '', 'Re-run; expect S09 pass.')
 
 
 def build_fixture(lines: int, with_toc: bool = True, extra_heading: Optional[str] = None, toc_extra: Optional[str] = None, toc_style: str = 'link') -> str:

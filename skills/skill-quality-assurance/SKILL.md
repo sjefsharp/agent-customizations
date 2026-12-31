@@ -198,7 +198,7 @@ Runtime and execution intent: run the checker, don't read it as a substitute; do
 | Script documentation and naming | S06/S07 | Usage clarity |
 | No Windows paths | S04/S07 | Cross-platform review |
 | Validation/verification steps | S04/S07 | Critical-operation review |
-| At least three evaluations, planned models | S09 with `--evals` (optional) | Model quality, real usage, team feedback |
+| At least three evaluations, planned provider-neutral model labels | S09 with `--evals` (optional) | Model quality, real usage, team feedback |
 
 Before sharing, use this checklist:
 
@@ -206,18 +206,18 @@ Before sharing, use this checklist:
 - [ ] SKILL.md is under 500 lines/5,000 tokens; references are one level deep and linked; progressive disclosure has load triggers.
 - [ ] No time-sensitive content (or it is in an old-patterns section); terminology is consistent; examples are concrete.
 - [ ] Workflow steps are clear; scripts solve rather than defer; error handling is explicit; no voodoo constants; packages are listed and verified; scripts are documented; no Windows paths; validation and feedback loops exist.
-- [ ] At least three evaluations exist; planned models are named; real usage and team feedback (if applicable) were reviewed.
+- [ ] At least three evaluations exist; planned provider-neutral model labels are named; real usage and team feedback (if applicable) were reviewed.
 - [ ] Clean-room/no-write and determinism pass; S01-S09 pass or N/A; no absolute root; promotion/semantic checks are separate.
 
 ## 11. Evaluation and iteration
 
-Build evals before extensive documentation; use representative tasks; record false positives/negatives; add a fixture for every new pitfall. The project ships an 8-case suite in `evals.yaml` with models `haiku`, `sonnet`, and `opus`, plus grading guidance in `evals/rubric.md`.
+Build evals before extensive documentation; use representative tasks; record false positives/negatives; add a fixture for every new pitfall. The project ships an 8-case suite in `evals.yaml` with three provider-neutral model labels (`model-a`, `model-b`, `model-c`), plus grading guidance in `evals/rubric.md`.
 
 The best-practices page describes an evaluation structure with `skills`, `query`, `files`, and `expected_behavior` per case. The YAML suite is the project-readable equivalent and uses the same fields:
 
 ```yaml
 skills: [skill-quality-assurance]
-models: [haiku, sonnet, opus]
+models: [model-a, model-b, model-c]
 cases:
   - id: C1
     query: example task
@@ -226,7 +226,7 @@ cases:
       - observable outcome and expected rule/severity
 ```
 
-Run the checker with `--evals evals.yaml` to gate S09 metadata: at least three cases and three recorded models. S09 is not_applicable without `--evals`, never PASS. The suite's 8 cases cover S01, S03-S08, and clean-room/determinism; S02 and the 28-case self-test cover the rest. Keep model-quality, real-usage, and team-feedback review manual/LLM; CI can assert the suite metadata separately, but the suite is not a default structural gate for every skill.
+Run the checker with `--evals evals.yaml` to gate S09 metadata: at least three cases and three recorded provider-neutral model labels. S09 is not_applicable without `--evals`, never PASS. The suite's 8 cases cover S01, S03-S08, and clean-room/determinism; S02 and the 28-case self-test cover the rest. Keep model-quality, real-usage, and team-feedback review manual/LLM; CI can assert the suite metadata separately, but the suite is not a default structural gate for every skill.
 
 ### Test across models
 
@@ -234,9 +234,9 @@ Test with the models you plan to use:
 
 | Model | What to check |
 |---|---|
-| Haiku | Enough guidance without unnecessary steps; correct triggering |
-| Sonnet | Clear, efficient instructions; correct rule mapping |
-| Opus | Avoids over-explaining; applies structure without extra detail |
+| Model A | Enough guidance without unnecessary steps; correct triggering |
+| Model B | Clear, efficient instructions; correct rule mapping |
+| Model C | Avoids over-explaining; applies structure without extra detail |
 
 Record actual results in `evals/rubric.md`. If a model is not a planned target, say why and do not claim it was tested. MCP tool references, if any, must be fully qualified (`Server:tool`); image inputs, if any, must be analyzed explicitly. This skill uses neither, so those are non-goals.
 
@@ -258,6 +258,6 @@ Run the suite on representative real tasks, not only synthetic fixtures. Ask tea
 
 Non-goals: domain semantics, tool operation, stakeholder elicitation, skill execution, script behavior/syntax, promotion/publication, hook integration, profiles, CI, Git revisions, content manifests, edit-mode manifests, cross-skill collision/overlap, security scanning, dependency justification, semantic model validation, MCP tool reference resolution, and visual analysis. Those belong to their own owners or to a separate repository harness. If a skill uses MCP, use fully qualified `Server:tool` names; if it accepts images, analyze them explicitly. This skill uses neither.
 
-Sources: Agent Skills specification and best practices (agentskills.io), Claude Code skill authoring best practices, GitHub Docs agent skills, and Microsoft Learn agent skills. Use them for portable structure and authoring guidance; do not treat vendor-specific behavior as portable conformance.
+Sources: Agent Skills specification and best practices (agentskills.io), vendor skill authoring best practices, GitHub Docs agent skills, and Microsoft Learn agent skills. Use them for portable structure and authoring guidance; do not treat vendor-specific behavior as portable conformance.
 
 References: [S01–S09 rule catalogue](references/rules.md), [output examples](references/output-examples.md), [evaluation rubric](evals/rubric.md), [evaluation suite](evals.yaml), and [`scripts/README.md`](scripts/README.md) for CLI, exit codes, schema, clean-room, and determinism details.

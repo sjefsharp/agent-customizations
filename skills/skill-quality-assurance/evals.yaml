@@ -1,8 +1,5 @@
 skills: [skill-quality-assurance]
-models:
-  - haiku
-  - sonnet
-  - opus
+models: [model-a, model-b, model-c]
 cases:
   - id: C1
     query: Validate a skill whose SKILL.md is 101 lines and omits one H2 from its table of contents.

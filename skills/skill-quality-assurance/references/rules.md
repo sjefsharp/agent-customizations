@@ -2,7 +2,7 @@
 
 This reference is the authority for the structural rules S06–S09. It covers this skill only; S01–S05 are summarized in SKILL.md section 4, not duplicated here. Script naming conformance is enforced by S06; command/reference integrity by S07; reference depth/links by S08; and optional evaluation metadata by S09.
 
-Authority: Agent Skills specification and best practices, Claude Code skill authoring best practices, and platform guidance on scripts. The rules are structural; they do not validate domain semantics or approve a skill.
+Authority: Agent Skills specification and best practices, vendor skill authoring best practices, and platform guidance on scripts. The rules are structural; they do not validate domain semantics or approve a skill.
 
 ## Table of Contents
 
@@ -28,10 +28,10 @@ Authority: Agent Skills specification and best practices, Claude Code skill auth
 | agentskills.io: scripts solve, do not defer; utility scripts; verifiable intermediate outputs; dependencies; runtime; MCP references; do not assume tools | S06/S07 for naming, references, and documented command paths; script behavior/syntax/dependencies remain manual or separate owners |
 | agentskills.io: Windows paths, too many options, vague names, missing triggers | S01/S04 deterministic checks; style/menu heuristics remain manual/LLM |
 | agentskills.io: evaluation/iteration, model coverage, real usage, team feedback | S09 optional metadata when `--evals` is supplied; model quality/real usage/team feedback manual/LLM |
-| Claude Code: concision, degrees of freedom, testing with all models | S02/S09 metadata/manual; model behavior not gated |
-| Claude Code: naming conventions, descriptions, progressive disclosure | S01/S03/S08 |
-| Claude Code: workflows/feedback loops, content guidelines, common patterns, evaluation/iteration | S05 self-test, S07 command integrity, S09 metadata; the rest manual/LLM |
-| Claude Code: executable code, technical notes, checklist | S04/S05/S06/S07/S09; checklist mapping is in SKILL.md section 10 |
+| Vendor best practices: concision, degrees of freedom, testing with all models | S02/S09 metadata/manual; model behavior not gated |
+| Vendor best practices: naming conventions, descriptions, progressive disclosure | S01/S03/S08 |
+| Vendor best practices: workflows/feedback loops, content guidelines, common patterns, evaluation/iteration | S05 self-test, S07 command integrity, S09 metadata; the rest manual/LLM |
+| Vendor best practices: executable code, technical notes, checklist | S04/S05/S06/S07/S09; checklist mapping is in SKILL.md section 10 |
 
 ## S06 Script and function naming
 
@@ -59,10 +59,10 @@ Authority: Agent Skills specification and best practices, Claude Code skill auth
 
 ## S09 Optional evaluation coverage
 
-- Check: with `--evals`, a YAML/JSON file with a `cases` list of at least three cases and, when `models` is recorded, at least three distinct models. The project's evaluation suite uses 8 cases and models `haiku`/`sonnet`/`opus`. Missing `models` is ADVISORY; fewer than three cases or fewer than three recorded models is MAJOR. Without `--evals`, S09 is not_applicable, never PASS. Missing/unreadable/invalid eval input exits 2 as an input error, not a skill defect.
+- Check: with `--evals`, a YAML/JSON file with a `cases` list of at least three cases and, when `models` is recorded, at least three distinct models. The project's evaluation suite uses 8 cases and three recorded provider-neutral model labels (for example, `model-a`/`model-b`/`model-c`). Missing `models` is ADVISORY; fewer than three cases or fewer than three recorded models is MAJOR. The S09 check rejects model names that identify a specific vendor tier (for example, `claude`/`haiku`/`sonnet`/`opus`); it accepts provider-neutral labels. Without `--evals`, S09 is not_applicable, never PASS. Missing/unreadable/invalid eval input exits 2 as an input error, not a skill defect.
 - Severity: MAJOR for case/model coverage deficits; ADVISORY for missing model metadata; not_applicable when evals are not supplied.
-- Algorithm: load YAML/JSON; require a `cases` list; optionally require `models`; do not require specific vendor names; ignore malformed structure as an input error (exit 2).
-- Boundaries: no `--evals`; two cases; four cases with three models; missing `models`; the project evaluation suite (8 cases/3 models); missing file; invalid YAML; external eval path outside the skill root (exit 2).
+- Algorithm: load YAML/JSON; require a `cases` list; optionally require `models`; require provider-neutral labels and reject vendor-specific model tiers; ignore malformed structure as an input error (exit 2).
+- Boundaries: no `--evals`; two cases; four cases with three models; missing `models`; the project evaluation suite (8 cases/3 provider-neutral models); missing file; invalid YAML; external eval path outside the skill root (exit 2).
 - Example: the project evaluation suite passes S09; a two-case file fails S09 MAJOR; a four-case/three-model file passes; no `--evals` yields S09 not_applicable.
 
 Severity: BLOCKER = objective portable conformance failure; MAJOR = material quality or portability defect needing disposition; MINOR = guidance/hygiene; ADVISORY = observation. The 500-line, 5,000-token, and 100-line TOC rules are enforced here: 500+ lines and missing/incomplete TOCs are BLOCKER; token-only overflow is MAJOR.
