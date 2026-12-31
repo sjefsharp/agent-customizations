@@ -125,14 +125,30 @@ def gh_pr_view(repo, pr):
         return None, f"invalid JSON from gh: {exc}"
 
 
+def check_bucket(check):
+    bucket = check.get("bucket")
+    if bucket in {"pass", "fail", "pending", "skipping", "cancel"}:
+        return bucket
+    state = str(check.get("state") or "").lower()
+    if state in {"success", "completed"}:
+        return "pass"
+    if state in {"failure", "failed", "timed_out", "action_required", "cancelled", "canceled", "broken"}:
+        return "fail"
+    if state in {"pending", "queued", "in_progress", "waiting"}:
+        return "pending"
+    if state in {"skipped", "neutral"}:
+        return "skipping"
+    return "pending"
+
+
 def gh_pr_checks(repo, pr):
     repo = cli_safety.safe_repo(repo, "repository")
     pr = cli_safety.safe_pr(pr, "pull request")
-    result = subprocess.run(["gh", "pr", "checks", str(pr), "--repo", repo, "--json", "name,status,conclusion"], capture_output=True, text=True)
-    if result.returncode != 0:
+    result = subprocess.run(["gh", "pr", "checks", str(pr), "--repo", repo, "--json", "name,state,bucket"], capture_output=True, text=True)
+    if result.returncode not in (0, 8):
         return None, result.stderr.strip() or result.stdout.strip()
     try:
-        return json.loads(result.stdout), ""
+        return json.loads(result.stdout) if result.stdout.strip() else [], ""
     except json.JSONDecodeError as exc:
         return None, f"invalid JSON from gh: {exc}"
 
@@ -168,13 +184,13 @@ def enrich_with_gh(repo, pr, git_dir, base, head):
     if checks is None:
         warnings.append(f"gh pr checks failed: {error}")
     else:
-        conclusions = [check.get("conclusion") for check in checks if check.get("conclusion")]
+        buckets = [check_bucket(check) for check in checks]
         ci["total"] = len(checks)
-        ci["passed"] = sum(1 for check in checks if check.get("conclusion") == "success")
-        ci["failed"] = sum(1 for check in checks if check.get("conclusion") == "failure")
-        if "failure" in conclusions:
+        ci["passed"] = sum(1 for bucket in buckets if bucket == "pass")
+        ci["failed"] = sum(1 for bucket in buckets if bucket == "fail")
+        if "fail" in buckets or "cancel" in buckets:
             ci["conclusion"] = "failure"
-        elif any(conclusion in ("pending", "queued", "in_progress") for conclusion in conclusions):
+        elif "pending" in buckets:
             ci["conclusion"] = "pending"
         elif checks:
             ci["conclusion"] = "success"
@@ -221,6 +237,7 @@ def main():
     if resolved_base is None:
         print(f"error: {base_warning}", file=sys.stderr)
         return 2
+    local_base_sha = git_rev_parse(git_dir, resolved_base).stdout.strip() or None
     diff = parse_diff(git_dir, resolved_base, head)
     if diff is None:
         print(f"error: cannot diff {resolved_base}...{head}", file=sys.stderr)
@@ -233,7 +250,7 @@ def main():
         "base": resolved_base,
         "head": head,
         "head_sha": head_sha,
-        "base_sha": git_rev_parse(git_dir, resolved_base).stdout.strip() or None,
+        "base_sha": local_base_sha,
     }
     ci = {"conclusion": None, "total": 0, "passed": 0, "failed": 0}
     warnings = []
@@ -244,6 +261,9 @@ def main():
     elif repo and pr:
         pull_request, ci, gh_warnings = enrich_with_gh(repo, pr, git_dir, resolved_base, head)
         warnings.extend(gh_warnings)
+        if pull_request.get("head_sha") != head_sha or pull_request.get("base_sha") != local_base_sha:
+            print("error: local base/head does not match the PR; fetch the PR refs or use --base/--head matching the PR", file=sys.stderr)
+            return 2
     else:
         warnings.append("gh enrichment skipped: --repo and --pr are required")
 

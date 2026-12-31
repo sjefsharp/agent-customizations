@@ -183,8 +183,9 @@ def main():
         require(result, "pr_body.py test")
         from pr_body import extract_manifest
         updated_manifest = extract_manifest(body_out.read_text(encoding="utf-8"))
-        criteria_path.write_text(json.dumps({"criteria": updated_manifest.get("acceptance_criteria", [])}), encoding="utf-8")
-        result = subprocess.run(artifact_create_argv(risk_path, diagram_path, artifact_out, now, criteria_path, head, current, workdir), capture_output=True, text=True)
+        updated_criteria_path = tmp_path / "criteria.updated.json"
+        updated_criteria_path.write_text(json.dumps({"criteria": updated_manifest.get("acceptance_criteria", [])}), encoding="utf-8")
+        result = subprocess.run(artifact_create_argv(risk_path, diagram_path, artifact_out, now, updated_criteria_path, head, current, workdir), capture_output=True, text=True)
         require(result, "pr_artifact.py create")
         result = subprocess.run(artifact_test_argv(artifact_out, current, workdir), capture_output=True, text=True)
         require(result, "pr_artifact.py test")

@@ -71,6 +71,7 @@ Run from the skill root. All scripts use the Python standard library only. Exit 
 | Script | Purpose | Key commands |
 |---|---|---|
 | `scripts/collect_pr_context.py` | Read git/gh facts into `pr-context/1` | `--repo owner/repo --pr 418 --out pr-context.json`; `--git-dir . --base origin/main --head HEAD --no-gh` |
+| `scripts/manifest_common.py` | Shared criteria normalization and timestamp helper | imported by `scripts/pr_body.py` and `scripts/pr_artifact.py`; no CLI |
 | `scripts/cli_safety.py` | Shared path/ref/SHA validators used by the report scripts | imported by the scripts; no CLI |
 | `scripts/risk_model.py` | Score `risk/1` with fixed rules | `--context pr-context.json --out risk.json --now ...` |
 | `scripts/pr_body.py` | Create/read/update/delete/test the PR Body | `create`, `read`, `update --set AC-01.status=passed`, `test --run-checks`, `delete --yes` |

@@ -9,6 +9,10 @@ codes are `0` success/pass, `1` a check or freshness condition failed, and
 
 `scripts/cli_safety.py` holds the shared path, git-ref, repository, pull-request, artifact-name, URL, SHA, and timestamp validators used by the report scripts. Paths are resolved and confined to the allowed directories; refs and repository values reject option-like or malformed input.
 
+## manifest_common.py
+
+`scripts/manifest_common.py` holds the shared criteria normalization and UTC timestamp helper used by `pr_body.py` and `pr_artifact.py`. It is imported by both scripts and has no command-line interface.
+
 ## collect_pr_context.py
 
 Reads git facts and, when available, `gh` PR/CI metadata into a `pr-context/1`

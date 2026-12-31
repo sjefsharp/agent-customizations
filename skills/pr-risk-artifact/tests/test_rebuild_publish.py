@@ -118,6 +118,26 @@ sys.exit(1)
         self.assertFalse(self.body.exists())
         self.assertFalse(self.artifact.exists())
 
+    def test_rebuild_does_not_overwrite_input_criteria(self):
+        criteria = json.loads(CRITERIA.read_text(encoding="utf-8"))
+        criteria_path = self.dir / "criteria-input.json"
+        criteria_path.write_text(json.dumps(criteria, indent=2) + "\n", encoding="utf-8")
+        original = criteria_path.read_text(encoding="utf-8")
+        result = self.rebuild("--criteria", str(criteria_path), check_only=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(criteria_path.read_text(encoding="utf-8"), original)
+
+    def test_rebuild_rejects_stale_manual_evidence_commit(self):
+        criteria = json.loads(CRITERIA.read_text(encoding="utf-8"))
+        ac03 = next(item for item in criteria["criteria"] if item["id"] == "AC-03")
+        ac03["required"] = True
+        ac03["commit"] = OTHER_HEAD
+        criteria_path = self.dir / "criteria-stale.json"
+        criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
+        result = self.rebuild("--criteria", str(criteria_path), "--current-head-sha", HEAD)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("does not match head", result.stderr + result.stdout)
+
     def test_rebuild_requires_context_or_pr(self):
         result = self.run_script(
             "rebuild_pr_report.py",

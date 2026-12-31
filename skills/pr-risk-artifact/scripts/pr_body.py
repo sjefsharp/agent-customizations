@@ -4,8 +4,9 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
+
+from manifest_common import normalize_criteria, now_utc
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TEMPLATE = SKILL_ROOT / "assets" / "pr-body-template.md"
@@ -13,15 +14,10 @@ FENCE_RE = re.compile(r"```pr-risk-json\n(.*?)\n```", re.S)
 CHECKLIST_RE = re.compile(r"## Acceptance criteria\n\n.*?(?=\n## Machine-readable manifest)", re.S)
 HEADER_RE = re.compile(r"^\*\*Status:\*\*.*$", re.M)
 STATUSES = {"pending", "passed", "failed", "blocked", "manual"}
-AC_ID_RE = re.compile(r"^AC-\d{2}$")
 REDACTIONS = [
-    (re.compile(r"(?i)(authorization\s*:\s*)\S+"), r"\1<redacted>"),
+    (re.compile(r"(?i)(authorization\s*:\s*)[^\r\n]*"), r"\1<redacted>"),
     (re.compile(r"(?i)\b(token|password|secret|api_key)(\s*[:=]\s*)\S+"), r"\1\2<redacted>"),
 ]
-
-
-def now_utc():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def extract_manifest(body):
@@ -47,7 +43,7 @@ def build_checklist(criteria):
 
 def replace_checklist(body, checklist):
     replacement = f"## Acceptance criteria\n\n{checklist}\n"
-    updated, count = CHECKLIST_RE.subn(replacement, body, count=1)
+    updated, count = CHECKLIST_RE.subn(lambda match: replacement, body, count=1)
     if count != 1:
         raise ValueError("acceptance criteria section not found")
     return updated
@@ -164,44 +160,6 @@ def manifest_from_risk(risk, criteria, now, artifact_path):
             "stale": False,
         },
     }
-
-
-def normalize_criteria(data):
-    if isinstance(data, dict):
-        items = data.get("criteria")
-    else:
-        items = data
-    if not isinstance(items, list):
-        raise ValueError("criteria must be a list or an object with a criteria list")
-    seen = set()
-    normalized = []
-    for raw in items:
-        if not isinstance(raw, dict):
-            raise ValueError("each criterion must be an object")
-        criterion_id = raw.get("id")
-        statement = raw.get("statement")
-        if not isinstance(criterion_id, str) or not AC_ID_RE.match(criterion_id):
-            raise ValueError(f"invalid criterion id: {criterion_id!r}")
-        if criterion_id in seen:
-            raise ValueError(f"duplicate criterion id: {criterion_id}")
-        if not isinstance(statement, str) or not statement.strip() or "\n" in statement:
-            raise ValueError(f"invalid statement for {criterion_id}")
-        verification = raw.get("verification") or {}
-        if not isinstance(verification, dict) or not verification.get("type"):
-            raise ValueError(f"criterion {criterion_id} needs a verification type")
-        seen.add(criterion_id)
-        normalized.append({
-            "id": criterion_id,
-            "statement": statement,
-            "required": bool(raw.get("required", True)),
-            "status": raw.get("status") or "pending",
-            "verification": verification,
-            "evidence": raw.get("evidence"),
-            "verified_at": raw.get("verified_at"),
-            "commit": raw.get("commit"),
-        })
-    normalized.sort(key=lambda item: item["id"])
-    return normalized
 
 
 def render_body(template, manifest, criteria, risk):
@@ -365,6 +323,26 @@ def required_open(manifest):
     ]
 
 
+def evidence_problems(manifest, expected_head=None, allow_stale=False):
+    problems = []
+    head = expected_head or (manifest.get("pr") or {}).get("head_sha")
+    for item in manifest["acceptance_criteria"]:
+        if not item.get("required"):
+            continue
+        if item.get("status") not in {"passed", "manual"}:
+            continue
+        if not item.get("evidence"):
+            problems.append(f"{item['id']} is {item['status']} without evidence")
+        if not item.get("verified_at"):
+            problems.append(f"{item['id']} is {item['status']} without verified_at")
+        commit = item.get("commit")
+        if not commit:
+            problems.append(f"{item['id']} is {item['status']} without commit")
+        elif head and commit != head and not allow_stale:
+            problems.append(f"{item['id']} commit {commit} does not match head {head}")
+    return problems
+
+
 def write_body(path, body):
     if len(body) > 60000:
         raise ValueError("body exceeds 60000 characters")
@@ -438,7 +416,9 @@ def build_update(args):
     updated = replace_header(body, manifest)
     updated = replace_checklist(updated, build_checklist(manifest["acceptance_criteria"]))
     updated = replace_manifest_block(updated, manifest)
-    problems = consistency_problems(updated, manifest)
+    problems = consistency_problems(updated, manifest) + evidence_problems(
+        manifest, allow_stale=args.allow_stale_evidence
+    )
     if problems:
         print("errors: " + "; ".join(problems), file=sys.stderr)
         return 1
@@ -471,7 +451,7 @@ def build_test(args):
                 item["commit"] = (manifest.get("pr") or {}).get("head_sha")
         manifest["acceptance_criteria"].sort(key=lambda item: item["id"])
         updated = normalize_body(body, manifest)
-        problems = consistency_problems(updated, manifest)
+        problems = consistency_problems(updated, manifest) + evidence_problems(manifest)
         if problems:
             print("errors: " + "; ".join(problems), file=sys.stderr)
             return 1
@@ -485,14 +465,14 @@ def build_test(args):
     if args.repair:
         manifest["acceptance_criteria"].sort(key=lambda item: item["id"])
         updated = normalize_body(body, manifest)
-        problems = consistency_problems(updated, manifest)
+        problems = consistency_problems(updated, manifest) + evidence_problems(manifest)
         if problems:
             print("errors: " + "; ".join(problems), file=sys.stderr)
             return 1
         write_body(args.out or args.body, updated)
         print("repaired body")
         return 0
-    problems = consistency_problems(body, manifest)
+    problems = consistency_problems(body, manifest) + evidence_problems(manifest)
     if problems:
         print("errors: " + "; ".join(problems), file=sys.stderr)
         return 1

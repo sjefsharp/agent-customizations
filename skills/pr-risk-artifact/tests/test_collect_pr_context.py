@@ -60,26 +60,30 @@ class CollectContextTests(unittest.TestCase):
     def test_gh_enrichment_with_fake_gh(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(Path(tmp))
+            head_sha = run(["git", "rev-parse", "HEAD"], cwd=repo).stdout.strip()
+            base_sha = run(["git", "rev-parse", "HEAD~1"], cwd=repo).stdout.strip()
             bindir = Path(tmp) / "bin"
             bindir.mkdir()
             fake = bindir / "gh"
             fake.write_text(
                 "#!/usr/bin/env python3\n"
-                "import json, sys\n"
+                "import json, os, sys\n"
                 "if sys.argv[1:3] == ['pr', 'view']:\n"
                 "    print(json.dumps({'number': 418, 'url': 'https://github.com/o/r/pull/418', "
                 "'title': 'Test PR', 'baseRefName': 'main', 'headRefName': 'feature/x', "
-                "'headRefOid': 'a' * 40, 'baseRefOid': 'b' * 40}))\n"
+                "'headRefOid': os.environ['FAKE_HEAD_SHA'], 'baseRefOid': os.environ['FAKE_BASE_SHA']}))\n"
                 "elif sys.argv[1:3] == ['pr', 'checks']:\n"
-                "    print(json.dumps([{'name': 'unit', 'status': 'completed', 'conclusion': 'success'}, "
-                "{'name': 'lint', 'status': 'completed', 'conclusion': 'failure'}, "
-                "{'name': 'bench', 'status': 'in_progress', 'conclusion': None}]))\n"
+                "    print(json.dumps([{'name': 'unit', 'state': 'SUCCESS', 'bucket': 'pass'}, "
+                "{'name': 'lint', 'state': 'FAILURE', 'bucket': 'fail'}, "
+                "{'name': 'bench', 'state': 'PENDING', 'bucket': 'pending'}]))\n"
                 "else:\n"
                 "    sys.exit(1)\n"
             )
             fake.chmod(0o755)
             env = os.environ.copy()
             env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+            env["FAKE_HEAD_SHA"] = head_sha
+            env["FAKE_BASE_SHA"] = base_sha
             out = Path(tmp) / "context.json"
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--repo", "o/r", "--pr", "418", "--git-dir", str(repo),
@@ -90,12 +94,95 @@ class CollectContextTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             context = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(context["pull_request"]["number"], 418)
-            self.assertEqual(context["pull_request"]["head_sha"], "a" * 40)
+            self.assertEqual(context["pull_request"]["head_sha"], head_sha)
             self.assertEqual(context["signals"]["ci_conclusion"], "failure")
             self.assertEqual(context["signals"]["ci_total"], 3)
             self.assertEqual(context["signals"]["ci_passed"], 1)
             self.assertEqual(context["signals"]["ci_failed"], 1)
             self.assertTrue(context["source"]["gh"])
+
+    def test_gh_enrichment_pending_exit_8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp))
+            bindir = Path(tmp) / "bin"
+            bindir.mkdir()
+            fake = bindir / "gh"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "if sys.argv[1:3] == ['pr', 'view']:\n"
+                "    print(json.dumps({'number': 418, 'url': 'https://github.com/o/r/pull/418', "
+                "'title': 'Test PR', 'baseRefName': 'main', 'headRefName': 'feature/x', "
+                "'headRefOid': os.environ['FAKE_HEAD_SHA'], 'baseRefOid': os.environ['FAKE_BASE_SHA']}))\n"
+                "elif sys.argv[1:3] == ['pr', 'checks']:\n"
+                "    print(json.dumps([{'name': 'bench', 'state': 'PENDING', 'bucket': 'pending'}]))\n"
+                "    sys.exit(8)\n"
+                "else:\n"
+                "    sys.exit(1)\n"
+            )
+            fake.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+            env["FAKE_HEAD_SHA"] = run(["git", "rev-parse", "HEAD"], cwd=repo).stdout.strip()
+            env["FAKE_BASE_SHA"] = run(["git", "rev-parse", "HEAD~1"], cwd=repo).stdout.strip()
+            out = Path(tmp) / "context.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--repo", "o/r", "--pr", "418", "--git-dir", str(repo),
+                 "--base", "HEAD~1", "--head", "HEAD", "--out", str(out),
+                 "--coverage-delta", "-1", "--reversibility", "low"],
+                capture_output=True, text=True, cwd=tmp, env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            context = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(context["signals"]["ci_conclusion"], "pending")
+            self.assertEqual(context["signals"]["ci_total"], 1)
+            self.assertEqual(context["signals"]["ci_passed"], 0)
+            self.assertEqual(context["signals"]["ci_failed"], 0)
+
+    def test_rejects_local_remote_head_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp))
+            bindir = Path(tmp) / "bin"
+            bindir.mkdir()
+            fake = bindir / "gh"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "if sys.argv[1:3] == ['pr', 'view']:\n"
+                "    print(json.dumps({'number': 418, 'url': 'https://github.com/o/r/pull/418', "
+                "'title': 'Test PR', 'baseRefName': 'main', 'headRefName': 'feature/x', "
+                "'headRefOid': os.environ['FAKE_HEAD_SHA'], 'baseRefOid': os.environ['FAKE_BASE_SHA']}))\n"
+                "else:\n"
+                "    sys.exit(1)\n"
+            )
+            fake.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+            env["FAKE_HEAD_SHA"] = "c" * 40
+            env["FAKE_BASE_SHA"] = "d" * 40
+            out = Path(tmp) / "context.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--repo", "o/r", "--pr", "418", "--git-dir", str(repo),
+                 "--base", "HEAD~1", "--head", "HEAD", "--out", str(out)],
+                capture_output=True, text=True, cwd=tmp, env=env,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("does not match the PR", result.stderr)
+            self.assertFalse(out.exists())
+
+    def test_now_option_is_accepted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp))
+            out = Path(tmp) / "context.json"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--git-dir", str(repo), "--base", "HEAD~1",
+                 "--head", "HEAD", "--no-gh", "--now", "2026-01-02T03:04:05Z",
+                 "--out", str(out), "--coverage-delta", "0", "--reversibility", "high"],
+                capture_output=True, text=True, cwd=tmp,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            context = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(context["generated_at"], "2026-01-02T03:04:05Z")
 
     def test_strict_requires_gh_conclusion(self):
         with tempfile.TemporaryDirectory() as tmp:

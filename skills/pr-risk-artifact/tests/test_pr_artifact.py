@@ -105,6 +105,56 @@ class PrArtifactTests(unittest.TestCase):
         result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_pr_title_is_escaped_in_html(self):
+        risk = json.loads(RISK.read_text(encoding="utf-8"))
+        risk["pr"]["title"] = '<script>alert("x")</script>'
+        risk["pr"]["head"] = "feature/<img src=x>"
+        risk_path = self.dir / "risk-escaped.json"
+        risk_path.write_text(json.dumps(risk), encoding="utf-8")
+        result = self.run_script(
+            "create", "--risk", str(risk_path), "--diagram", str(DIAGRAM_FLOW),
+            "--out", str(self.artifact), "--now", NOW, "--head-sha", HEAD,
+            "--current-head-sha", HEAD,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        html = self.artifact.read_text(encoding="utf-8")
+        self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn('<script>alert("x")</script>', html)
+        self.assertIn("feature/&lt;img src=x&gt;", html)
+
+    def test_sequence_change_styling(self):
+        base = json.loads(DIAGRAM_SEQUENCE.read_text(encoding="utf-8"))
+        removed = json.loads(json.dumps(base))
+        added = json.loads(json.dumps(base))
+        for node in removed["nodes"]:
+            node["change"] = "removed"
+        for edge in removed["edges"]:
+            edge["change"] = "removed"
+        for node in added["nodes"]:
+            node["change"] = "added"
+        for edge in added["edges"]:
+            edge["change"] = "added"
+        removed_path = self.dir / "sequence-removed.json"
+        added_path = self.dir / "sequence-added.json"
+        removed_path.write_text(json.dumps(removed), encoding="utf-8")
+        added_path.write_text(json.dumps(added), encoding="utf-8")
+        removed_out = self.dir / "sequence-removed.html"
+        added_out = self.dir / "sequence-added.html"
+        for diagram, out in ((removed_path, removed_out), (added_path, added_out)):
+            result = self.run_script(
+                "create", "--risk", str(RISK), "--diagram", str(diagram),
+                "--out", str(out), "--now", NOW, "--head-sha", HEAD,
+                "--current-head-sha", HEAD,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        removed_html = removed_out.read_text(encoding="utf-8")
+        added_html = added_out.read_text(encoding="utf-8")
+        self.assertNotEqual(removed_html, added_html)
+        self.assertIn("stroke-dasharray=\"6 4\"", removed_html)
+        self.assertNotIn("stroke-dasharray=\"6 4\"", added_html)
+        self.assertIn("#ef4444", removed_html)
+        self.assertIn("#22c55e", added_html)
+
     def test_external_resource_is_rejected(self):
         self.create()
         html = self.artifact.read_text(encoding="utf-8")

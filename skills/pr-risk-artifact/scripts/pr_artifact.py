@@ -3,10 +3,11 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import quote
+
+from manifest_common import normalize_criteria, now_utc
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TEMPLATE = SKILL_ROOT / "assets" / "pr-artifact-template.html"
@@ -17,11 +18,7 @@ GAUGE_SLOTS = {
     "overall_risk_index": "pr-risk-gauge-overall_risk_index",
 }
 STATUSES = {"pending", "passed", "failed", "blocked", "manual"}
-AC_ID_RE = re.compile(r"^AC-\d{2}$")
-
-
-def now_utc():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+HTML_FRAGMENT_KEYS = {"FACTORS", "AC_SUMMARY", "REVIEW_NOTES", "MANIFEST_JSON_ESCAPED"}
 
 
 def esc(value):
@@ -63,41 +60,6 @@ def ensure_manifest_script(html, manifest):
     if MANIFEST_RE.search(html):
         return MANIFEST_RE.sub(lambda match: tag, html, count=1)
     return html.replace("</body>", tag + "\n</body>")
-
-
-def normalize_criteria(data):
-    if isinstance(data, dict):
-        items = data.get("criteria")
-    else:
-        items = data
-    if not isinstance(items, list):
-        raise ValueError("criteria must be a list or an object with a criteria list")
-    seen = set()
-    normalized = []
-    for raw in items:
-        if not isinstance(raw, dict):
-            raise ValueError("each criterion must be an object")
-        criterion_id = raw.get("id")
-        statement = raw.get("statement")
-        if not isinstance(criterion_id, str) or not AC_ID_RE.match(criterion_id):
-            raise ValueError(f"invalid criterion id: {criterion_id!r}")
-        if criterion_id in seen:
-            raise ValueError(f"duplicate criterion id: {criterion_id}")
-        if not isinstance(statement, str) or not statement.strip() or "\n" in statement:
-            raise ValueError(f"invalid statement for {criterion_id}")
-        seen.add(criterion_id)
-        normalized.append({
-            "id": criterion_id,
-            "statement": statement,
-            "required": bool(raw.get("required", True)),
-            "status": raw.get("status") or "pending",
-            "verification": raw.get("verification") or {"type": "manual", "note": "manual evidence required"},
-            "evidence": raw.get("evidence"),
-            "verified_at": raw.get("verified_at"),
-            "commit": raw.get("commit"),
-        })
-    normalized.sort(key=lambda item: item["id"])
-    return normalized
 
 
 def build_manifest(risk, criteria, diagram, now, head_sha, current_head_sha):
@@ -270,9 +232,10 @@ def sequence_svg(diagram):
     ]
     for node in nodes:
         x = positions[node["id"]]
+        change = node.get("change", "unchanged")
         parts.append(
-            f'<rect x="{x - 60}" y="20" width="120" height="40" rx="8" fill="#1e293b" '
-            f'stroke="#64748b" stroke-width="1.5" />'
+            f'<rect x="{x - 60}" y="20" width="120" height="40" rx="8" '
+            f'fill="{change_fill(change)}" stroke="{change_stroke(change)}" stroke-width="2" />'
         )
         parts.append(
             f'<text x="{x}" y="45" text-anchor="middle" fill="#f8fafc" font-size="12" '
@@ -288,9 +251,11 @@ def sequence_svg(diagram):
         y = 120 + index * 50
         x1 = positions[edge["from"]]
         x2 = positions[edge["to"]]
+        change = edge.get("change", "unchanged")
+        dash = ' stroke-dasharray="6 4"' if change == "removed" else ""
         parts.append(
-            f'<line x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="#94a3b8" '
-            f'stroke-width="2" marker-end="url(#sequence-arrow)" />'
+            f'<line x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="{change_stroke(change)}" '
+            f'stroke-width="2"{dash} marker-end="url(#sequence-arrow)" />'
         )
         if edge.get("label"):
             parts.append(
@@ -485,7 +450,10 @@ def render_body(template, manifest, risk, diagram, criteria):
 
     output = template
     for key, value in values.items():
-        output = output.replace("{{" + key + "}}", str(value))
+        text = str(value)
+        if key not in HTML_FRAGMENT_KEYS:
+            text = esc(text)
+        output = output.replace("{{" + key + "}}", text)
     output = replace_slot(output, GAUGE_SLOTS["failure_chance"], gauge_svg(
         "failure_chance", metrics["failure_chance"], "Failure Chance", "%", "failure"
     ))
@@ -558,7 +526,7 @@ def build_create(args):
     diagram = load_json(args.diagram) if args.diagram else risk.get("diagram")
     if not isinstance(diagram, dict) or not diagram.get("nodes"):
         raise ValueError("diagram is required and must contain nodes")
-    criteria = normalize_criteria(load_json(args.criteria)) if args.criteria else []
+    criteria = normalize_criteria(load_json(args.criteria), require_verification=False) if args.criteria else []
     now = args.now or now_utc()
     head_sha = args.head_sha or (risk.get("pr") or {}).get("head_sha")
     manifest = build_manifest(risk, criteria, diagram, now, head_sha, args.current_head_sha)
@@ -590,7 +558,7 @@ def build_update(args):
     if not diagram or not diagram.get("nodes"):
         raise ValueError("update requires a diagram with nodes")
     if args.criteria:
-        criteria = normalize_criteria(load_json(args.criteria))
+        criteria = normalize_criteria(load_json(args.criteria), require_verification=False)
     else:
         criteria = old.get("acceptance_criteria") or []
     now = args.now or now_utc()
