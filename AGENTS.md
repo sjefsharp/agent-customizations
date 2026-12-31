@@ -15,7 +15,7 @@
 
 Keep a skill's own references, scripts, assets, hooks, tests and evaluations inside its package when they belong to the skill. Resolve package references relative to the skill root. Put skill-local test suites and fixtures under `tests/` within the package. Update their callers when a package path changes. Keep repository-level harnesses outside skill packages and label any use of them explicitly as a repository extension. Keep model assets, credentials, caches and temporary assessment data outside Git.
 
-Use [Agent Skills frontmatter](https://agentskills.io/specification) for every versioned skill. Match `name` to the package directory, use string keys and values in `metadata`, and declare runtime requirements in `compatibility`. CI runs the official reference validator against the catalog and the repository's skill quality checks separately. Keep hook registration and consent in the consuming host. A package may include an optional hook adapter together with the scripts it invokes.
+Use [Agent Skills frontmatter](https://agentskills.io/specification) for every versioned skill. Match `name` to the package directory, use string keys and values in `metadata`, and declare runtime requirements in `compatibility`. Install the pinned dependencies from [the QA skill requirements](skills/skill-quality-assurance/requirements.txt) into the interpreter used for skill validation. The QA skill and creation guard run the official reference validator before publication. CI checks the catalog as well. Keep hook registration and consent in the consuming host. A package may include an optional hook adapter together with the scripts it invokes.
 
 ## Checkouts and authoring
 

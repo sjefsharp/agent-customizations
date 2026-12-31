@@ -75,9 +75,9 @@ Counting conventions:
 
 ## S01 Frontmatter, name, and description
 
-- Check: YAML frontmatter parses with unique keys; name matches the parent directory; name is lowercase kebab-case, 1–64 characters; description is a non-empty string ≤1,024 characters.
+- Check: frontmatter passes the [Agent Skills reference validator](https://agentskills.io/specification#validation) and the local rules for unique YAML keys, directory-matching kebab-case names, and bounded, non-empty descriptions.
 - Severity: BLOCKER.
-- Algorithm: parse with a duplicate-key-aware loader; compare name to the directory; apply regex and length checks.
+- Algorithm: check the local frontmatter rules and run the pinned `skills-ref` package validator before recording S01 as passed. Upstream findings are BLOCKERs.
 - Boundaries: duplicate key, missing fence, non-mapping frontmatter, uppercase/space/dot name, name/directory mismatch, 1,024 vs 1,025 description characters.
 - Example: name my-skill in directory my-skill passes; name My Skill or name wrong-name in directory my-skill fails.
 

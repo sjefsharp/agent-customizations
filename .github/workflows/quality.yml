@@ -18,8 +18,8 @@ jobs:
       - name: Install validator dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/customizations-qa"
-          "$RUNNER_TEMP/customizations-qa/bin/python" -m pip install PyYAML==6.0.3 Pygments==2.21.0 \
-            "skills-ref @ git+https://github.com/agentskills/agentskills.git@83021e2be457a9b6679148719c1f6074f0ad975e#subdirectory=skills-ref"
+          "$RUNNER_TEMP/customizations-qa/bin/python" -m pip install Pygments==2.21.0 \
+            -r skills/skill-quality-assurance/requirements.txt
           echo "$RUNNER_TEMP/customizations-qa/bin" >> "$GITHUB_PATH"
       - name: Validate Agent Skills frontmatter
         run: |
@@ -52,7 +52,7 @@ jobs:
           report = json.load(open('/tmp/qa-self.json'))
           assert report['exit_code'] == 0, report
           assert report['schema_version'] == 'skill-md-validation/2', report['schema_version']
-          assert report['validator_version'] == '2.0.1', report['validator_version']
+          assert report['validator_version'] == '2.0.2', report['validator_version']
           assert report['summary']['blockers'] == 0, report['summary']
           assert report['summary']['majors'] == 0, report['summary']
           assert report['summary']['minors'] == 0, report['summary']

@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-VALIDATOR_VERSION = '2.0.1'
+VALIDATOR_VERSION = '2.0.2'
 SCHEMA_VERSION = 'skill-md-validation/2'
 MAX_SKILL_LINES = 500
 MAX_SKILL_TOKENS = 5000
@@ -76,8 +76,14 @@ def _has_xml_tag(text: str) -> bool:
 
 try:
     import yaml
-except ImportError:
-    print(json.dumps({'schema_version': SCHEMA_VERSION, 'validator_version': VALIDATOR_VERSION, 'error': 'required dependency PyYAML is unavailable', 'exit_code': 2}, indent=2))
+    from skills_ref import validate as validate_agent_skill
+except ImportError as error:
+    print(json.dumps({
+        'schema_version': SCHEMA_VERSION,
+        'validator_version': VALIDATOR_VERSION,
+        'error': f'required validator dependency is unavailable: {error}. Install the skill requirements.txt in this Python environment.',
+        'exit_code': 2,
+    }, indent=2))
     raise SystemExit(2)
 
 
@@ -194,12 +200,14 @@ def validate_frontmatter(frontmatter: Optional[Dict[Any, Any]], parse_error: Opt
             blockers.append(f'description exceeds {MAX_DESCRIPTION_CHARS} characters')
         if not TRIGGER_RE.search(description):
             minors.append('description_trigger=false')
+    if not blockers:
+        blockers.extend(f'skills-ref: {error}' for error in validate_agent_skill(skill_root))
     if blockers:
-        findings.add('S01', 'BLOCKER', 'fail', location, '; '.join(blockers), 'Portable frontmatter requires a matching, bounded name and description without XML tags or reserved words.', 'Fix the frontmatter name/description and re-run.', 'Re-run; expect S01 pass.')
+        findings.add('S01', 'BLOCKER', 'fail', location, '; '.join(blockers), 'Portable frontmatter must satisfy Agent Skills and the local naming and description rules.', 'Correct the frontmatter and re-run S01.', 'Re-run; expect S01 pass.')
     if minors:
         findings.add('S01', 'MINOR', 'fail', location, '; '.join(minors), 'Name and description should use specific, non-generic language and a use-when trigger.', 'Use a descriptive non-vague name and include a trigger such as Use when..., then re-run.', 'Re-run; expect S01 pass.')
     if not blockers and not minors:
-        findings.add('S01', 'BLOCKER', 'pass', location, f'name={name!r} description_chars={len(description)}', 'Frontmatter is a valid mapping with a matching name and a bounded description.', '', 'Re-run; expect S01 pass.')
+        findings.add('S01', 'BLOCKER', 'pass', location, f'name={name!r} description_chars={len(description)}', 'Frontmatter passed skills-ref and the local naming and description rules.', '', 'Re-run; expect S01 pass.')
 
 
 def validate_guidance_limits(skill_root: Path, findings: Findings) -> None:

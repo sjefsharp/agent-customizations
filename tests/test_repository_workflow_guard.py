@@ -82,6 +82,21 @@ class SkillTargetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires a new package"):
             check(create, self.root)
 
+    def test_reference_validation_rejects_drafts_and_created_packages(self):
+        name = "example-skill"
+        content = "---\nname: example-skill\ndescription: Use when testing verified skills.\nversion: 1.0.0\n---\n\n# Example skill\n"
+        draft = {"action": "create", "name": name, "content": content}
+        expected = "S01 skills-ref: Unexpected fields in frontmatter: version"
+        with self.assertRaisesRegex(ValueError, expected):
+            self.guard["verify_skill_targets"](draft, self.root)
+
+        path = Path("skills") / name
+        (self.root / path).mkdir(parents=True)
+        (self.root / path / "SKILL.md").write_text(content, encoding="utf-8")
+        issues = list(self.guard["check_packages"](self.root, [path]))
+        self.assertEqual(len(issues), 1)
+        self.assertIn(expected, issues[0])
+
     def test_existing_skill_edits_are_routed_to_worktree_file_tools(self):
         check = self.guard["verify_skill_targets"]
         for operation in ({"action": "patch", "name": "existing-skill"},
