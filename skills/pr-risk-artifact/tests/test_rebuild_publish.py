@@ -106,6 +106,7 @@ sys.exit(1)
         self.assertEqual(manifest["risk"]["failure_chance"], 74)
         self.assertEqual(manifest["risk"]["potential_damage"], 97)
         self.assertEqual(manifest["risk"]["overall_risk_index"], 71)
+        self.assertEqual(manifest["risk"]["freshness"]["status"], "unknown")
         self.assertEqual(manifest["diagram"]["type"], "flow")
         self.assertEqual(
             [(item["id"], item["status"]) for item in manifest["acceptance_criteria"]],

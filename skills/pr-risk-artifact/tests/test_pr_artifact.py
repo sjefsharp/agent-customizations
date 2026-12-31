@@ -98,6 +98,41 @@ class PrArtifactTests(unittest.TestCase):
         result = self.run_script("test", str(self.artifact), "--head-sha", HEAD, "--require-fresh")
         self.assertEqual(result.returncode, 1)
 
+    def test_update_prefers_head_of_new_risk_input(self):
+        self.create()
+        risk = json.loads(RISK.read_text(encoding="utf-8"))
+        risk["pr"]["head_sha"] = OTHER_HEAD
+        risk_path = self.dir / "new-risk.json"
+        risk_path.write_text(json.dumps(risk), encoding="utf-8")
+        result = self.run_script(
+            "update", str(self.artifact), "--risk", str(risk_path), "--diagram", str(DIAGRAM_FLOW),
+            "--now", NOW, "--current-head-sha", OTHER_HEAD,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = self.manifest()
+        self.assertEqual(manifest["pr"]["head_sha"], OTHER_HEAD)
+        self.assertEqual(manifest["risk"]["freshness"], {"status": "fresh", "head_sha": OTHER_HEAD})
+
+    def test_create_without_current_head_has_unknown_freshness(self):
+        result = self.run_script(
+            "create", "--risk", str(RISK), "--diagram", str(DIAGRAM_FLOW),
+            "--out", str(self.artifact), "--now", NOW,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.manifest()["risk"]["freshness"], {"status": "unknown", "head_sha": HEAD})
+        for check in (("--require-fresh",), ("--head-sha", HEAD)):
+            result = self.run_script("test", str(self.artifact), *check)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("not fresh: unknown", result.stderr)
+
+    def test_odometer_animation_is_opt_in(self):
+        self.create()
+        html = self.artifact.read_text(encoding="utf-8")
+        media = "@media (prefers-reduced-motion: no-preference)"
+        self.assertEqual(html.count("animation: roll"), 1)
+        self.assertLess(html.index(media), html.index("animation: roll"))
+        self.assertLess(html.index("animation: roll"), html.index("@keyframes sweep"))
+
     def test_sequence_diagram(self):
         self.create(diagram=DIAGRAM_SEQUENCE)
         manifest = self.manifest()

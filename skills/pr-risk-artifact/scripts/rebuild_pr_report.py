@@ -66,9 +66,9 @@ def artifact_create_argv(risk_path, diagram_path, artifact_out, now, criteria_pa
 def artifact_test_argv(artifact_out, current, workdir):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     artifact = cli_safety.safe_path(artifact_out, allowed, "artifact", must_exist=True, want_file=True)
-    args = [sys.executable, str(SCRIPTS / "pr_artifact.py"), "test", str(artifact), "--require-fresh"]
+    args = [sys.executable, str(SCRIPTS / "pr_artifact.py"), "test", str(artifact)]
     if current:
-        args.extend(["--head-sha", current])
+        args.extend(["--head-sha", current, "--require-fresh"])
     return args
 
 
@@ -125,6 +125,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="pr-risk-rebuild-", dir=workdir) as tmp:
         tmp_path = Path(tmp)
         context_path = cli_safety.safe_path(args.context, allowed, "context", must_exist=True, want_file=True) if args.context else tmp_path / "context.json"
+        observed_head = None
         if not args.skip_collect:
             if args.context:
                 pass
@@ -133,6 +134,8 @@ def main():
                 pr = cli_safety.safe_pr(args.pr, "pull request")
                 result = subprocess.run(collect_argv(repo, pr, workdir, context_path, now, workdir), capture_output=True, text=True)
                 require(result, "collect_pr_context.py")
+                collected_pr = json.loads(context_path.read_text(encoding="utf-8"))["pull_request"]
+                observed_head = collected_pr["head_sha"]
             else:
                 print("error: provide --context or --repo with --pr", file=sys.stderr)
                 return 2
@@ -166,7 +169,7 @@ def main():
             diagram_path = tmp_path / "diagram.json"
             diagram_path.write_text(json.dumps(diagram), encoding="utf-8")
         head = (risk.get("pr") or {}).get("head_sha")
-        current = args.current_head_sha or head
+        current = args.current_head_sha or observed_head
         if head:
             head = cli_safety.safe_sha(head, "head SHA")
         if current:

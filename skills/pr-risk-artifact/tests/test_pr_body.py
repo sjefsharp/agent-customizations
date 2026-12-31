@@ -183,6 +183,40 @@ class PrBodyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("does not match head", result.stderr + result.stdout)
 
+    def test_failed_rerun_replaces_passing_evidence(self):
+        sentinel = self.dir / "sentinel"
+        sentinel.touch()
+        criteria = [{
+            "id": "AC-01", "statement": "Sentinel exists",
+            "verification": {"type": "file_exists", "path": "sentinel"},
+        }]
+        criteria_path = self.dir / "sentinel-criteria.json"
+        criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
+        result = self.run_script("create", "--risk", str(RISK), "--criteria", str(criteria_path), "--out", str(self.body))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        check = ("test", str(self.body), "--run-checks", "--workdir", str(self.dir), "--now", NOW)
+        result = self.run_script(*check)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sentinel.unlink()
+        result = self.run_script(*check)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.manifest()["acceptance_criteria"][0]["status"], "failed")
+        self.assertIn("missing sentinel", self.manifest()["acceptance_criteria"][0]["evidence"])
+        self.assertEqual(self.run_script("test", str(self.body), "--strict").returncode, 1)
+
+    def test_empty_command_is_invalid_before_execution(self):
+        self.create()
+        body = self.body.read_text(encoding="utf-8")
+        manifest = self.manifest()
+        for verification in ({"type": "command"}, {"type": "command", "command": ""}, {"type": "command", "command": "  "}):
+            with self.subTest(verification=verification):
+                manifest["acceptance_criteria"][0]["verification"] = verification
+                self.body.write_text(pr_body.replace_manifest_block(body, manifest), encoding="utf-8")
+                result = self.run_script("test", str(self.body), "--run-checks", "--workdir", str(self.dir))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("nonempty verification command", result.stderr)
+                self.assertEqual(self.manifest()["acceptance_criteria"][0]["status"], "pending")
+
     def test_checklist_preserves_backslashes(self):
         criteria = json.loads(CRITERIA.read_text(encoding="utf-8"))
         criteria["criteria"][0]["statement"] = "AC-01 must match \\d+ requests"

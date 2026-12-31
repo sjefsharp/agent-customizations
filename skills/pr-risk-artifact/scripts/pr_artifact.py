@@ -66,10 +66,8 @@ def build_manifest(risk, criteria, diagram, now, head_sha, current_head_sha):
     pr = risk.get("pr") or {}
     metrics = risk["metrics"]
     bound = head_sha or pr.get("head_sha")
-    if current_head_sha and bound and current_head_sha != bound:
-        status = "stale"
-    elif bound:
-        status = "fresh"
+    if current_head_sha and bound:
+        status = "fresh" if current_head_sha == bound else "stale"
     else:
         status = "unknown"
     return {
@@ -562,7 +560,7 @@ def build_update(args):
     else:
         criteria = old.get("acceptance_criteria") or []
     now = args.now or now_utc()
-    head_sha = args.head_sha or old.get("pr", {}).get("head_sha") or (risk.get("pr") or {}).get("head_sha")
+    head_sha = args.head_sha or (risk.get("pr") or {}).get("head_sha")
     manifest = build_manifest(risk, criteria, diagram, now, head_sha, args.current_head_sha)
     template = Path(args.template).read_text(encoding="utf-8") if args.template else DEFAULT_TEMPLATE.read_text(encoding="utf-8")
     output = render_body(template, manifest, risk, diagram, criteria)
@@ -574,8 +572,7 @@ def build_update(args):
 def build_test(args):
     html = Path(args.body).read_text(encoding="utf-8")
     manifest = extract_manifest(html)
-    head_sha = args.head_sha or manifest["risk"]["freshness"].get("head_sha")
-    return test_artifact(html, manifest, head_sha=head_sha, require_fresh=args.require_fresh)
+    return test_artifact(html, manifest, head_sha=args.head_sha, require_fresh=args.require_fresh or bool(args.head_sha))
 
 
 def build_delete(args):

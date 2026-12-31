@@ -69,16 +69,18 @@ python3 scripts/pr_artifact.py delete pr-artifact.html --yes
 
 The artifact embeds a `pr-artifact/1` manifest, three gauges whose `data-value`
 attributes match the manifest, a diagram, factors, an acceptance summary, and a
-freshness banner. `test` exits `1` on gauge drift, an empty diagram, an external
-loaded resource, a missing managed id, or a stale/unknown freshness bound when
-`--require-fresh` is used. `--head-sha` compares the manifest head with a current
-SHA.
+freshness banner. Supply `--current-head-sha` to `create` or `update` to
+compare against the bound revision. The banner is unknown without that
+comparison. `test` exits `1` on structural drift, or on stale or unknown
+freshness when `--require-fresh` or `--head-sha` is supplied.
 
 ## rebuild_pr_report.py
 
 Orchestrates collection, risk scoring, body creation, artifact creation, and both
 tests. `--check-only` runs the pipeline in temporary files and writes nothing.
-Use `--current-head-sha` to test freshness against a new head.
+Live GitHub collection provides the current revision for freshness checks.
+With a saved context, pass `--current-head-sha` for the same check. The
+offline rebuild can validate structure and report unknown freshness.
 
 ```text
 python3 scripts/rebuild_pr_report.py --context pr-context.json --criteria criteria.json --diagram diagram.json --body pr-body.md --artifact pr-artifact.html --workdir .

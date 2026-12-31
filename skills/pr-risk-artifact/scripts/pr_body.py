@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from manifest_common import normalize_criteria, now_utc
+from manifest_common import normalize_criteria, now_utc, verification_command
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TEMPLATE = SKILL_ROOT / "assets" / "pr-body-template.md"
@@ -218,8 +218,9 @@ def run_verification(item, workdir, timeout=300):
     verification = item.get("verification") or {}
     kind = verification.get("type")
     if kind == "command":
+        command = verification_command(verification, item["id"])
         try:
-            result = subprocess.run(verification.get("command", ""), shell=True, cwd=str(workdir),
+            result = subprocess.run(command, shell=True, cwd=str(workdir),
                                     capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return "blocked", "timed out", None
@@ -455,11 +456,11 @@ def build_test(args):
         if problems:
             print("errors: " + "; ".join(problems), file=sys.stderr)
             return 1
+        write_body(args.out or args.body, updated)
         open_items = required_open(manifest)
         if open_items:
             print("open required criteria: " + ", ".join(item["id"] for item in open_items), file=sys.stderr)
             return 1
-        write_body(args.out or args.body, updated)
         print("all required criteria satisfied")
         return 0
     if args.repair:

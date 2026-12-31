@@ -8,6 +8,13 @@ def now_utc():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def verification_command(verification, criterion_id):
+    command = verification.get("command")
+    if not isinstance(command, str) or not command.strip():
+        raise ValueError(f"criterion {criterion_id} needs a nonempty verification command")
+    return command
+
+
 def normalize_criteria(data, require_verification=True):
     if isinstance(data, dict):
         items = data.get("criteria")
@@ -34,6 +41,8 @@ def normalize_criteria(data, require_verification=True):
                 raise ValueError(f"criterion {criterion_id} needs a verification type")
         else:
             verification = verification or {"type": "manual", "note": "manual evidence required"}
+        if isinstance(verification, dict) and verification.get("type") == "command":
+            verification_command(verification, criterion_id)
         seen.add(criterion_id)
         normalized.append({
             "id": criterion_id,
