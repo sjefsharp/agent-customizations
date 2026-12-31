@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ def run_collect(repo, pr, git_dir, out, now, workdir):
     git_dir = cli_safety.safe_path(git_dir, allowed, "git directory", must_exist=True, want_dir=True)
     out = cli_safety.safe_path(out, allowed, "context output", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "collect_pr_context.py"), "--repo", repo, "--pr", str(pr), "--git-dir", str(git_dir), "--out", str(out), "--now", now], capture_output=True, text=True, cwd=workdir)
+    return subprocess.run([sys.executable, str(SCRIPTS / "collect_pr_context.py"), "--repo", repo, "--pr", str(pr), "--git-dir", str(git_dir), "--out", str(out), "--now", now], capture_output=True, text=True)
 
 
 def run_risk(context_path, risk_path, now, workdir):
@@ -27,7 +28,7 @@ def run_risk(context_path, risk_path, now, workdir):
     context = cli_safety.safe_path(context_path, allowed, "context", must_exist=True, want_file=True)
     out = cli_safety.safe_path(risk_path, allowed, "risk output", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "risk_model.py"), "--context", str(context), "--out", str(out), "--now", now], capture_output=True, text=True, cwd=workdir)
+    return subprocess.run([sys.executable, str(SCRIPTS / "risk_model.py"), "--context", str(context), "--out", str(out), "--now", now], capture_output=True, text=True)
 
 
 def run_body_create(risk_path, criteria_path, body_out, now, artifact_name, workdir):
@@ -38,13 +39,13 @@ def run_body_create(risk_path, criteria_path, body_out, now, artifact_name, work
     artifact = cli_safety.safe_path(artifact_name, allowed, "artifact", must_exist=False)
     body.parent.mkdir(parents=True, exist_ok=True)
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "pr_body.py"), "create", "--risk", str(risk), "--criteria", str(criteria), "--out", str(body), "--now", now, "--artifact", str(artifact)], capture_output=True, text=True, cwd=workdir)
+    return subprocess.run([sys.executable, str(SCRIPTS / "pr_body.py"), "create", "--risk", str(risk), "--criteria", str(criteria), "--out", str(body), "--now", now, "--artifact", str(artifact)], capture_output=True, text=True)
 
 
 def run_body_test(body_out, workdir, now):
     allowed = cli_safety.allowed_roots(SKILL_ROOT, workdir)
     body = cli_safety.safe_path(body_out, allowed, "body", must_exist=True, want_file=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "pr_body.py"), "test", str(body), "--run-checks", "--workdir", str(workdir), "--now", now], capture_output=True, text=True, cwd=workdir)
+    return subprocess.run([sys.executable, str(SCRIPTS / "pr_body.py"), "test", str(body), "--run-checks", "--workdir", str(workdir), "--now", now], capture_output=True, text=True)
 
 
 def run_artifact_create(risk_path, diagram_path, artifact_out, now, criteria_path, head, current, workdir):
@@ -59,7 +60,7 @@ def run_artifact_create(risk_path, diagram_path, artifact_out, now, criteria_pat
         args.extend(["--head-sha", head])
     if current:
         args.extend(["--current-head-sha", current])
-    return subprocess.run(args, capture_output=True, text=True, cwd=workdir)
+    return subprocess.run(args, capture_output=True, text=True)
 
 
 def run_artifact_test(artifact_out, current, workdir):
@@ -68,7 +69,7 @@ def run_artifact_test(artifact_out, current, workdir):
     args = [sys.executable, str(SCRIPTS / "pr_artifact.py"), "test", str(artifact), "--require-fresh"]
     if current:
         args.extend(["--head-sha", current])
-    return subprocess.run(args, capture_output=True, text=True, cwd=workdir)
+    return subprocess.run(args, capture_output=True, text=True)
 
 
 def require(result, label):
@@ -110,6 +111,7 @@ def main():
     except OSError as exc:
         print(f"error: work directory: {exc}", file=sys.stderr)
         return 2
+    os.chdir(workdir)
     allowed = cli_safety.allowed_roots(skill_root, workdir)
     now = cli_safety.safe_now(args.now, "timestamp") if args.now else now_utc()
     with tempfile.TemporaryDirectory(prefix="pr-risk-rebuild-", dir=workdir) as tmp:

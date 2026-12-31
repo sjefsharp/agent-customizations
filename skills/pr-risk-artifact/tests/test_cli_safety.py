@@ -40,12 +40,12 @@ class CliSafetyTests(unittest.TestCase):
     def test_safe_path_rejects_symlink_escape(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            outside = Path(tmp).parent / "outside"
-            outside.mkdir()
-            link = root / "link"
-            link.symlink_to(outside, target_is_directory=True)
-            with self.assertRaises(cli_safety.CliError):
-                cli_safety.safe_path(link / "secret.json", (root,), "file")
+            with tempfile.TemporaryDirectory() as outside_tmp:
+                outside = Path(outside_tmp)
+                link = root / "link"
+                link.symlink_to(outside, target_is_directory=True)
+                with self.assertRaises(cli_safety.CliError):
+                    cli_safety.safe_path(link / "secret.json", (root,), "file")
 
     def test_safe_ref_rejects_option_injection(self):
         with self.assertRaises(cli_safety.CliError):
