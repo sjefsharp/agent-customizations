@@ -2,9 +2,9 @@
 name: skill-quality-assurance
 description: "Audit and validate a skill package's SKILL.md structure and scripts: frontmatter/name, line/token limits, table of contents, package-relative references, script naming, documented commands, evaluation coverage when supplied, and deterministic exit codes. Use when drafting, reviewing, refining, or promoting a skill and you need a repeatable structural verdict."
 license: MIT
-compatibility: Requires Python 3.10+ and PyYAML.
+compatibility: Requires Python 3.11+ with PyYAML and skills-ref.
 metadata:
-  version: "1.2.1"
+  version: "1.2.2"
 ---
 
 # Skill Quality Assurance
@@ -56,12 +56,12 @@ Do not activate this skill when:
 - Scripts are run, not loaded; references are read on demand. State each reference's load trigger in the "Load when" table in section 12 so progressive disclosure is explicit.
 - Use forward slashes and package-relative paths. Verify file access from a clean copy or archive of the skill's real directory, not only from the working tree.
 - Authority order: Agent Skills specification (portable conformance), official vendor best practices (agentskills.io, Claude Code, GitHub Docs, Microsoft Learn), explicitly approved user policy, reproducible experiments, and session/repository conventions (context only).
-- The portable contract is SKILL.md, the checker, and the references this SKILL.md names. Promotion, hook, and repository-tooling files are not part of that contract; do not invoke them from SKILL.md or count them as skill content.
+- The portable contract is SKILL.md, the checker, its [dependency requirements](requirements.txt), and the references this SKILL.md names. Promotion, hook, and repository-tooling files are not part of that contract; do not invoke them from SKILL.md or count them as skill content.
 - Existing hook registrations and any skill-local hook adapter are out of scope for a structural cleanup; defer hook behavior to its owner unless the task explicitly asks for it.
 
 ## 4. What it checks
 
-1. **Frontmatter and name** — valid YAML, unique keys, name matches the parent directory, lowercase kebab 1–64, description non-empty and ≤1,024 characters, no recognizable XML tags (including simple attribute-bearing tags; see the heuristic limitation) or reserved names, non-vague name, and a use-when trigger.
+1. **Frontmatter and name** — required Agent Skills reference validation with `skills-ref`, valid YAML, unique keys, name matches the parent directory, lowercase kebab 1–64, description non-empty and ≤1,024 characters, no recognizable XML tags (including simple attribute-bearing tags; see the heuristic limitation) or reserved names, non-vague name, and a use-when trigger.
 2. **Line/token limits** — SKILL.md ≤500 physical lines and ≤5,000 estimated tokens (estimate labeled).
 3. **Table of contents** — if SKILL.md or references/**.md >100 lines, a TOC heading (Table of Contents or Contents, optional colon) within the first 100 lines; link-style or plain-text entries resolve; every H2 appears, with duplicate headings listed distinctly.
 4. **References and commands** — every Markdown link, inline-code file reference, and documented interpreter command path is package-relative, exists, has no `..` escape, is not absolute/home, and is not a Windows path; symlink escapes are BLOCKERs. URLs, mailto:, and #anchors are ignored.
@@ -158,14 +158,14 @@ python3 scripts/validate_skill_md.py --skill <dir> [--format json|text] [--self-
 
 Run it from the skill directory; the checker's limits are inline defaults or CLI flags, so the package works when copied without the repository. Exit codes: 0 pass; 1 BLOCKER(s), or MAJOR/MINOR under the selected `--fail-on` policy; 2 incomplete/error (missing skill, unreadable file, invalid `--evals`, internal failure, mandatory check not run); 3 no blockers but the selected policy has MAJOR/MINOR/ADVISORY findings needing disposition. Default `--fail-on any` preserves the old behavior: blocker 1, strict-major 1, other failures 3. `--strict-major` remains an alias for `--fail-on major`; `--skip-scripts` makes S06/S07 not_applicable; `--evals` makes S09 applicable; `--include-root` adds a non-portable absolute path for debugging.
 
-The checker is deterministic, uses Python plus PyYAML (documented dependency; exit 2 if unavailable), never executes skill code, and does not write bytecode into a package. It scans links, inline code, and documented interpreter command paths in fenced blocks; symlink escapes are BLOCKERs. The default JSON omits absolute paths (`root_name` only), uses relative locations, includes `advisories`, and is byte-identical across copies. `--self-test` runs 28 boundary cases (100/101 lines, 499/500/501, duplicate keys, name mismatch, XML/reserved/vague/trigger, broken/escaped/absolute/Windows references, fenced commands, duplicate H2, plain TOCs, nested/unlinked references, generic scripts/functions, evals, and skip-scripts); a failing case fails S05. Token figures are estimates. Use a clean archive/copy for publication and record the scope table per skill.
+The checker is deterministic, uses the dependencies listed in `requirements.txt`, never executes skill code, and does not write bytecode into a package. It scans links, inline code, and documented interpreter command paths in fenced blocks; symlink escapes are BLOCKERs. The default JSON omits absolute paths (`root_name` only), uses relative locations, includes `advisories`, and is byte-identical across copies. `--self-test` runs 28 boundary cases (100/101 lines, 499/500/501, duplicate keys, name mismatch, XML/reserved/vague/trigger, broken/escaped/absolute/Windows references, fenced commands, duplicate H2, plain TOCs, nested/unlinked references, generic scripts/functions, evals, and skip-scripts); a failing case fails S05. Token figures are estimates. Use a clean archive/copy for publication and record the scope table per skill.
 
-Runtime and execution intent: run the checker, don't read it as a substitute; document "Run this" for commands and "See this" for references so execution intent is clear. Dependencies are Python 3.10+ and PyYAML; CI pins PyYAML==6.0.3, and the checker exits 2 with JSON when PyYAML is unavailable. Use package-relative forward-slash paths and verify access from a clean archive. For bulk changes, use plan-validate-execute: minimal plan/fixture, run, validate, clean-room/determinism, then commit/promote only when every gate passes.
+Runtime and execution intent: run the checker, don't read it as a substitute; document "Run this" for commands and "See this" for references so execution intent is clear. Install the dependencies from `requirements.txt` in the same Python environment that runs the checker. Use package-relative forward-slash paths and verify access from a clean archive. For bulk changes, use plan-validate-execute: minimal plan/fixture, run, validate, clean-room/determinism, then commit/promote only when every gate passes.
 
 ## 9. Gotchas
 
 - A dirty worktree or untracked reference can make a PASS non-publication-ready; run from `git archive` or a clean commit with the skill's real directory name.
-- Missing PyYAML exits 2 with JSON; that is an input/dependency error, not a skill defect.
+- An unavailable validator dependency exits 2 with a JSON diagnostic and installation guidance.
 - S04 aggregates per file: a BLOCKER suppresses that file's unresolved MAJORs; clear blockers and re-run before declaring clean.
 - The checker scans documented command paths in fenced blocks, not every path-like token in every fenced block; run documented commands from a clean copy separately.
 - The XML check is a bounded heuristic: it detects simple tags and tags with simple `=` attributes, but does not parse XML and may miss boolean attributes or quoted values containing spaces.

@@ -24,9 +24,11 @@ ubiquitous-language/
     config/vocabularies/project/
       accept.txt                # generated preferred terms/aliases (not ambiguous terms)
       reject.txt                # generated deprecated terms
-  test/
+  hooks/
+    ddd_policy.py               # optional Hermes pre_verify shell adapter
+  tests/
     fixtures/...
-    test_validators.py
+    run-tests.py
 ```
 
 Project usage:

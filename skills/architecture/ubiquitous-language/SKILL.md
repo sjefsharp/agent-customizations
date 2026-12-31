@@ -1,14 +1,13 @@
 ---
 name: ubiquitous-language
 description: "Domain vocabulary, definitions, naming, and deterministic validation."
-version: 0.1.0
-author: Architect profile (sjefsharp/skills)
 license: MIT
-platforms: [linux]
+compatibility: Verified on Linux.
 metadata:
-  hermes:
-    tags: [ubiquitous-language, terminology, glossary, naming, ddd, validation, cue, vale]
-    related_skills: [domain-driven-design, architecture-elicitation, archimate]
+  version: "0.1.0"
+  author: "Architect profile (sjefsharp/skills)"
+  tags: "ubiquitous-language, terminology, glossary, naming, ddd, validation, cue, vale"
+  related-skills: "domain-driven-design, architecture-elicitation, archimate"
 ---
 
 # Ubiquitous Language

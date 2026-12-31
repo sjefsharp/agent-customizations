@@ -205,8 +205,8 @@ def parse_error_case() -> dict:
 
 
 DDD_SCRIPTS = SKILL.parent / "domain-driven-design" / "scripts"
-CONTEXT_MAP_VALID = SKILL.parent / "domain-driven-design" / "test" / "fixtures" / "context-map-valid.yaml"
-CONTEXT_MAP_INVALID = SKILL.parent / "domain-driven-design" / "test" / "fixtures" / "context-map-invalid.yaml"
+CONTEXT_MAP_VALID = SKILL.parent / "domain-driven-design" / "tests" / "fixtures" / "context-map-valid.yaml"
+CONTEXT_MAP_INVALID = SKILL.parent / "domain-driven-design" / "tests" / "fixtures" / "context-map-invalid.yaml"
 
 
 def context_map_case(name: str, path: Path, expected_codes: set[str], expect_pass: bool) -> dict:
@@ -232,7 +232,7 @@ def context_map_case(name: str, path: Path, expected_codes: set[str], expect_pas
 HOOK = SKILL / "hooks" / "ddd_policy.py"
 
 
-def hook_case(name: str, vocab_doc: dict | None, source_name: str | None, expected_action: str, skill_root: str | None = None, missing_skill_root: bool = False, malformed: bool = False) -> dict:
+def hook_case(name: str, vocab_doc: dict | None, source_name: str | None, expected_action: str, skill_root: str | None = None, missing_skill_root: bool = False, malformed: bool = False, attempt: int = 0) -> dict:
     with tempfile.TemporaryDirectory(prefix="hook-") as tmp:
         tmp_path = Path(tmp)
         project = tmp_path / "proj"
@@ -245,9 +245,10 @@ def hook_case(name: str, vocab_doc: dict | None, source_name: str | None, expect
             source_path.write_text((FIXTURES / "naming" / source_name).read_text(encoding="utf-8"), encoding="utf-8")
         payload = {
             "hook_event_name": "pre_verify",
+            "cwd": str(project),
             "extra": {
                 "coding": True,
-                "cwd": str(project),
+                "attempt": attempt,
                 "changed_paths": [str(source_path) if source_path else str(project / "vocabulary.yaml")],
             },
         }
@@ -331,7 +332,7 @@ def strict_degraded_case() -> dict:
 
 
 def _hook_payload(project: Path, changed: list[str]) -> dict:
-    return {"hook_event_name": "pre_verify", "extra": {"coding": True, "cwd": str(project), "changed_paths": changed}}
+    return {"hook_event_name": "pre_verify", "cwd": str(project), "extra": {"coding": True, "attempt": 0, "changed_paths": changed}}
 
 
 def hook_relative_case(relative: bool, expected: str, source: str = "bad.py") -> dict:
@@ -388,11 +389,11 @@ def hook_crash_case(mode: str) -> dict:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             directive = {}
-        passed = directive.get("action") == "block" and "Naming validation could not execute" in directive.get("message", "")
+        passed = directive.get("action") == "continue" and "Naming validation could not execute" in directive.get("message", "")
         return {
-            "name": f"hook blocks on naming validator {mode}",
+            "name": f"hook requests correction after naming validator {mode}",
             "kind": "hook",
-            "expected": "block",
+            "expected": "continue",
             "actual": f"action={directive.get('action')}",
             "status": "PASS" if passed else "FAIL",
             "exit_code": result.returncode,
@@ -414,11 +415,11 @@ def hook_exceptions_case() -> dict:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             directive = {}
-        passed = directive.get("action") == "continue"
+        passed = directive.get("action") == "allow"
         return {
             "name": "hook honors project naming exceptions",
             "kind": "hook",
-            "expected": "continue",
+            "expected": "allow",
             "actual": f"action={directive.get('action')}",
             "status": "PASS" if passed else "FAIL",
             "exit_code": result.returncode,
@@ -594,11 +595,11 @@ def hook_outside_root_case() -> dict:
             directive = json.loads(result.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             directive = {}
-        passed = directive.get("action") == "block"
+        passed = directive.get("action") == "continue"
         return {
-            "name": "hook blocks on changed paths outside project root",
+            "name": "hook requests correction for changed paths outside project root",
             "kind": "hook",
-            "expected": "block",
+            "expected": "continue",
             "actual": f"action={directive.get('action')}",
             "status": "PASS" if passed else "FAIL",
             "exit_code": result.returncode,
@@ -666,19 +667,20 @@ def main() -> int:
 
     bad_vocab = load_vocab(VALID_VOCAB)
     bad_vocab["concepts"][1]["id"] = bad_vocab["concepts"][0]["id"]
-    cases.append(hook_case("hook allows clean valid vocabulary and source", load_vocab(VALID_VOCAB), "good.py", "continue"))
-    cases.append(hook_case("hook blocks invalid vocabulary", bad_vocab, "good.py", "block"))
-    cases.append(hook_case("hook blocks naming findings", load_vocab(VALID_VOCAB), "bad.py", "block"))
+    cases.append(hook_case("hook allows clean valid vocabulary and source", load_vocab(VALID_VOCAB), "good.py", "allow"))
+    cases.append(hook_case("hook requests correction for invalid vocabulary", bad_vocab, "good.py", "continue"))
+    cases.append(hook_case("hook requests correction for naming findings", load_vocab(VALID_VOCAB), "bad.py", "continue"))
     cases.append(hook_case("hook allows non-DDD project", None, None, "allow"))
-    cases.append(hook_case("hook fails closed when validators are missing", load_vocab(VALID_VOCAB), "good.py", "block", missing_skill_root=True))
-    cases.append(hook_case("hook blocks on malformed payload", load_vocab(VALID_VOCAB), "good.py", "block", malformed=True))
+    cases.append(hook_case("hook avoids repeated verification nudges", bad_vocab, "good.py", "allow", attempt=1))
+    cases.append(hook_case("hook fails closed when validators are missing", load_vocab(VALID_VOCAB), "good.py", "continue", missing_skill_root=True))
+    cases.append(hook_case("hook requests correction on malformed payload", load_vocab(VALID_VOCAB), "good.py", "continue", malformed=True))
 
     cases.append(valid_variant_case(lambda d: d["concepts"][0].__setitem__("related", ["Claim (Claims)"]), "related target with (Context) resolves"))
     cases.append(validator_case("context map term not in context", mutate(lambda d: d["concepts"][0].__setitem__("context_map", [{"term": "Ghost", "context": "Claims", "note": "x"}])), "UNRESOLVED_MAPPING"))
     cases.append(strict_degraded_case())
-    cases.append(hook_relative_case(True, "block", "bad.py"))
-    cases.append(hook_relative_case(False, "block", "bad.py"))
-    cases.append(hook_relative_case(True, "continue", "good.py"))
+    cases.append(hook_relative_case(True, "continue", "bad.py"))
+    cases.append(hook_relative_case(False, "continue", "bad.py"))
+    cases.append(hook_relative_case(True, "allow", "good.py"))
     cases.append(hook_crash_case("crash"))
     cases.append(hook_crash_case("malformed"))
     cases.append(hook_exceptions_case())

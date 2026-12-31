@@ -1,13 +1,12 @@
 ---
 name: archi
 description: "Archi CLI + jArchi: invocation, bootstrap, verification."
-version: 1.2.1
-author: Hermes Agent (architect profile)
 license: MIT
-platforms: [linux]
+compatibility: Requires Linux with Archi and jArchi for the documented CLI workflows.
 metadata:
-  hermes:
-    tags: [archi, archimate, cli, command-line, verification]
+  version: "1.2.1"
+  author: "Hermes Agent (architect profile)"
+  tags: "archi, archimate, cli, command-line, verification"
 ---
 
 # Archi Native CLI — Skill
@@ -34,7 +33,7 @@ metadata:
 - [9e. Effective configuration and migration readiness](#9e-effective-configuration-and-migration-readiness)
 - [Shell-script gates (before executing any script)](#shell-script-gates-before-executing-any-script)
 - [10. Authoritative sources](#10-authoritative-sources)
-- [11. SKILL.md frontmatter conformance — open spec vs Hermes extensions](#11-skillmd-frontmatter-conformance--open-spec-vs-hermes-extensions)
+- [11. Skill package compatibility](#11-skill-package-compatibility)
 
 ## When to Use
 
@@ -395,21 +394,6 @@ Additional skill-local references:
 | `scripts/install-jarchi.sh` | Idempotent build-from-pinned-source + install of jArchi to `~/.archi/dropins` (the verified `build-jarchi.sh` procedure + NLS/classpath fixes + CommonJS root) |
 | `scripts/bootstrap.sh` | Single deterministic post-approval entry point: orchestrate detection → approved installs (build once, no rebuild between runs) → verification; idempotent, fail-fast, exit-0-on-error via output/artifact/persistence checks |
 
-## 11. SKILL.md frontmatter conformance — open spec vs Hermes extensions
+## 11. Skill package compatibility
 
-The open Agent Skills specification (https://agentskills.io/specification) requires only **two** frontmatter fields: `name` and `description` (`license`, `metadata`, `compatibility`, `allowed-tools` are optional). The `name` field must also match the parent directory and pass lowercase-alphanumeric-hyphen rules; `description` 1–1024 chars.
-
-This skill additionally carries fields the open spec does **not** define — Hermes-specific authoring extensions required by Hermes' own tooling (`agent/skill_utils.py` loader, `skill_matches_platform`, `tests/skills/test_authoring_standards.py`):
-
-| Field | Generic open spec | Native Hermes authoring requirement | Notes |
-|---|---|---|---|
-| `name` | Required | Required | Open spec; matches directory `archi`; lowercase/hyphen rules |
-| `description` | Required | Required | Open spec; 56 chars, ends with `.`, no marketing words |
-| `license` | Optional | Required (authoring test) | Generic optional field; value MIT |
-| `version` | Not defined (appears only as optional `metadata.version` in spec examples) | Required (authoring test) | Hermes extension — kept top-level per `hermes-agent` convention |
-| `author` | Not defined (spec example uses `metadata.author`) | Required (authoring test) | Hermes extension |
-| `platforms` | Not defined (spec uses `compatibility`) | Required (authoring test) | Hermes extension; loader reads top-level `platforms` via `skill_matches_platform` |
-| `metadata.hermes.tags` | `metadata` is an optional arbitrary key→string map (generic-optional) | Required (authoring test: `metadata.hermes.tags` or top-level `tags`) | Hermes convention inside generic `metadata` |
-| `metadata.hermes.related_skills` | Not defined | Optional (dangling-link check if present) | Hermes extension |
-
-**Distinction:** the open-spec fields present are `name`, `description`, and optional `license`. Everything else (`version`, `author`, `platforms`, `metadata.hermes.tags`, `metadata.hermes.related_skills`) is a **Hermes-specific extension**, not part of the open Agent Skills specification. The skill satisfies both the open spec (name + description) and Hermes' stricter native authoring requirements, with the Hermes-only fields deliberately distinguished rather than presented as open-standard mandates.
+This package uses [Agent Skills frontmatter](https://agentskills.io/specification). The compatibility field identifies the Linux runtime used by the CLI workflows. Confirm the prerequisites in [the installation reference](references/installation.md) before running them.

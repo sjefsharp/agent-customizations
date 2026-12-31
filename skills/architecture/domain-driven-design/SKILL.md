@@ -1,14 +1,13 @@
 ---
 name: domain-driven-design
 description: "Strategic and tactical DDD: domains, contexts, models, evolution."
-version: 0.1.0
-author: Architect profile (sjefsharp/skills)
 license: MIT
-platforms: [linux]
+compatibility: Verified on Linux.
 metadata:
-  hermes:
-    tags: [ddd, domain-modeling, bounded-contexts, ubiquitous-language, architecture, strategic-design, tactical-design]
-    related_skills: [ubiquitous-language, architecture-elicitation, archimate, archi]
+  version: "0.1.0"
+  author: "Architect profile (sjefsharp/skills)"
+  tags: "ddd, domain-modeling, bounded-contexts, ubiquitous-language, architecture, strategic-design, tactical-design"
+  related-skills: "ubiquitous-language, architecture-elicitation, archimate, archi"
 ---
 
 # Domain-Driven Design

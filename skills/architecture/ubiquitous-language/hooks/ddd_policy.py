@@ -74,24 +74,19 @@ def summarize_report(report: dict[str, Any], limit: int = 12) -> str:
 def main() -> None:
     data = payload_input()
     if data is None:
-        emit({"action": "block", "message": "DDD/UL hook could not read its payload; validation could not execute."})
+        emit({"action": "continue", "message": "DDD/UL hook could not read its payload; validation could not execute."})
         return
-    event = data.get("hook_event_name") or data.get("event")
-    if event not in {None, "pre_verify", "pre-tool-use", "pre_tool_use"}:
-        emit({"action": "allow"})
-        return
-
     extra = data.get("extra") or {}
-    if not extra.get("coding") and event not in {None, "pre_verify"}:
+    if data.get("hook_event_name") != "pre_verify" or not extra.get("coding") or extra.get("attempt"):
         emit({"action": "allow"})
         return
 
     scope = Path(os.environ.get("DDD_UL_PROJECT_ROOT", os.getcwd())).resolve()
-    cwd_value = extra.get("cwd") or data.get("cwd") or scope
+    cwd_value = data.get("cwd") or scope
     try:
         cwd = (scope / cwd_value).resolve()
     except (OSError, TypeError, ValueError):
-        emit({"action": "block", "message": "Vocabulary validation received an invalid working directory."})
+        emit({"action": "continue", "message": "Vocabulary validation received an invalid working directory."})
         return
     if not cwd.is_relative_to(scope):
         emit({"action": "allow"})
@@ -108,7 +103,7 @@ def main() -> None:
             if not candidate.is_relative_to(root):
                 raise ValueError("outside project")
         except (OSError, TypeError, ValueError):
-            emit({"action": "block", "message": "Changed paths must stay inside the vocabulary project."})
+            emit({"action": "continue", "message": "Changed paths must stay inside the vocabulary project."})
             return
         if candidate.suffix.lower() in SOURCE_SUFFIXES and candidate.is_file():
             paths.add(candidate)
@@ -161,10 +156,10 @@ def main() -> None:
                     diagnostics.append("Naming findings:\n" + "\n".join(lines))
 
     if blocked:
-        emit({"action": "block", "message": "DDD/UL validation blocked the change.\n" + "\n".join(diagnostics)[:6000] + "\n\nCorrect the violations (or record a justified exception) and re-run the validators."})
+        emit({"action": "continue", "message": "DDD/UL verification found issues.\n" + "\n".join(diagnostics)[:6000] + "\n\nCorrect the violations (or record a justified exception) and re-run the validators."})
         return
 
-    emit({"action": "continue", "message": "DDD/UL validation passed for changed artifact(s)."})
+    emit({"action": "allow"})
 
 
 if __name__ == "__main__":

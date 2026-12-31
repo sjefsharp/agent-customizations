@@ -278,7 +278,7 @@ def validate_manifest(manifest):
 
 
 def load_fixture(name):
-    return json.loads(read(os.path.join(SKILL_ROOT, "test", "fixtures", name)))
+    return json.loads(read(os.path.join(SKILL_ROOT, "tests", "fixtures", name)))
 
 
 manifest_valid = load_fixture("model-manifest-valid.json")

@@ -82,6 +82,16 @@ def has_rule_severity(report, rule, severity):
 
 
 class S01Tests(unittest.TestCase):
+    def test_reference_validator_rejects_nonstandard_frontmatter(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = base_skill().replace("license: MIT", "license: MIT\nversion: 1.0.0")
+            root = write_skill(Path(folder) / "fixture-skill", manifest)
+            result = run_validator(root, "--format", "json")
+            finding = rule_status(parse_report(result), "S01")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(finding["severity"], "BLOCKER")
+            self.assertIn("skills-ref: Unexpected fields in frontmatter: version", finding["evidence"])
+
     def test_xml_tag_in_description_is_blocker(self):
         with tempfile.TemporaryDirectory() as folder:
             root = write_skill(Path(folder) / "fixture-skill", "---\nname: fixture-skill\ndescription: Use when <extract> text.\n---\n\nBody.\n")

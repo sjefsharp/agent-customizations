@@ -8,7 +8,15 @@ Standalone structural checker for skill packages. It reads `SKILL.md` and `refer
 python3 scripts/validate_skill_md.py --skill <dir> [--format json|text] [--self-test] [--strict-major] [--fail-on any|blocker|major|minor|advisory|none] [--skip-scripts] [--evals <path>] [--include-root]
 ```
 
-Run from the skill directory or pass an absolute/relative skill path. The package works when copied without the repository. Requirements: Python 3.10+ and PyYAML. Missing PyYAML exits 2 with a JSON input error.
+Run from the skill directory or pass an absolute/relative skill path. The package works when copied without the repository. S01 runs the pinned Agent Skills reference validator alongside the local frontmatter rules.
+
+From the skill directory, install the dependencies into the Python 3.11+ environment that will run the checker:
+
+```sh
+python3 -m pip install -r requirements.txt
+```
+
+Install once to validate locally without network access. The checker returns JSON and exits 2 if a required dependency is unavailable.
 
 ## Exit codes and policy
 
