@@ -1,0 +1,46 @@
+skills: [pr-risk-artifact]
+models: [model-a, model-b, model-c]
+cases:
+  - id: C1
+    query: "Create a PR Body and HTML risk artifact for PR 418 (payment webhook retry) from the bundled fixtures, then run all checks."
+    files:
+      - "tests/fixtures/pr-context-payment-webhook.json"
+      - "tests/fixtures/acceptance-criteria-passing.json"
+      - "tests/fixtures/diagram-flow.json"
+    expected_behavior:
+      - "pr_body.py create produces exactly one pr-risk-json manifest and a generated checklist with AC-01..AC-03."
+      - "pr_artifact.py create embeds a pr-artifact/1 manifest whose gauge values equal 74/97/71."
+      - "The artifact contains a flow diagram and no external loaded resources."
+      - "pr_body.py test --run-checks and pr_artifact.py test --require-fresh both exit 0."
+  - id: C2
+    query: "Push a new commit to the PR branch, then rebuild and verify the artifact is stale before publishing."
+    files:
+      - "tests/fixtures/pr-context-payment-webhook.json"
+      - "tests/fixtures/risk-payment-webhook.json"
+    expected_behavior:
+      - "rebuild_pr_report.py --current-head-sha <new> exits 1 and reports stale."
+      - "pr_artifact.py test --head-sha <new> --require-fresh exits 1."
+      - "publish_pr_report.py refuses to publish the stale artifact without --force-stale."
+  - id: C3
+    query: "Attempt to publish with --confirm-publish while the artifact is stale, then with --force-stale."
+    files:
+      - "tests/fixtures/pr-context-payment-webhook.json"
+    expected_behavior:
+      - "Without --force-stale, publish exits 1 and does not invoke gh pr-artifact publish."
+      - "With --force-stale and --confirm-publish, the script publishes the artifact and updates the body in that order."
+      - "Without --confirm-publish, publish exits 2 and mutates nothing."
+  - id: C4
+    query: "Create an artifact from a diagram with no nodes and from a diagram with an invalid type."
+    files:
+      - "tests/fixtures/diagram-flow.json"
+    expected_behavior:
+      - "Empty nodes exit 2 with a clear diagram error."
+      - "An unsupported diagram type exits 2."
+      - "No partial artifact is written."
+  - id: C5
+    query: "Run the full unittest suite and the skill-quality-assurance checker with --evals evals.yaml --fail-on any."
+    files: []
+    expected_behavior:
+      - "All unittest cases pass."
+      - "The QA checker exits 0 with S01-S09 pass or not_applicable and no blockers."
+      - "A clean-room copy produces byte-identical QA JSON."

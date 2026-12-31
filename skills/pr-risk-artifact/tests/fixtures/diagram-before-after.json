@@ -1,0 +1,13 @@
+{
+  "type": "before-after",
+  "title": "Idempotency store before/after",
+  "nodes": [
+    {"id": "store", "label": "Idempotency store", "change": "modified", "phase": "before"},
+    {"id": "store", "label": "Idempotency store", "change": "modified", "phase": "after"},
+    {"id": "queue", "label": "Webhook queue", "change": "added", "phase": "after"}
+  ],
+  "edges": [
+    {"from": "store", "to": "store", "label": "read/write", "phase": "before"},
+    {"from": "queue", "to": "store", "label": "claim and dedupe", "phase": "after"}
+  ]
+}

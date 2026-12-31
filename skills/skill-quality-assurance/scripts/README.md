@@ -27,7 +27,7 @@ Install once to validate locally without network access. The checker returns JSO
 
 `--fail-on any` (default) maps blocker 1, strict-major 1, and other failures 3. `--strict-major` is an alias for `--fail-on major`. `--fail-on none` returns 0 even with findings; use it for informational runs. `--skip-scripts` makes S06/S07 not_applicable. `--evals <path>` makes S09 applicable; the eval file must resolve inside the skill root, otherwise the CLI exits 2 as an input error. `--include-root` adds a non-portable absolute `root` for debugging; omit it for portable output.
 
-The project's evaluation suite is `evals.yaml` (8 cases; models `haiku`, `sonnet`, `opus`) with grading guidance in `evals/rubric.md`. Run `--evals evals.yaml` to exercise S09 metadata; S09 is not_applicable without `--evals`, never PASS. The suite is not a default structural gate for every skill.
+The project's evaluation suite is `evals.yaml` (8 cases; three provider-neutral models `model-a`, `model-b`, `model-c`) with grading guidance in `evals/rubric.md`. S09 rejects vendor-specific model tiers such as `claude`/`haiku`/`sonnet`/`opus`; run `--evals evals.yaml` to exercise the metadata rule; S09 is not_applicable without `--evals`, never PASS. The suite is not a default structural gate for every skill.
 
 ## JSON contract
 
