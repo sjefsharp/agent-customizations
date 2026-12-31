@@ -113,7 +113,15 @@ def main():
         return 2
     os.chdir(workdir)
     allowed = cli_safety.allowed_roots(skill_root, workdir)
-    now = cli_safety.safe_now(args.now, "timestamp") if args.now else now_utc()
+    if args.now:
+        try:
+            parsed_now = datetime.fromisoformat(args.now.replace("Z", "+00:00"))
+        except ValueError:
+            print("error: --now must be an ISO-8601 timestamp", file=sys.stderr)
+            return 2
+        now = parsed_now.isoformat().replace("+00:00", "Z")
+    else:
+        now = now_utc()
     with tempfile.TemporaryDirectory(prefix="pr-risk-rebuild-", dir=workdir) as tmp:
         tmp_path = Path(tmp)
         context_path = cli_safety.safe_path(args.context, allowed, "context", must_exist=True, want_file=True) if args.context else tmp_path / "context.json"
