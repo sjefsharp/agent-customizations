@@ -41,10 +41,12 @@ specific project when the hook process starts elsewhere.
    python3 scripts/validate-naming.py src/ --config naming-exceptions.yaml
    ```
 
-6. Run the deterministic evaluation:
+6. Run the deterministic evaluation from the skill root in this repository.
+   The two context-map cases are a repository extension and use fixtures from
+   the sibling Domain-Driven Design package.
 
    ```sh
-   python3 test/run-tests.py
+   python3 tests/run-tests.py
    ```
 
 ## Files
@@ -56,9 +58,12 @@ specific project when the hook process starts elsewhere.
   `vocabulary.json`, Vale accept/reject lists, and ambiguous rules.
 - `scripts/validate-naming.py` — scoped naming detection (Python AST plus
   conservative lexical scans with explicit limitations).
-- `hooks/ddd_policy.py` — native Hermes `pre_verify` hook that blocks changes
-  when the canonical validators fail or cannot execute.
-- `test/` — fixtures, deterministic runner, results, and quality baseline.
+- `hooks/ddd_policy.py` — optional Hermes shell hook that requests a verification pass when the canonical validators report issues or cannot run.
+- `tests/` — fixtures, deterministic runner, results, and quality baseline.
+
+## Hermes hook registration
+
+Register the package's `hooks/ddd_policy.py` as a [Hermes shell hook for `pre_verify`](https://hermesagent.com/docs/user-guide/features/hooks#pre_verify) in the consuming profile. Use the absolute package path and an interpreter with PyYAML, with CUE available on the command path. Set `DDD_UL_PROJECT_ROOT` to the consuming project directory and approve the registration for that profile. The adapter requests one correction pass in a coding turn when validation finds an issue. Use the validator commands in CI when a required check must enforce the result.
 
 ## Boundaries
 
@@ -69,5 +74,4 @@ specific project when the hook process starts elsewhere.
   domain term. Human/domain-expert review remains required.
 - Ambiguous terms are intentionally excluded from the Vale accept list so the
   generated ambiguous rules keep them visible.
-- The hook is a lifecycle integration, not a substitute for CI/direct CLI
-  gates. If it cannot execute, it blocks rather than passing.
+- Record the validator exit status in CI or direct CLI verification evidence.

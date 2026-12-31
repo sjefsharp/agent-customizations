@@ -1,14 +1,13 @@
 ---
 name: architecture-elicitation
 description: "Stakeholder elicitation into ArchiMate motivation models. Use when an initiative's intent, motivation, or stakeholder concerns are not yet coherent, complete, or stakeholder-validated."
-version: 1.1.0
 license: MIT
-platforms: [linux]
-author: Hermes Agent (architect profile)
+compatibility: Verified on Linux.
 metadata:
-  hermes:
-    tags: [architecture, elicitation, interview, stakeholder, archimate, motivation, validation, requirements]
-    related_skills: [archimate, archi]
+  version: "1.1.0"
+  author: "Hermes Agent (architect profile)"
+  tags: "architecture, elicitation, interview, stakeholder, archimate, motivation, validation, requirements"
+  related-skills: "archimate, archi"
 ---
 
 # Architecture Elicitation
@@ -243,7 +242,7 @@ architecture-elicitation/
 │   └── manifest-to-docs.md        # manifest -> canonical element/relationship documents
 ├── scripts/
 │   └── verify_architecture_elicitation.py   # automated verification suite
-└── test/
+└── tests/
     └── fixtures/                  # valid and negative model manifests used by the verifier
 ```
 

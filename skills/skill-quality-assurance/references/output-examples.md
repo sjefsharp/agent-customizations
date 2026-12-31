@@ -31,7 +31,7 @@ Failures include a rule, severity, location, evidence, rationale, remediation, a
 ```json
 {
   "schema_version": "skill-md-validation/2",
-  "validator_version": "2.0.1",
+  "validator_version": "2.0.2",
   "root_name": "fixture-skill",
   "results": [
     {

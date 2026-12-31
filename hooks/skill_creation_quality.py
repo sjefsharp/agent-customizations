@@ -18,7 +18,9 @@ def findings(root, rules=None):
         text=True, capture_output=True, timeout=30,
     )
     report = json.loads(result.stdout)
-    if "error" in report or result.returncode not in {0, 1, 2, 3} or "results" not in report:
+    if "error" in report:
+        raise ValueError(f"{root.name}: skill quality validator could not complete: {report['error']}")
+    if result.returncode not in {0, 1, 2, 3} or "results" not in report:
         raise ValueError(f"{root.name}: skill quality validator could not complete")
     return [
         f"{root.name}/{item['location']}: {item['rule']} {item['evidence'][:200]}"

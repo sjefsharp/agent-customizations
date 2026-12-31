@@ -14,7 +14,7 @@
     "vale": "vale version 3.29.0"
   },
   "fixtures": {
-    "vocabulary": "test/fixtures/vocabulary-valid.yaml",
+    "vocabulary": "tests/fixtures/vocabulary-valid.yaml",
     "docs": [
       "ambiguous.md",
       "case.md",
