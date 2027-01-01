@@ -93,8 +93,6 @@ Viewpoints: 13 basic, 4 motivation, 5 strategy, 3 implementation & migration —
 - `references/spec-verification.md` — procedure to re-verify or update normative rules against an authoritative PDF, including B.5 matrix extraction.
 - `assets/reference_architecture.md` — worked reference architecture: elements, relationships, derivations, viewpoints, traceability.
 - `assets/operational_verification.md` — verified CLI capability inventory, Open Exchange XML round-trip, and genuine gaps.
-- `assets/refinement_report.md` — refinement history and cross-skill audit addendum.
-- `assets/final_report.md` — consolidated completion report with acceptance status and limitations.
 
 ## Procedure
 
@@ -110,13 +108,11 @@ Viewpoints: 13 basic, 4 motivation, 5 strategy, 3 implementation & migration —
 
 ## Pitfalls
 
-- **Verify skill existence recursively.** Search the whole skills root for `SKILL.md`; a flat `skills/<name>/` assumption has produced false "not installed" conclusions.
 - **Assert only the weakest thing proven.** Label each coverage or provenance claim with what was checked; do not upgrade a count, a subset, or an implementation-derived matrix into completeness, lossless, or independent normative verification.
 - **Fix only what a correction affects.** Reuse verified evidence; do not regenerate untouched outputs or re-run unaffected tests.
 - **Behind a login wall, escalate.** Ask once for a specific accessible source (PDF or URL); record what was partially obtained as partial and the remainder as blocked rather than retrying endlessly.
 - **Keep every cited number in sync** with the suite, and re-run twice clean whenever the suite or a number changes. A prose count that disagrees with the suite is invisible to the suite but obvious to a diff.
 - **Verify matrix orientation empirically.** The B.5 matrix is transposed (column 1 = To/target, header row = From/source). Character extraction being correct does not mean cell mapping is correct; compare both orientations against the implementation matrix. Normalize element-name casing before declaring a pair missing.
-- **`page.find_tables()` only grids detectable pages.** Empty output on a text-only page is not an empty page; fall back to text or OCR with column-alignment validation. If extraction stays unreliable, retain the direct verified export rather than guessed cells.
 - **Do not trust a validator's `derived_relationships` array blindly.** The production engine computes ordered two-step chains and PDR12, not transitive closure over derived relationships; for 3+ steps recompute from `references/derivation.json`.
 - **Check the edge codes in any closure result.** Omitting influence from the impact set hides a downstream goal; assert that every relevant dependency code is reached.
 - **A demo fixture is not the production validator.** Exercise the production script on the same input before trusting its behaviour.
@@ -139,8 +135,6 @@ Viewpoints: 13 basic, 4 motivation, 5 strategy, 3 implementation & migration —
   technical model integrity; it does not own ArchiMate semantics or validation.
 - `architecture-elicitation` owns stakeholder/domain knowledge discovery and elicitation
   protocols; it supplies approved terminology/decisions, not ArchiMate semantics.
-- This skill owns ArchiMate semantics, derivation, viewpoints, and model validation. It does
-  not own DDD methodology, terminology operations, or native CLI operations.
 
 ## Verification
 

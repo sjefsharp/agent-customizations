@@ -1,6 +1,6 @@
 # Viewpoints — Chapter 13 Mechanism + Appendix C Authoritative Inventory (ArchiMate 3.2, C226)
 
-> Normative source: ArchiMate 3.2 (The Open Group Standard C226, 2022/2023), Chapter 13 (Viewpoints & Viewpoints Mechanism) and Appendix C (Example Viewpoints, Tables 22–47). This document is the authoritative inventory: every example viewpoint with its stakeholders, concerns, purpose, scope and comprised elements, plus the Chapter 13 mechanism for defining/classifying/creating viewpoints. Traceable to `references/spec-verification.md` and the extracted spec text (scratch `spec32/spec.txt`).
+> Normative source: ArchiMate 3.2 (The Open Group Standard C226, 2022/2023), Chapter 13 (Viewpoints & Viewpoints Mechanism) and Appendix C (Example Viewpoints, Tables 22–47). For source verification, see `references/spec-verification.md`.
 
 ## Table of Contents
 - [Chapter 13 — The Viewpoint Mechanism](#chapter-13--the-viewpoint-mechanism)
