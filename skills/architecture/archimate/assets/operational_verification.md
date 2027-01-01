@@ -143,4 +143,4 @@ Demonstrated (`scripts/validate_model_demo.py`, wired into `verify.sh` phase 2, 
 ## Where results live
 
 - `archi` skill: `scripts/verify-archi-cli.sh` (headless-native, xvfb-run, timeout-guarded), `references/providers.md`, `references/sources.md`, `SKILL.md`.
-- `archimate` skill: `scripts/verify_suite.py` (semantic rules: relationship tables B.5, derivation DR/PDR, restrictions B.4), `assets/reference_architecture.md`, `assets/final_report.md`.
+- `archimate` skill: `scripts/verify_suite.py` (semantic rules: relationship tables B.5, derivation DR/PDR, restrictions B.4), `assets/reference_architecture.md`.
