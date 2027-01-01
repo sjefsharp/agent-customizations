@@ -1,6 +1,6 @@
 ---
 name: archimate
-description: ArchiMate semantics, derivation, viewpoints and validation.
+description: Use when choosing ArchiMate elements, relationships, derivations, or viewpoints, and validating a model deterministically.
 license: MIT
 compatibility: Verified on Linux.
 metadata:
@@ -20,6 +20,17 @@ technical operations — and it does **not** elicit or approve stakeholder inten
 `architecture-elicitation` owns that. Bundled scripts use the standard library only,
 and the machine-readable matrix is a derivative of an official implementation
 artifact, never an independent reading of the specification.
+
+## Table of Contents
+
+- [When to Use](#when-to-use)
+- [Prerequisites](#prerequisites)
+- [How to Run](#how-to-run)
+- [Quick Reference](#quick-reference)
+- [Procedure](#procedure)
+- [Pitfalls](#pitfalls)
+- [Related skills and responsibility boundaries](#related-skills-and-responsibility-boundaries)
+- [Verification](#verification)
 
 ## When to Use
 
@@ -140,6 +151,8 @@ Viewpoints: 13 basic, 4 motivation, 5 strategy, 3 implementation & migration —
 
 Run through the `terminal` tool from the skill root.
 
+`scripts/validate_model_demo.py` is the deterministic model-level validation demo, wired into `scripts/verify.sh` (internal helper).
+
 ```bash
 bash scripts/verify.sh --full --manifest <path>   # full coverage + reproducibility
 python3 scripts/verify_suite.py                    # semantic catalog/engine/derivation/viewpoint cases
@@ -147,9 +160,9 @@ python3 scripts/verify_suite.py                    # semantic catalog/engine/der
 
 What each mechanism proves:
 
-1. **Semantic rules** — `verify_suite.py` and `verify.sh` exercise permitted/prohibited combinations, derivations (valid/potential/prohibited), B.4 restrictions via real two-step chains, and the complete viewpoint catalogue. Current result: 72/72, reproducible twice. This tests the rules **as encoded**; it is a representative subset, not full matrix coverage and not independent 3.2 verification.
-2. **Model-level validation** — `validate_model.py` loads a saved `.archimate` model, checks direct relationships against the matrix, detects duplicate canonical identities, and runs dependency/impact closure over all dependency codes including influence. It derives ordered two-step chains and PDR12; it does not compute 3+ step transitive closure.
-3. **Production/coherence regression** — `verify_production.py` exercises the production validator on synthetic and fixture models and asserts the regression cases (isolated goal = warning; semantically inconsistent but matrix-permitted edge = architectural defect; non-graphified traceability = representation limitation; valid counterexamples accepted). With a manifest: 22/22. Without one: 7 synthetic checks plus 15 SKIP, exit 0 — partial, not full coverage.
+1. **Semantic rules** — `scripts/verify_suite.py` and `scripts/verify.sh` exercise permitted/prohibited combinations, derivations (valid/potential/prohibited), B.4 restrictions via real two-step chains, and the complete viewpoint catalogue. Current result: 72/72, reproducible twice. This tests the rules **as encoded**; it is a representative subset, not full matrix coverage and not independent 3.2 verification.
+2. **Model-level validation** — `scripts/validate_model.py` loads a saved `.archimate` model, checks direct relationships against the matrix, detects duplicate canonical identities, and runs dependency/impact closure over all dependency codes including influence. It derives ordered two-step chains and PDR12; it does not compute 3+ step transitive closure.
+3. **Production/coherence regression** — `scripts/verify_production.py` exercises the production validator on synthetic and fixture models and asserts the regression cases (isolated goal = warning; semantically inconsistent but matrix-permitted edge = architectural defect; non-graphified traceability = representation limitation; valid counterexamples accepted). With a manifest: 22/22. Without one: 7 synthetic checks plus 15 SKIP, exit 0 — partial, not full coverage.
 4. **Operational evidence** — `assets/operational_verification.md` records the verified CLI capability inventory, the Open Exchange XML round-trip (count- and type-distribution-preserving, not proven lossless), element creation via import, and the genuine remaining gaps.
 
 Honest limits to repeat whenever the result is reported: a passing suite does not prove complete specification coverage; the matrix is an official implementation artifact, not independent normative verification; pp. 166–171 of C226 remain partially reconciled; and jArchi is not a validator. Schema validity, successful import, and a clean run establish structure and persistence — never semantic correctness. Interpretive decisions are flagged as interpretation, not verified results.

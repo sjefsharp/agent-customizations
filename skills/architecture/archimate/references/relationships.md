@@ -1,6 +1,6 @@
 # Relationship Semantics & Normative Tables
 
-> Source: ArchiMate 3.1 Specification, Chapter 5 (Relationships) and Appendix B (Relationships, Normative). Machine-readable matrix: `references/relationship_tables.json`. Derivation rules: `references/derivation.json`.
+> Source: ArchiMate 3.1 Specification, Chapter 5 (Relationships) and Appendix B (Relationships, Normative). Machine-readable matrix: `relationship_tables.json`. Derivation rules: `derivation.json`.
 
 ## Relationship Type Definitions (Ch. 5)
 
@@ -37,7 +37,7 @@ All relationships are directed (source → target). Direction matters:
 
 ## Normative Relationship Tables (App. B.5)
 
-The complete allowed-combination matrix is `references/relationship_tables.json` (3,844 directed entries, generated from the official Archi implementation `relationships.xml` v3.2 and cross-checked against the ArchiMate 3.1 normative B.5 tables via OCR).
+The complete allowed-combination matrix is `relationship_tables.json` (3,844 directed entries, generated from the official Archi implementation `relationships.xml` v3.2 and cross-checked against the ArchiMate 3.1 normative B.5 tables via OCR).
 
 Letter codes (spec B.5): a=access, c=composition, f=flow, g=aggregation, i=assignment, n=influence, o=association, r=realization, s=specialization, t=triggering, v=serving.
 

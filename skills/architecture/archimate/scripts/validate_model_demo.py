@@ -64,7 +64,7 @@ def main():
             dup=True))
 
         fails = 0
-        def check(cond, msg):
+        def assert_condition(cond, msg):
             nonlocal fails
             print(("  [PASS] " if cond else "  [FAIL] ") + msg)
             if not cond: fails += 1
@@ -73,21 +73,21 @@ def main():
         # Valid: PASS twice, reproducible
         rc1, o1 = run_validator(valid)
         rc2, o2 = run_validator(valid)
-        check(rc1 == 0, "valid model -> PASS (exit 0)")
-        check(rc1 == rc2 and "STATUS: PASS" in o1 and "STATUS: PASS" in o2,
+        assert_condition(rc1 == 0, "valid model -> PASS (exit 0)")
+        assert_condition(rc1 == rc2 and "STATUS: PASS" in o1 and "STATUS: PASS" in o2,
               "valid model PASS reproducible (run1==run2)")
         # Invalid: FAIL twice, with expected findings
         rc1, o1 = run_validator(invalid)
         rc2, o2 = run_validator(invalid)
-        check(rc1 == 1, "invalid model -> FAIL (exit 1)")
-        check(rc1 == rc2 and "STATUS: FAIL" in o1 and "STATUS: FAIL" in o2,
+        assert_condition(rc1 == 1, "invalid model -> FAIL (exit 1)")
+        assert_condition(rc1 == rc2 and "STATUS: FAIL" in o1 and "STATUS: FAIL" in o2,
               "invalid model FAIL reproducible (run1==run2)")
-        check("Goal --i-> Node" in o1 and "allowed=['o']" in o1,
+        assert_condition("Goal --i-> Node" in o1 and "allowed=['o']" in o1,
               "invalid model flags the prohibited Goal->Node assignment")
-        check("duplicate" in o1.lower(), "invalid model flags duplicate identity")
+        assert_condition("duplicate" in o1.lower(), "invalid model flags duplicate identity")
         # Impact analysis
         rc, o = run_validator(valid, "--impact", "Customer")
-        check(rc == 0 and "downstream" in o and "BusinessObject" in o,
+        assert_condition(rc == 0 and "downstream" in o and "BusinessObject" in o,
               "impact analysis: Customer downstream includes BusinessObject")
         # jArchi fixture (informational): semantic layer should flag the Realization
         if os.path.exists(FIXTURE_VALID):

@@ -293,7 +293,7 @@ def add_viewpoint_tests():
                 f"{sum(n in t for n in VIEWPOINTS['Realization'])}/2", "Realization category complete"))
     return out
 
-def run():
+def run_suite():
     tables = load_json("relationship_tables.json")
     deriv = load_json("derivation.json")
     matrix = build_matrix(tables)
@@ -395,7 +395,7 @@ def run():
     return results
 
 if __name__ == "__main__":
-    out = run()
+    out = run_suite()
     print(json.dumps(out, indent=2))
     if "--out" in sys.argv:
         idx = sys.argv.index("--out")

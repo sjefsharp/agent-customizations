@@ -4,6 +4,19 @@ Reusable, layer- and viewpoint-agnostic procedure for reviewing a model's archit
 
 The regression cases and counterexamples below are grounded in one prior motivation model (29 elements / 28 relationships) and are stated as reusable patterns, not model-specific rules; reuse the constructs and classifications, not the specific counts or element IDs, because a fresh model may differ.
 
+## Table of Contents
+
+- [1. Three-way responsibility boundary (strict)](#1-three-way-responsibility-boundary-strict)
+- [2. Classification — never present a heuristic as a normative rule](#2-classification-never-present-a-heuristic-as-a-normative-rule)
+- [3. Deterministic vs semantic](#3-deterministic-vs-semantic)
+- [4. Procedure (Pass 0-5)](#4-procedure-pass-0-5)
+- [5. Regression cases (must be flagged with correct classification)](#5-regression-cases-must-be-flagged-with-correct-classification)
+- [6. Valid counterexamples (must NOT be flagged as defects/violations — anti-overrestriction)](#6-valid-counterexamples-must-not-be-flagged-as-defectsviolations-anti-overrestriction)
+- [7. Layered applicability](#7-layered-applicability)
+- [8. Reproducible test definitions (for execution; see §9)](#8-reproducible-test-definitions-for-execution-see-9)
+- [9. Execution status and limitation](#9-execution-status-and-limitation)
+- [10. Report template](#10-report-template)
+
 ## 1. Three-way responsibility boundary (strict)
 
 | Question | Owner | This protocol must NOT |
@@ -21,7 +34,7 @@ Do not let one masquerade as the other.
 
 | Category | Basis | Deterministic? | Consequence |
 |---|---|---|---|
-| Normative violation | B.5 permitted combination/direction, B.4 restriction, DR/PDR derivation, duplicate canonical identity, wrong element type | Yes (validate_model.py, verify_suite.py, inspect_models.py) | Model is **invalid** per the language |
+| Normative violation | B.5 permitted combination/direction, B.4 restriction, DR/PDR derivation, duplicate canonical identity, wrong element type | Yes (local validator/suite plus the archi skill's structure checker) | Model is **invalid** per the language |
 | Architectural defect | Permitted but semantically inappropriate / intent-inconsistent element or relationship (needs specification-based criteria + reasoning) | No — labeled interpretation | Defect; not "verified" |
 | Quality warning | Valid model with a coherence/connectivity/representation concern (heuristic) | No | Warning; not a violation |
 | Improvement opportunity | Optional enhancement, no correctness claim | No | Recommendation |
@@ -30,15 +43,15 @@ Explicit heuristics that are NEVER normative violations: element/relationship co
 
 ## 3. Deterministic vs semantic
 
-- Deterministic (normative only): `scripts/validate_model.py` (direct vs B.5, duplicate identity, impact; it derives ordered 2-step DR/PDR chains and PDR12 but not 3+ step transitive closure — recompute 3+ step chains independently from `references/derivation.json`; `verify_production.py` covers the production behavior), `scripts/verify_suite.py` (72/72: 35 catalog/engine cases + 17 derivation cases + 20 viewpoint evaluations, including seven B.4 engine-chain tests; not a full integration suite of the validator), `inspect_models.py` (structure/signature/diff; the current parser handles local tags and nested connections and detects view defects — see the pitfall below and `verify_inspect_models.py`). These are INSUFFICIENT for semantic appropriateness — that gap is exactly what semantic reasoning fills.
+- Deterministic (normative only): `../scripts/validate_model.py` (direct vs B.5, duplicate identity, impact; it derives ordered 2-step DR/PDR chains and PDR12 but not 3+ step transitive closure — recompute 3+ step chains independently from `derivation.json`; `../scripts/verify_production.py` covers the production behavior), `../scripts/verify_suite.py` (72/72: 35 catalog/engine cases + 17 derivation cases + 20 viewpoint evaluations, including seven B.4 engine-chain tests; not a full integration suite of the validator), and the `archi` skill's structure/signature/diff checker (the current parser handles local tags and nested connections and detects view defects — see the pitfall below and its inspection regression guard). These are INSUFFICIENT for semantic appropriateness — that gap is exactly what semantic reasoning fills.
 - Semantic reasoning (archimate, labeled interpretation): relationship type/direction/meaning appropriateness, viewpoint relevance, cross-layer coherence, semantic inconsistency, traceability representation.
 Use semantic reasoning only where deterministic validation is insufficient, and say so.
-- **Validator output reliability:** Before consuming a validator's derived-relationship array or view counts, check its logic. The historical co-target loop could report explicit relationships as derived and miss true chains; the current implementation uses ordered pairs with opposing rules and adds PDR12, but still lacks 3+ step transitive closure. Historical namespace filtering reported zero view objects/connections; the current parser reads nested `<sourceConnection>` elements. `verify_production.py` and `verify_inspect_models.py` guard these behaviors. Recompute or use a local-tag parser, and re-run the production regressions after any parser/closure edit. (Why: the tool's input/filtering, not the model, is the source of the discrepancy.)
+- **Validator output reliability:** Before consuming a validator's derived-relationship array or view counts, check its logic. The historical co-target loop could report explicit relationships as derived and miss true chains; the current implementation uses ordered pairs with opposing rules and adds PDR12, but still lacks 3+ step transitive closure. Historical namespace filtering reported zero view objects/connections; the current parser reads nested `<sourceConnection>` elements. `../scripts/verify_production.py` and the `archi` skill's inspection regression test guard these behaviors. Recompute or use a local-tag parser, and re-run the production regressions after any parser/closure edit. (Why: the tool's input/filtering, not the model, is the source of the discrepancy.)
 
 ## 4. Procedure (Pass 0-5)
 
 - Pass 0 — Scope & responsibility: fix model scope, layers, viewpoints; confirm ownership per §1; assume an approved input; do not re-litigate intent (elicitation) or technical fidelity (archi).
-- Pass 1 — Deterministic normative pass: use the validator that matches the artifact — `validate_model.py` for a saved `.archimate` (direct vs B.5, duplicates, derivations, rule support; it does not read JSON manifests), or the elicitation skill's `validate_manifest` for a pre-realization manifest. Add `verify_suite.py` for rules and `inspect_models.py` for structure/diff. Hits = normative violations (invalid) / duplicates / dangling.
+- Pass 1 — Deterministic normative pass: use the validator that matches the artifact — `../scripts/validate_model.py` for a saved `.archimate` (direct vs B.5, duplicates, derivations, rule support; it does not read JSON manifests), or the elicitation skill's `validate_manifest` for a pre-realization manifest. Add `../scripts/verify_suite.py` for rules and the `archi` skill's structure/diff checker. Hits = normative violations (invalid) / duplicates / dangling.
 - Pass 2 — Architectural coherence (semantic, labeled): per relationship, is type/direction/meaning appropriate to the concepts and approved intent? Viewpoint relevance? Cross-layer coherence (motivation->strategy->core->I&M realization)? Traceability present as graph edges vs only text/properties?
 - Pass 3 — Connectivity/completeness heuristics (labeled): connectivity, isolated nodes, orphan relationships, degree balance. -> quality warnings (valid but noteworthy).
 - Pass 4 — Regression cases + counterexamples (§5-6): known defects flagged with correct classification; known-valid constructs NOT flagged (anti-overrestriction).

@@ -1,6 +1,6 @@
 # Verifying ArchiMate Normative Rules Against the Authoritative Specification
 
-How to close a spec-version gap, validate/update normative rules, or reconcile the machine-readable rules (`references/derivation.json`, `references/relationship_tables.json`) against the authoritative PDF. Load when the authoritative spec text is locally available or a PDF is supplied.
+How to close a spec-version gap, validate/update normative rules, or reconcile the machine-readable rules (`derivation.json`, `relationship_tables.json`) against the authoritative PDF. Load when the authoritative spec text is locally available or a PDF is supplied.
 
 ## When to load
 - Closing a 3.x→(3.y) spec gap or updating derivation/restriction rules to a new spec version.
@@ -12,9 +12,9 @@ How to close a spec-version gap, validate/update normative rules, or reconcile t
 2. **Extract text.** `pdftotext -layout <pdf> <scratch>/spec.txt`. Image-only or graphical pages may yield no text or misaligned text (see the B.5 decision point).
 3. **Locate sections by stable anchors.** e.g. `grep -nE "^B\.[1-6]|^E\.3|^C\.[12]\.[0-9]+"`, then read the target ranges. Read normative text; inspect graphical tables where text is insufficient.
 4. **Verify the rules against the authoritative text.** Compare valid derivations (B.2), potential derivations (B.3 — including any NEW grouping rule), and restrictions (B.4). Record what is NEW or CHANGED vs the prior version; do not assume a rule is unchanged — confirm it.
-5. **Update the machine-readable rules** (`references/derivation.json`): add the new PDR entry; replace restrictions with the authoritative list; update `spec` and `normative_verification_status` to reflect verification. Keep all other fields intact (valid derivations, domains, letter codes, grouping exemption).
-6. **Add targeted deterministic tests** (`scripts/verify_suite.py`): add DERIVATION entries keyed by rule ID (the suite looks IDs up in the valid/potential sets); include the new rule and prohibitions reflecting the new restrictions. Re-run and confirm all pass. Add tests ONLY for changed/new rules; do not re-run unaffected tests.
-7. **Update provenance/docs**: skill header/version-selection block; `references/version_differences.md` (Known Gaps, E.3 changes, Source Traceability); matrix metadata if the matrix changed. Keep 3.1 historical and the target version normative; never silently combine incompatible rules.
+5. **Update the machine-readable rules** (`derivation.json`): add the new PDR entry; replace restrictions with the authoritative list; update `spec` and `normative_verification_status` to reflect verification. Keep all other fields intact (valid derivations, domains, letter codes, grouping exemption).
+6. **Add targeted deterministic tests** (`../scripts/verify_suite.py`): add DERIVATION entries keyed by rule ID (the suite looks IDs up in the valid/potential sets); include the new rule and prohibitions reflecting the new restrictions. Re-run and confirm all pass. Add tests ONLY for changed/new rules; do not re-run unaffected tests.
+7. **Update provenance/docs**: skill header/version-selection block; `version_differences.md` (Known Gaps, E.3 changes, Source Traceability); matrix metadata if the matrix changed. Keep 3.1 historical and the target version normative; never silently combine incompatible rules.
 
 ## Decision point: the B.5 relationship matrix
 **First try PyMuPDF `page.find_tables()`** on grid-detectable pages. It returns clean cell grids (verified on C226 pp. 168 Business 63×8, 172 Technology 63×8, 175 Other/Grouping 11×6). Pages with no detectable grid borders (e.g., C226 pp. 166-171) return empty from `find_tables` even though matrix text is present — do not conclude the page is empty; fall back to text extraction or OCR with column-alignment validation (render pages to PNG via `pdftoppm`, OCR via tesseract).
@@ -25,7 +25,7 @@ If the matrix is graphical and text extraction is misaligned or case-ambiguous (
 
 Match element names case-insensitively (e.g., normative `CourseofAction` vs implementation `CourseOfAction`); casing-only pairs are normalization artifacts, not content differences.
 
-Validate any OCR/parse (column alignment + letter decoding), or document the limitation and retain the direct verified export of official `relationships.xml` v3.2 rather than corrupting it with guessed cells. Full extracted results and the corrected-orientation reconciliation (720/720 exact under the transposed orientation, 0 genuine content differences; pp. 166-171 text-only pages partial) are in `references/b5_reconciliation.json`.
+Validate any OCR/parse (column alignment + letter decoding), or document the limitation and retain the direct verified export of official `relationships.xml` v3.2 rather than corrupting it with guessed cells. Full extracted results and the corrected-orientation reconciliation (720/720 exact under the transposed orientation, 0 genuine content differences; pp. 166-171 text-only pages partial) are in `b5_reconciliation.json`.
 
 ## Guardrails
 - Change only what the correction affects; reuse existing verified evidence; do not regenerate untouched outputs.

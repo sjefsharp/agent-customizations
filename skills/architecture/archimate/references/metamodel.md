@@ -21,7 +21,7 @@ The ArchiMate metamodel organizes elements into:
 
 ## Element Inventory Coverage (100% of element types)
 
-All element types from Chapters 6-11 and 13 are covered in `references/elements.md`:
+All element types from Chapters 6-11 and 13 are covered in `elements.md`:
 - Motivation: 10 elements (Stakeholder, Driver, Assessment, Goal, Outcome, Principle, Requirement, Constraint, Meaning, Value)
 - Strategy: 4 elements (Resource, Capability, Value stream, Course of action)
 - Business: 14 elements (Actor, Role, Collaboration, Process, Function, Interaction, Service, Event, Object, Interface, Contract, Representation, Product + Location)
