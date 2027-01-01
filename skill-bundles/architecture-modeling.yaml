@@ -1,0 +1,9 @@
+name: architecture-modeling
+description: Design and validate an ArchiMate model.
+skills:
+  - archimate
+  - ubiquitous-language
+instruction: >-
+  Apply ArchiMate semantics and use the project's vocabulary when naming model
+  elements. Load domain-driven-design when domain boundaries or meanings need
+  a decision. Record model choices and validation evidence for realization.

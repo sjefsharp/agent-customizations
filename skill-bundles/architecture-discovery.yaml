@@ -1,0 +1,10 @@
+name: architecture-discovery
+description: Elicit architectural motivation and domain language.
+skills:
+  - architecture-elicitation
+  - domain-driven-design
+  - ubiquitous-language
+instruction: >-
+  Use architecture-elicitation for stakeholder intent and motivation.
+  Apply DDD to relevant domain boundaries and capture context-specific terms
+  with Ubiquitous Language. Carry agreed terms and open decisions into modeling.

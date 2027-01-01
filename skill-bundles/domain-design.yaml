@@ -1,0 +1,9 @@
+name: domain-design
+description: Design domain models and maintain their vocabulary.
+skills:
+  - domain-driven-design
+  - ubiquitous-language
+instruction: >-
+  Use DDD for domains, bounded contexts and models. Capture context-specific
+  terms in the project's canonical vocabulary and apply the project's CUE
+  validation and Vale prose checks where configured.
