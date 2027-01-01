@@ -1,15 +1,15 @@
 # Reference Architecture (Semantic Model Definition)
 
 > A coherent, disposable ArchiMate reference architecture demonstrating the full language.
-> NOTE: This is a **semantic model definition** (elements + relationships) that demonstrates the language. The native Archi CLI has no incremental element/relationship CRUD commands, but the standards-based Open Exchange XML import mechanism **can create** elements/relationships (verified: export → insert new element/relationship into valid XML → import into empty model preserves name/documentation/properties). Headless operation works via `xvfb-run -a`. This file captures the reference architecture in machine-readable semantic form, validated against `relationship_tables.json` and `derivation.json`. It demonstrates SEMANTIC competence (derivation computation, viewpoint selection, relationship validity); persistence/import is demonstrated separately (see `assets/operational_verification.md`). Schema-valid import ≠ semantic correctness; semantic validity is adjudicated here against the normative rules.
+> NOTE: This is a **semantic model definition** (elements + relationships) that demonstrates the language. The native Archi CLI has no incremental element/relationship CRUD commands, but the standards-based Open Exchange XML import mechanism **can create** elements/relationships (verified: export → insert new element/relationship into valid XML → import into empty model preserves name/documentation/properties). Headless operation works via `xvfb-run -a`. This file captures the reference architecture in machine-readable semantic form, validated against `references/relationship_tables.json` and `references/derivation.json`. It demonstrates SEMANTIC competence (derivation computation, viewpoint selection, relationship validity); persistence/import is demonstrated separately (see `assets/operational_verification.md`). Schema-valid import ≠ semantic correctness; semantic validity is adjudicated here against the normative rules.
 
 ## Table of Contents
 
 - [Scenario: "Next-Gen Insurance Platform"](#scenario-next-gen-insurance-platform)
 - [Elements (canonical, single identity each)](#elements-canonical-single-identity-each)
-- [Relationships (all validated against relationship_tables.json)](#relationships-all-validated-against-relationship_tablesjson)
+- [Relationships (all validated against the relationship matrix)](#relationships-all-validated-against-the-relationship-matrix)
 - [Views (all from ONE underlying model — no duplicated canonical elements)](#views-all-from-one-underlying-model--no-duplicated-canonical-elements)
-- [Derivation demonstration (valid, per derivation.json DR rules)](#derivation-demonstration-valid-per-derivationjson-dr-rules)
+- [Derivation demonstration (valid, per derivation rules)](#derivation-demonstration-valid-per-derivation-rules)
 - [Semantic competence demonstrated](#semantic-competence-demonstrated)
 - [Validation Against Implementation Matrix (transparency)](#validation-against-implementation-matrix-transparency)
 - [Source traceability](#source-traceability)
@@ -75,7 +75,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 - Plateau: "Digital Issuance Live" (aggregates Policy Administration System v1)
 - Gap: "Legacy Batch Gap" (between Plateau "Baseline" and Plateau "Digital Issuance Live")
 
-### Relationships (all validated against relationship_tables.json)
+### Relationships (all validated against the relationship matrix)
 
 | Source | Relationship | Target | Basis |
 |---|---|---|---|
@@ -89,7 +89,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 | Application Service | realization | Business Service "Digital Policy Offering" | application→business B.5 |
 | Application Component "Policy Admin System" | assignment | Application Service "Policy Issuance Service" | application B.5 |
 | Application Component | assignment | Node "Cloud Host" | application→technology B.5 |
-| Node | assignment | (none; uses serving/flow per matrix) | — see version_differences |
+| Node | assignment | (none; uses serving/flow per matrix) | — see `references/version_differences.md` |
 | Business Process | access | Data Object "Policy Application" | business B.5 |
 | Application Process | access | Data Object "Policy Application" | application B.5 |
 | Data Object | realization | Artifact "policy-schema.json" | application→technology B.5 |
@@ -109,7 +109,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 | Implementation & Migration | Delivery plan | How is it delivered? | Work Package, Deliverable, Plateau, Gap, Implementation Event |
 | Organization | Business structure | Who is responsible? | Business Actor, Role, Process, Service |
 
-### Derivation demonstration (valid, per derivation.json DR rules)
+### Derivation demonstration (valid, per derivation rules)
 
 - **DR2 (structural chain):** Application Component →(assignment) Application Service →(realization) Business Service. Derived: Application Component →(realization, weakest) Business Service. [Valid]
 - **DR8 (triggering transitivity):** Implementation Event "Go Live" →(triggering) Work Package →(triggering) ... Derived triggering chain. [Valid]
@@ -128,7 +128,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 
 ## Validation Against Implementation Matrix (transparency)
 
-The relationship matrix in `relationship_tables.json` is a **direct verified export of official Archi `relationships.xml` v3.2** (3,844 entries, set-equal 0 differences), cross-checked against the ArchiMate 3.1 study (historical reference). C226 B.5 remains the normative authority — see `b5_reconciliation.json` for the corrected transposed-orientation reconciliation (720/720 exact, 0 genuine content differences; pp. 166-171 partial). Validating this reference architecture against that implementation matrix yields: (many relationships valid per the matrix are implementation-permitted, not independently 3.2-spec-verified):
+The relationship matrix in `references/relationship_tables.json` is a **direct verified export of official Archi `relationships.xml` v3.2** (3,844 entries, set-equal 0 differences), cross-checked against the ArchiMate 3.1 study (historical reference). C226 B.5 remains the normative authority — see `references/b5_reconciliation.json` for the corrected transposed-orientation reconciliation (720/720 exact, 0 genuine content differences; pp. 166-171 partial). Validating this reference architecture against that implementation matrix yields: (many relationships valid per the matrix are implementation-permitted, not independently 3.2-spec-verified):
 
 | Relationship (matrix-permitted; not independently 3.2-spec-verified) | 3.2 implementation matrix | Status | Note |
 |---|---|---|---|
@@ -140,4 +140,4 @@ The relationship matrix in `relationship_tables.json` is a **direct verified exp
 | Application Component → Node (assignment) | association/flow/realization/serving/triggering | divergent | 3.2 no assignment node↔component |
 | Data Object → Artifact (realization) | association | divergent | 3.2 uses association |
 
-These divergences are **documented version/implementation differences** (see `version_differences.md`), not semantic errors. The reference architecture is consistent with the matrix — a direct verified export of official Archi `relationships.xml` v3.2 (set-equal 0 differences); C226 B.5 remains the normative authority — 3.1 is historical reference. Where the matrix is more permissive or differs, those cases are flagged and must be resolved against the authoritative 3.2 online spec before being treated as 3.2-spec-normative.
+These divergences are **documented version/implementation differences** (see `references/version_differences.md`), not semantic errors. The reference architecture is consistent with the matrix — a direct verified export of official Archi `relationships.xml` v3.2 (set-equal 0 differences); C226 B.5 remains the normative authority — 3.1 is historical reference. Where the matrix is more permissive or differs, those cases are flagged and must be resolved against the authoritative 3.2 online spec before being treated as 3.2-spec-normative.

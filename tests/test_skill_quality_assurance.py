@@ -876,7 +876,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, report)
         s05 = rule_status(report, "S05")
         self.assertEqual(s05["status"], "pass")
-        self.assertEqual(len(s05["cases"]), 28)
+        self.assertEqual(len(s05["cases"]), 31)
         docs = "\n".join(
             (skill_root / name).read_text(encoding="utf-8")
             for name in (
@@ -887,7 +887,7 @@ class ManifestTests(unittest.TestCase):
                 "evals/rubric.md",
             )
         )
-        for phrase in ("28 cases", "28 boundary", "cases=28", "suite has 28 cases"):
+        for phrase in ("31 cases", "31 boundary", "cases=31", "suite has 31 cases"):
             self.assertIn(phrase, docs)
 
 

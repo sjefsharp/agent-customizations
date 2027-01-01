@@ -11,7 +11,7 @@
 - [Element/relationship creation via Open Exchange XML import (standards-based, verified)](#elementrelationship-creation-via-open-exchange-xml-import-standards-based-verified)
 - [Remaining genuine gaps (not native-CLI defects; semantic/derivation domains)](#remaining-genuine-gaps-not-native-cli-defects-semanticderivation-domains)
 - [jArchi 1.12 reconciliation](#jarchi-112-reconciliation)
-- [Model-level semantic validation (../scripts/validate_model.py)](#model-level-semantic-validation-scriptsvalidate_modelpy--verified)
+- [Model-level semantic validation (scripts/validate_model.py)](#model-level-semantic-validation-scriptsvalidate_modelpy--verified)
 - [Verification edge cases (headless-specific)](#verification-edge-cases-headless-specific)
 - [Where results live](#where-results-live)
 
@@ -66,7 +66,7 @@ Source fixture: 96 native elements / 45 model relationships / 9 views (diagrams)
 | Element properties | 233 | 233 | ✅ |
 | Folder structure | 9 | 9 | ✅ |
 
-**Caveat (count-preserving, not proven lossless):** the table confirms COUNT and TYPE DISTRIBUTION preservation, but full byte/content equality (per-ID, per-value, per-text diffs) was not exhaustively verified. Treat this as a count-preserving round-trip, not a proven content-level losslessness claim. XML import establishes **syntactic** validity (XSD) only, not ArchiMate semantic correctness. Semantic validation remains the `archimate` skill's responsibility (relationship tables B.5 — a direct verified export of official Archi `relationships.xml` v3.2, set-equal 0 differences; C226 B.5 remains the normative authority — see `b5_reconciliation.json` for the corrected transposed-orientation reconciliation: 720/720 exact, 0 genuine content differences; derivation rules B.2-B.3; restrictions B.4). jArchi is also not a validator.
+**Caveat (count-preserving, not proven lossless):** the table confirms COUNT and TYPE DISTRIBUTION preservation, but full byte/content equality (per-ID, per-value, per-text diffs) was not exhaustively verified. Treat this as a count-preserving round-trip, not a proven content-level losslessness claim. XML import establishes **syntactic** validity (XSD) only, not ArchiMate semantic correctness. Semantic validation remains the `archimate` skill's responsibility (relationship tables B.5 — a direct verified export of official Archi `relationships.xml` v3.2, set-equal 0 differences; C226 B.5 remains the normative authority — see `references/b5_reconciliation.json` for the corrected transposed-orientation reconciliation: 720/720 exact, 0 genuine content differences; derivation rules B.2-B.3; restrictions B.4). jArchi is also not a validator.
 
 ## Remaining genuine gaps (not native-CLI defects; semantic/derivation domains)
 
@@ -123,24 +123,24 @@ Critical distinctions this preserves:
 
 These are architectural reasoning/operations the `archimate` skill performs semantically (derivation computation, viewpoint selection, validation via `verify_suite.py`) and that remain operationally unavailable via native CLI without additional tooling approval.
 
-## Model-level semantic validation (../scripts/validate_model.py) — verified
+## Model-level semantic validation (scripts/validate_model.py) — verified
 
-Beyond the rule-based suite (`verify_suite.py`, which tests encoded rules) and the jArchi operational suite (T01–T11, technical CRUD/nav/traversal/views/persistence), a **model-level semantic validator** (`../scripts/validate_model.py` + `../scripts/validate_model_demo.py`) loads a real saved `.archimate` model and checks semantics that the structural layer does NOT:
+Beyond the rule-based suite (`verify_suite.py`, which tests encoded rules) and the jArchi operational suite (T01–T11, technical CRUD/nav/traversal/views/persistence), a **model-level semantic validator** (`scripts/validate_model.py` + `scripts/validate_model_demo.py`) loads a real saved `.archimate` model and checks semantics that the structural layer does NOT:
 
-- **Direct relationships** vs the B.5 allowed-combination matrix (`relationship_tables.json`, letter codes via `relations_raw`) → flags **prohibited** relationships and **not-in-matrix/dangling** pairs.
+- **Direct relationships** vs the B.5 allowed-combination matrix (`references/relationship_tables.json`, letter codes via `relations_raw`) → flags **prohibited** relationships and **not-in-matrix/dangling** pairs.
 - **Derived-relationship computation** (DR/PDR + B.4) over explicit chains → reports valid/potential/prohibited derived relationships (not injected).
 - **Duplicate canonical identity** (same type+name) → review flag.
 - **Dependency/impact analysis** → transitive upstream/downstream dependency closure for a target element.
 
-Demonstrated (`../scripts/validate_model_demo.py`, wired into `verify.sh` phase 2, run twice clean and reproducible, exit 0):
+Demonstrated (`scripts/validate_model_demo.py`, wired into `verify.sh` phase 2, run twice clean and reproducible, exit 0):
 - **Valid model** (Customer--Influence-->Goal, Customer--Access-->Order): **PASS** (exit 0), 0 prohibited, 0 duplicates.
 - **Invalid model** (adds Goal--Assignment-->Node + duplicate BusinessActor "Customer"): **FAIL** (exit 1), flags the prohibited assignment (Goal→Node allowed=association) and the duplicate identity.
 - **Impact analysis** on Customer: downstream=1 (BusinessObject via access), upstream=0 (influence is not a dependency edge).
 - **jArchi fixture (informational):** the validator **flags the fixture's `BusinessObject→BusinessProcess Realization` as prohibited-per-matrix** (matrix allows association only). This demonstrates the semantic layer catching a relationship the structural/jArchi layer (T01–T11) did **not** flag — a concrete instance of "schema/structural validity ≠ semantic correctness." Recorded as a documented observation; the archi skill's fixture was **not** modified (out of scope), pending matrix/fixture semantic review.
 
-**Provenance caveat (honest):** the matrix is a direct verified export of official Archi `relationships.xml` v3.2 (set-equal 0 differences); C226 B.5 remains the normative authority — see `b5_reconciliation.json` for the corrected transposed-orientation reconciliation (720/720 exact, 0 genuine content differences; pp. 166-171 partial). The validator enforces the rules **as encoded** (consistent with `verify_suite.py`). "Prohibited" = not permitted by the encoded matrix.
+**Provenance caveat (honest):** the matrix is a direct verified export of official Archi `relationships.xml` v3.2 (set-equal 0 differences); C226 B.5 remains the normative authority — see `references/b5_reconciliation.json` for the corrected transposed-orientation reconciliation (720/720 exact, 0 genuine content differences; pp. 166-171 partial). The validator enforces the rules **as encoded** (consistent with `verify_suite.py`). "Prohibited" = not permitted by the encoded matrix.
 
 ## Where results live
 
-- `archi` skill: its `scripts/verify-archi-cli.sh` (headless-native, xvfb-run, timeout-guarded), `../references/providers.md`, `../references/sources.md`, `../SKILL.md`.
-- `archimate` skill: `../scripts/verify_suite.py` (semantic rules: relationship tables B.5, derivation DR/PDR, restrictions B.4), `reference_architecture.md`.
+- `archi` skill: its `scripts/verify-archi-cli.sh` (headless-native, xvfb-run, timeout-guarded), `references/providers.md`, `references/sources.md`, `SKILL.md`.
+- `archimate` skill: `scripts/verify_suite.py` (semantic rules: relationship tables B.5, derivation DR/PDR, restrictions B.4), `assets/reference_architecture.md`.
