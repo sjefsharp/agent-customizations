@@ -75,7 +75,11 @@ def selected_skill_worktree():
     create_dir = config.get("skills", {}).get("create_dir")
     if not create_dir:
         raise ValueError("Select one linked skills worktree before using skill_manage.")
-    target = Path(os.path.expandvars(create_dir)).expanduser().resolve()
+    raw_target = Path(os.path.expandvars(create_dir)).expanduser()
+    target = raw_target.resolve()
+    intake = HERMES_ROOT / "shared/skill-intake"
+    if raw_target == target == intake / "skills" and target.is_dir():
+        return intake
     root = checkout(target)
     if root is None or root.parent != MANAGED_WORKTREES or target != root / "skills":
         raise ValueError("Select one linked skills worktree before using skill_manage.")
