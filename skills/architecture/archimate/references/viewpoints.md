@@ -1,6 +1,6 @@
 # Viewpoints — Chapter 13 Mechanism + Appendix C Authoritative Inventory (ArchiMate 3.2, C226)
 
-> Normative source: ArchiMate 3.2 (The Open Group Standard C226, 2022/2023), Chapter 13 (Viewpoints & Viewpoints Mechanism) and Appendix C (Example Viewpoints, Tables 22–47). For source verification, see `references/spec-verification.md`.
+> Normative source: ArchiMate 3.2 (The Open Group Standard C226, 2022/2023), Chapter 13 (Viewpoints & Viewpoints Mechanism) and Appendix C (Example Viewpoints, Tables 22–47). For source verification, see `spec-verification.md`.
 
 ## Table of Contents
 - [Chapter 13 — The Viewpoint Mechanism](#chapter-13--the-viewpoint-mechanism)
@@ -107,7 +107,7 @@ All Scope = Strategy.
 - Strategic overview → **Strategy** (C.3.1); capability map → **Capability Map** (C.3.2); value stream → **Value Stream** (C.3.3); outcomes produced → **Outcome Realization** (C.3.4); resource map → **Resource Map** (C.3.5).
 - Architecture-change management → **Project** (C.4.1); transition/plateau-gap → **Migration** (C.4.2); programs/projects to architecture → **Implementation and Migration** (C.4.3).
 
-Combine viewpoints for complementary concerns on ONE underlying model — never duplicate canonical elements for another view (see `SKILL.md` Canonical Model Integrity).
+Combine viewpoints for complementary concerns on ONE underlying model — never duplicate canonical elements for another view (see `../SKILL.md` Canonical Model Integrity).
 
 ## Source Traceability
 - Chapter 13 (viewpoint mechanism, 13.1–13.5) and Appendix C (Tables 22–47; C.1.1–C.1.13, C.2.1–C.2.4, C.3.1–C.3.5, C.4.1–C.4.3) — ArchiMate 3.2 (C226).

@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-VALIDATOR_VERSION = '2.0.2'
+VALIDATOR_VERSION = '2.2.0'
 SCHEMA_VERSION = 'skill-md-validation/2'
 MAX_SKILL_LINES = 500
 MAX_SKILL_TOKENS = 5000
@@ -237,12 +237,17 @@ def extract_table_of_contents(lines: Sequence[str]) -> Tuple[Optional[int], List
         return None, []
     entries: List[str] = []
     plain_counts: Dict[str, int] = {}
-    for line in lines[start + 1:]:
-        if line.startswith('#'):
+    index = start + 1
+    if index < len(lines) and not lines[index].strip():
+        index += 1
+    while index < len(lines):
+        line = lines[index]
+        if line.startswith('#') or not line.strip():
             break
         match = TOC_ENTRY_RE.match(line)
         if match:
             entries.append(match.group(2).strip())
+            index += 1
             continue
         plain = TOC_PLAIN_ENTRY_RE.match(line)
         if plain:
@@ -250,8 +255,7 @@ def extract_table_of_contents(lines: Sequence[str]) -> Tuple[Optional[int], List
             count = plain_counts.get(base, 0)
             entries.append(base if count == 0 else f'{base}-{count + 1}')
             plain_counts[base] = count + 1
-            continue
-        if not line.strip():
+            index += 1
             continue
         break
     return start + 1, entries
@@ -393,9 +397,6 @@ def validate_references(markdown_path: Path, skill_root: Path, findings: Finding
             cleaned = cleaned.split()[0]
         cleaned = cleaned.split('#', 1)[0]
         if not cleaned:
-            return
-        if '..' in cleaned.split('/'):
-            blockers.append(target)
             return
         checked += 1
         if cleaned.startswith('/') or cleaned.startswith('~') or re.match(r'^[A-Za-z]:', cleaned):
@@ -642,7 +643,7 @@ def audit_evals(findings: Findings, evals_path: Optional[Path]) -> None:
             findings.add('S09', 'BLOCKER', 'pass', 'evals', f'cases={len(cases)} models={distinct_models}', 'The eval file includes at least three cases and three distinct provider-neutral recorded models.', '', 'Re-run; expect S09 pass.')
 
 
-def build_fixture(lines: int, with_toc: bool = True, extra_heading: Optional[str] = None, toc_extra: Optional[str] = None, toc_style: str = 'link') -> str:
+def build_fixture(lines: int, with_toc: bool = True, extra_heading: Optional[str] = None, toc_extra: Optional[str] = None, toc_style: str = 'link', toc_body: Optional[str] = None) -> str:
     frontmatter = "---\nname: fixture-skill\ndescription: Use when fixture boundary testing.\nlicense: MIT\n---\n"
     if toc_style == 'plain':
         toc = '## Table of Contents\n\n- Body\n' if with_toc else ''
@@ -655,7 +656,7 @@ def build_fixture(lines: int, with_toc: bool = True, extra_heading: Optional[str
     heading = '## Body\n\n'
     if extra_heading:
         heading += extra_heading + '\n\n'
-    head_lines = frontmatter.splitlines() + toc.splitlines() + heading.splitlines()
+    head_lines = frontmatter.splitlines() + toc.splitlines() + (toc_body or '').splitlines() + heading.splitlines()
     padding_needed = lines - len(head_lines)
     if padding_needed < 0:
         raise ValueError('fixture too small')
@@ -679,11 +680,15 @@ def run_boundary_self_tests() -> List[Dict[str, Any]]:
                 eval_path = root / 'evals.yaml'
                 eval_path.write_text(evals, encoding='utf-8')
             report = evaluate_skill(root, evals=eval_path, skip_scripts=skip_scripts)
-            actual = 'missing'
-            for result in report['results']:
-                if result['rule'] == expected_rule:
-                    actual = result['status']
-                    break
+            statuses = [result['status'] for result in report['results'] if result['rule'] == expected_rule]
+            if not statuses:
+                actual = 'missing'
+            elif expected_status == 'pass':
+                actual = 'pass' if all(status == 'pass' for status in statuses) else 'fail'
+            elif expected_status == 'fail':
+                actual = 'fail' if any(status == 'fail' for status in statuses) else 'pass'
+            else:
+                actual = 'not_applicable' if all(status == 'not_applicable' for status in statuses) else 'fail'
             cases.append({'case': name, 'rule': expected_rule, 'expected': expected_status, 'actual': actual, 'pass': actual == expected_status})
 
     check_fixture('good-short', build_fixture(80, with_toc=False), 'S01', 'pass')
@@ -700,6 +705,7 @@ def run_boundary_self_tests() -> List[Dict[str, Any]]:
     check_fixture('toc-missing-entry', build_fixture(101, with_toc=True, extra_heading='## More'), 'S03', 'fail')
     check_fixture('toc-unresolved', build_fixture(101, with_toc=True, toc_extra='- [Missing](#missing)\n'), 'S03', 'fail')
     check_fixture('plain-toc-pass', build_fixture(101, with_toc=True, toc_style='plain'), 'S03', 'pass')
+    check_fixture('toc-content-bullets', build_fixture(101, with_toc=True, toc_body='\n- content bullet one\n- content bullet two\n'), 'S03', 'pass')
     check_fixture('xml-description', '---\nname: fixture-skill\ndescription: Use when <extract> text.\n---\n\nBody.\n', 'S01', 'fail')
     check_fixture(
         'xml-description-with-attributes',
@@ -715,6 +721,23 @@ def run_boundary_self_tests() -> List[Dict[str, Any]]:
     check_fixture('duplicate-h2-missing-entry', build_fixture(101, with_toc=True, extra_heading='## Setup').replace('## Setup\n\n', '## Setup\n\nfirst\n\n## Setup\n\nsecond\n', 1), 'S03', 'fail')
     check_fixture('windows-path', '---\nname: fixture-skill\ndescription: Use when windows path fixture.\nlicense: MIT\n---\n\nSee [guide](scripts\\guide.md).\n', 'S04', 'fail', extra_files={'scripts/guide.md': 'Fixture guide.\n'})
     check_fixture('fenced-missing-command', '---\nname: fixture-skill\ndescription: Use when fenced command fixture.\nlicense: MIT\n---\n\n```bash\npython scripts/missing.py\n```\n', 'S04', 'fail')
+    check_fixture(
+        'parent-reference-valid',
+        '---\nname: fixture-skill\ndescription: Use when parent reference fixture.\nlicense: MIT\n---\n\nBody.\n',
+        'S04',
+        'pass',
+        extra_files={
+            'references/notes.md': 'See `../scripts/tool.py`.\n',
+            'scripts/tool.py': 'def main():\n    return 0\n',
+        },
+    )
+    check_fixture(
+        'parent-escape-invalid',
+        '---\nname: fixture-skill\ndescription: Use when parent escape fixture.\nlicense: MIT\n---\n\nBody.\n',
+        'S04',
+        'fail',
+        extra_files={'references/notes.md': 'See `../../etc/passwd`.\n'},
+    )
     check_fixture('generic-script', '---\nname: fixture-skill\ndescription: Use when generic script fixture.\nlicense: MIT\n---\n\nBody.\n', 'S06', 'fail', extra_files={'scripts/utils.py': 'def main():\n    return 0\n'})
     check_fixture('generic-function', '---\nname: fixture-skill\ndescription: Use when generic function fixture.\nlicense: MIT\n---\n\nBody.\n', 'S06', 'fail', extra_files={'scripts/validate_fixture.py': 'def process(data):\n    return data\n'})
     check_fixture('nested-reference', '---\nname: fixture-skill\ndescription: Use when nested reference fixture.\nlicense: MIT\n---\n\nBody.\n', 'S08', 'fail', extra_files={'references/sub/deep.md': 'Deep reference.\n'})

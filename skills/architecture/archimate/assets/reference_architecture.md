@@ -7,9 +7,9 @@
 
 - [Scenario: "Next-Gen Insurance Platform"](#scenario-next-gen-insurance-platform)
 - [Elements (canonical, single identity each)](#elements-canonical-single-identity-each)
-- [Relationships (all validated against relationship_tables.json)](#relationships-all-validated-against-relationship_tablesjson)
+- [Relationships (all validated against the relationship matrix)](#relationships-all-validated-against-the-relationship-matrix)
 - [Views (all from ONE underlying model — no duplicated canonical elements)](#views-all-from-one-underlying-model--no-duplicated-canonical-elements)
-- [Derivation demonstration (valid, per derivation.json DR rules)](#derivation-demonstration-valid-per-derivationjson-dr-rules)
+- [Derivation demonstration (valid, per derivation rules)](#derivation-demonstration-valid-per-derivation-rules)
 - [Semantic competence demonstrated](#semantic-competence-demonstrated)
 - [Validation Against Implementation Matrix (transparency)](#validation-against-implementation-matrix-transparency)
 - [Source traceability](#source-traceability)
@@ -75,7 +75,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 - Plateau: "Digital Issuance Live" (aggregates Policy Administration System v1)
 - Gap: "Legacy Batch Gap" (between Plateau "Baseline" and Plateau "Digital Issuance Live")
 
-### Relationships (all validated against relationship_tables.json)
+### Relationships (all validated against the relationship matrix)
 
 | Source | Relationship | Target | Basis |
 |---|---|---|---|
@@ -89,7 +89,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 | Application Service | realization | Business Service "Digital Policy Offering" | application→business B.5 |
 | Application Component "Policy Admin System" | assignment | Application Service "Policy Issuance Service" | application B.5 |
 | Application Component | assignment | Node "Cloud Host" | application→technology B.5 |
-| Node | assignment | (none; uses serving/flow per matrix) | — see version_differences |
+| Node | assignment | (none; uses serving/flow per matrix) | — see `references/version_differences.md` |
 | Business Process | access | Data Object "Policy Application" | business B.5 |
 | Application Process | access | Data Object "Policy Application" | application B.5 |
 | Data Object | realization | Artifact "policy-schema.json" | application→technology B.5 |
@@ -109,7 +109,7 @@ The scenario: a stakeholder-driven goal realized through capabilities, applicati
 | Implementation & Migration | Delivery plan | How is it delivered? | Work Package, Deliverable, Plateau, Gap, Implementation Event |
 | Organization | Business structure | Who is responsible? | Business Actor, Role, Process, Service |
 
-### Derivation demonstration (valid, per derivation.json DR rules)
+### Derivation demonstration (valid, per derivation rules)
 
 - **DR2 (structural chain):** Application Component →(assignment) Application Service →(realization) Business Service. Derived: Application Component →(realization, weakest) Business Service. [Valid]
 - **DR8 (triggering transitivity):** Implementation Event "Go Live" →(triggering) Work Package →(triggering) ... Derived triggering chain. [Valid]

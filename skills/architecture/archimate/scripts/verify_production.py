@@ -133,7 +133,7 @@ def validate_json(model, *extra):
         return rc, {"_raw": out}
 
 
-def check(cond, msg, detail=""):
+def assert_condition(cond, msg, detail=""):
     print(("  [PASS] " if cond else "  [FAIL] ") + msg)
     if not cond and detail:
         print("         " + str(detail).replace("\n", "\n         "))
@@ -198,7 +198,7 @@ def main():
     def ck(cond, msg, detail=""):
         nonlocal fails, checks
         checks += 1
-        fails += check(cond, msg, detail)
+        fails += assert_condition(cond, msg, detail)
 
     with tempfile.TemporaryDirectory(prefix="archimate-production-") as work:
         # ---- 1. Production validator: valid model PASS ----

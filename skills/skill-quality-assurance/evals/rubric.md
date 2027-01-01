@@ -5,10 +5,10 @@ This skill ships an 8-case evaluation suite in `evals.yaml` with three provider-
 ## What the suite covers
 
 - S01: XML/reserved/vague/trigger frontmatter defects.
-- S02: line/token limits (covered by the 28-case self-test).
+- S02: line/token limits (covered by the 31-case self-test).
 - S03: TOC completeness, plain entries, duplicate headings, long reference files.
 - S04: Windows/absolute/home paths, broken relative references, fenced commands, symlink escapes.
-- S05: the self-test boundary suite (28 cases).
+- S05: the self-test boundary suite (31 cases).
 - S06: generic script/function naming.
 - S07: unreferenced scripts and non-portable command paths.
 - S08: nested references, unlinked depth-1 references, cross-reference links.

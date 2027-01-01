@@ -93,21 +93,21 @@ Counting conventions:
 
 - Check: SKILL.md and each references/**.md file longer than 100 lines has a TOC heading (Table of Contents or Contents, optional colon) within the first 100 lines; link-style or plain-text entries resolve; every H2 heading appears, with duplicate headings listed distinctly.
 - Severity: BLOCKER.
-- Algorithm: locate the TOC heading; parse link entries `[text](#anchor)` and plain entries with the same slugger; use mapped duplicate slugs for H2 coverage; scan references recursively.
+- Algorithm: locate the TOC heading; parse link entries `[text](#anchor)` and plain entries with the same slugger; treat the entry list as contiguous — the first blank line after the entries, or a non-entry line, ends the TOC, so following content bullets are not entries; use mapped duplicate slugs for H2 coverage; scan references recursively.
 - Boundaries: 100/101 lines; TOC at line 100 vs 101; missing entry; unresolved anchor; duplicate heading slugs; plain-text entries; `Contents:` heading; TOC after line 100; nested reference file.
 - Example: a 101-line file with a Body H2 and a Body TOC entry passes; a 101-line file missing More from the TOC, pointing to a nonexistent anchor, or listing only one of two duplicate Setup headings fails S03.
 
 ## S04 Package-relative references
 
-- Check: every Markdown link, inline-code file reference, and documented interpreter command path in SKILL.md and references/**.md is package-relative, exists, has no `..` escape, is not absolute/home-relative, and is not a Windows path. Symlink escapes are BLOCKERs. URLs and anchor-only links are ignored.
-- Severity: BLOCKER for `..`, absolute/home paths, Windows paths, or paths outside the skill root/symlink escape; MAJOR for unresolved relative paths and documented command paths.
-- Algorithm: resolve each target against the containing markdown file; reject escapes/absolute paths; scan fenced blocks for `python|bash|sh|node|deno|bun` plus a known script extension; skip flags, placeholders, and non-path commands.
-- Boundaries: broken relative file, ../../etc/passwd, /etc/passwd, ~/file, missing missing.md, valid references/rules.md, `scripts\guide.md`, fenced `python scripts/missing.py`, fenced `python --version`, symlink to /etc/passwd.
-- Example: a link or inline code to references/rules.md passes when the file exists; missing.md, ../../etc/passwd, /etc/passwd, ~/file, a Windows path, or a symlink escape fails S04 as MAJOR or BLOCKER respectively.
+- Check: every Markdown link, inline-code file reference, and documented interpreter command path in SKILL.md and references/**.md is package-relative, exists, has no `..` that leaves the skill root (a non-escaping `..` is allowed), is not absolute/home-relative, and is not a Windows path. Symlink escapes are BLOCKERs. URLs and anchor-only links are ignored.
+- Severity: BLOCKER for `..` that escapes the root, absolute/home paths, Windows paths, or paths outside the skill root/symlink escape; MAJOR for unresolved relative paths and documented command paths.
+- Algorithm: resolve each target against the containing markdown file; allow `..` that stays inside the skill root and reject escapes/absolute paths; scan fenced blocks for `python|bash|sh|node|deno|bun` plus a known script extension; skip flags, placeholders, and non-path commands.
+- Boundaries: broken relative file, ../../etc/passwd, /etc/passwd, ~/file, missing missing.md, valid references/rules.md, valid parent-relative `../scripts/tool.py` from a reference file, `scripts\guide.md`, fenced `python scripts/missing.py`, fenced `python --version`, symlink to /etc/passwd.
+- Example: a link or inline code to references/rules.md passes when the file exists; missing.md, ../../etc/passwd, /etc/passwd, ~/file, a Windows path, or a symlink escape fails S04 as MAJOR or BLOCKER respectively; a non-escaping `../scripts/tool.py` from a reference file passes.
 
 ## S05 Boundary self-test
 
-- Check: the script's embedded boundary fixtures produce the expected S01–S09 statuses; the suite has 28 cases.
+- Check: the script's embedded boundary fixtures produce the expected S01–S09 statuses; the suite has 31 cases.
 - Severity: BLOCKER when --self-test is used.
 - Algorithm: run each fixture through evaluate_skill, compare the expected rule/status, include per-case details, and aggregate pass/fail.
 - Boundaries: each fixture case; missing fixture; unexpected status; self-test with --skip-scripts or --evals.
