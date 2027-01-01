@@ -61,8 +61,6 @@ Do not activate for general GitHub operations, generic code writing, architectur
 - `assets/pr-body-template.md` — PR Body sections, placeholders, and the `pr-risk-json` fence.
 - `assets/pr-artifact-template.html` — self-contained HTML shell with gauge markup, diagram slot, manifest script, freshness banner, and responsive/print rules.
 
-See the templates for the exact placeholders. The diagram is generated from `diagram/1` JSON; there are no separate diagram assets.
-
 ## Scripts
 
 Run from the skill root. All scripts use the Python standard library only. Exit codes: `0` success/pass, `1` check failed or required freshness/drift condition not met, `2` invalid input or internal error.
@@ -100,7 +98,6 @@ A report is bound to a `head_sha`. It is `fresh` when that SHA equals the curren
 - `scripts/pr_body.py test` does not execute acceptance commands unless `--run-checks` is passed. Commands run with a timeout and their output is redacted and hashed; evidence stores a short redacted summary, not secrets.
 - The HTML is self-contained: no remote fonts, scripts, images, or stylesheets. Links are allowed; loaded resources are not.
 - Do not edit the body/artifact by hand if the manifest/checklist or SVG values must stay consistent. Use the scripts; `update` preserves human prose outside the managed regions.
-- `scripts/publish_pr_report.py` is the only GitHub-mutating script and requires `--confirm-publish`. It never publishes without explicit approval.
 - Source files contain no added comments or docstrings; put explanations in Markdown.
 
 ## Verification
@@ -115,7 +112,7 @@ Run the external skill-quality-assurance checker from its own package with
 `--skill . --format json --evals evals.yaml --fail-on any`. The checker is not
 part of this package.
 
-The QA checker is an external tool, not part of the skill. A structural PASS is not proof of semantic correctness; the unittest suite and end-to-end fixtures provide behavioral evidence. Also run a clean-room copy under the real skill name and compare QA JSON for byte identity.
+A structural PASS is not proof of semantic correctness; the unittest suite and end-to-end fixtures provide behavioral evidence. Also run a clean-room copy under the real skill name and compare QA JSON for byte identity.
 
 ## Non-goals
 

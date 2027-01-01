@@ -120,10 +120,6 @@ See `references/terminology-model.md` for the full model and constraints.
 
 ## Naming
 
-Meaningful names reduce ambiguity and maintenance cost. Evaluate identifiers
-against domain meaning, language/framework conventions, and justified
-exceptions.
-
 - Prefer names that state the domain concept or behavior:
   `assessStakeholderConcern`, `registerArchitecturePrinciple`,
   `validateArchitectureHandoff`, `identifyBusinessCapability`.
@@ -140,9 +136,6 @@ exceptions.
   `references/naming-rules.md` and `references/validation-boundaries.md`.
 
 ## Vocabulary mechanism (project-specific)
-
-The reusable skill provides the method; each project owns its authoritative
-vocabulary.
 
 - Canonical source: one machine-readable file per project (for example
   `vocabulary.yaml`), containing version, contexts, and concept entries.

@@ -126,11 +126,6 @@ Apply tactical patterns only where they solve a identified problem:
   Prefer explicit business invariants and eventual consistency where the
   domain allows it; document the trade-off.
 
-Model-driven design connects a precise model to implementation. It is useful
-when the model is stable and the mapping is verifiable; it is not a requirement
-for every domain. Code is a model too, but it is not automatically a faithful
-or complete model.
-
 ## Recognizing unnecessary complexity
 
 Stop and question the design when:
@@ -191,13 +186,6 @@ Evaluate a DDD decision with questions such as:
 Distinguish established DDD principles, author-specific interpretations,
 project conventions, proposed enforcement, and experimentally verified
 behavior. Do not claim deterministic proof of arbitrary semantic correctness.
-
-## Relationship to ubiquitous-language
-
-`ubiquitous-language` owns the authoritative vocabulary and the operational
-rules for terminology, naming validation, and vocabulary evolution. This skill
-consumes approved terminology when modeling and mapping contexts. It does not
-duplicate the vocabulary schema, approval workflow, or validators.
 
 ## References
 
