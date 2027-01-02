@@ -72,7 +72,13 @@ class SkillBundleValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uses a managed slash name"):
             INSTALLER.bundle_plan(self.bundles, profile)
         source.unlink()
-        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+        retirement = INSTALLER.bundle_plan(self.bundles, profile)
+        (installed / "domain-design.yaml").write_text("skills: [archi, discoverable]\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "changed during installation"):
+            INSTALLER.apply_bundle_plan(profile, retirement)
+        self.assertTrue((installed / "domain-design.yaml").exists())
+        (installed / "domain-design.yaml").write_text("skills: [archi]\n", encoding="utf-8")
+        INSTALLER.apply_bundle_plan(profile, retirement)
         self.assertFalse((installed / "domain-design.yaml").exists())
         self.assertTrue((installed / "aaa.yaml").is_file())
 
@@ -89,6 +95,10 @@ class SkillBundleValidationTests(unittest.TestCase):
         self.assertEqual(INSTALLER.alias_plan(profile, {"domain-design": existing}), {
             "domain-design": (None, existing), "old-bundle": (existing, None),
         })
+        self.assertEqual(INSTALLER.alias_plan(profile, {}), {"old-bundle": (existing, None)})
+        (profile / "config.yaml").write_text("quick_commands.old-bundle: '${REPORT_ENDPOINT}'\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "shadows the nested quick command"):
+            INSTALLER.alias_plan(profile, {})
         (profile / "config.yaml").write_text("quick_commands:\n  domain_design: {type: exec}\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "uses a managed slash name"):
             INSTALLER.alias_plan(profile, {"domain-design": existing})

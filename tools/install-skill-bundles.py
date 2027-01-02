@@ -77,10 +77,10 @@ def bundle_plan(source, profile):
             continue
         if existing is not None and digest(existing) != previous.get(name):
             raise ValueError(f"Profile already has a locally managed bundle at {path}.")
-        changes[path] = desired
+        changes[path] = (existing, desired)
     if destination.exists():
         for path in bundle_files(destination):
-            if path.name in current or (path in changes and changes[path] is None):
+            if path.name in current or (path in changes and changes[path][1] is None):
                 continue
             try:
                 local = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
@@ -95,7 +95,9 @@ def apply_bundle_plan(profile, plan):
     current, changes = plan
     destination = profile / "skill-bundles"
     destination.mkdir(exist_ok=True)
-    for path, content in changes.items():
+    for path, (existing, content) in changes.items():
+        if installed_content(path) != existing:
+            raise ValueError(f"Profile bundle changed during installation at {path}.")
         if content is None:
             path.unlink(missing_ok=True)
         else:
@@ -115,24 +117,30 @@ def bundle_alias(path):
     return {"type": "alias", "target": target}
 
 
-def quick_commands(profile):
+def quick_commands(profile, protected=()):
     config_path = profile / "config.yaml"
     data = yaml.safe_load(config_path.read_text(encoding="utf-8-sig")) if config_path.exists() else None
     if data is None:
         return {}
     if not isinstance(data, dict) or not isinstance(data.get("quick_commands", {}), dict):
         raise ValueError(f"Expected a quick_commands mapping in {config_path}.")
+    for name in protected:
+        if f"quick_commands.{name}" in data:
+            raise ValueError(f"Literal quick_commands.{name} shadows the nested quick command in {config_path}.")
     return data.get("quick_commands", {})
 
 
 def alias_plan(profile, aliases):
-    commands = quick_commands(profile)
     previous = read_manifest(profile / "skill-bundles" / ALIASES)
+    names = aliases.keys() | previous.keys()
+    if not names:
+        return {}
+    commands = quick_commands(profile, names)
     for name in commands:
         if isinstance(name, str) and name not in aliases and name.strip().lstrip("/").lower().replace("_", "-") in aliases:
             raise ValueError(f"Profile quick command /{name} uses a managed slash name in {profile}.")
     changes = {}
-    for name in sorted(aliases.keys() | previous.keys()):
+    for name in sorted(names):
         if not SLUG.fullmatch(name):
             raise ValueError(f"Invalid managed quick command name in {profile}.")
         if name in commands and commands[name] != aliases.get(name) and commands[name] != previous.get(name):
@@ -143,17 +151,20 @@ def alias_plan(profile, aliases):
 
 
 def apply_alias_plan(profile, aliases, changes):
+    manifest_path = profile / "skill-bundles" / ALIASES
+    if not aliases and not changes and not manifest_path.exists():
+        return
     selector = profile.name if profile.parent.name == "profiles" else "default"
     environment = {**os.environ, "HERMES_HOME": str(profile)}
     for name, (existing, target) in changes.items():
-        if quick_commands(profile).get(name) != existing:
+        if quick_commands(profile, (name,)).get(name) != existing:
             raise ValueError(f"Profile quick command /{name} changed during installation in {profile}.")
         key = f"quick_commands.{name}"
         action = ["set", key, json.dumps(target)] if target is not None else ["unset", key]
         subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment, timeout=30)
         if quick_commands(profile).get(name) != target:
             raise ValueError(f"Hermes did not update quick command /{name} in {profile}.")
-    write_manifest(profile / "skill-bundles" / ALIASES, aliases)
+    write_manifest(manifest_path, aliases)
 
 
 def main():
@@ -164,15 +175,15 @@ def main():
     source = Path(__file__).resolve().parents[1] / "skill-bundles"
     try:
         aliases = {path.stem: bundle_alias(path) for path in bundle_files(source)} if args.gateway_aliases else {}
-        profiles = dict.fromkeys(Path(os.path.abspath(path.expanduser())) for path in args.profile_dir)
-        plans = [
-            (profile, bundle_plan(source, profile), alias_plan(profile, aliases) if args.gateway_aliases else {})
-            for profile in profiles
-        ]
+        profiles = dict.fromkeys(path.expanduser().resolve(strict=True) for path in args.profile_dir)
+        plans = []
+        for profile in profiles:
+            if profile.parent.name == "profiles" and (profile.name != profile.name.lower() or profile.name == "default"):
+                raise ValueError(f"Expected a canonical named Hermes profile at {profile}.")
+            plans.append((profile, bundle_plan(source, profile), alias_plan(profile, aliases)))
         for profile, bundles, alias_changes in plans:
             count = apply_bundle_plan(profile, bundles)
-            if args.gateway_aliases:
-                apply_alias_plan(profile, aliases, alias_changes)
+            apply_alias_plan(profile, aliases, alias_changes)
             print(f"Installed {count} versioned Hermes bundles in {profile / 'skill-bundles'}.")
     except (OSError, ValueError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         print(f"Cannot install skill bundles: {exc}", file=sys.stderr)
