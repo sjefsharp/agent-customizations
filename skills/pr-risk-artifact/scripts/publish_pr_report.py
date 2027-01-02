@@ -11,6 +11,7 @@ SCRIPTS = SKILL_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import pr_artifact
 import pr_body
+from verify_pr_evidence import artifact_version
 
 
 def gh_auth_status(env):
@@ -23,23 +24,24 @@ def gh_extension_list(env):
 
 def gh_pr_view(pr, repo, env):
     pr = cli_safety.safe_pr(pr, "pull request")
-    cmd = ["gh", "pr", "view", str(pr), "--json", "number,url,headRefOid"]
+    cmd = ["gh", "pr", "view", str(pr), "--json", "number,url,headRefOid,body"]
     if repo:
         cmd.extend(["--repo", cli_safety.safe_repo(repo, "repository")])
     return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
-def publish_argv(pr, url, body, artifact, name, repo):
+def publish_argv(pr, url, body, artifact, name, repo, bound):
     pr = cli_safety.safe_pr(pr, "pull request")
     name = cli_safety.safe_name(name, "artifact name")
     allowed = cli_safety.allowed_roots(SKILL_ROOT)
-    body_path = cli_safety.safe_path(body, allowed, "body", must_exist=True, want_file=True)
+    cli_safety.safe_path(body, allowed, "body", must_exist=True, want_file=True)
     artifact_path = cli_safety.safe_path(artifact, allowed, "artifact", must_exist=True, want_file=True)
     if repo:
         repo = cli_safety.safe_repo(repo, "repository")
     url = cli_safety.safe_url(url, "pull request URL")
-    artifact_cmd = ["gh", "pr-artifact", "publish", url, "--name", name, str(artifact_path)]
-    body_cmd = ["gh", "pr", "edit", str(pr), "--body-file", str(body_path)]
+    commit_oid = cli_safety.safe_sha(bound, "artifact revision")
+    artifact_cmd = ["gh", "pr-artifact", "publish", url, "--name", name, "--commit", commit_oid, str(artifact_path)]
+    body_cmd = ["gh", "pr", "edit", str(pr), "--body-file", "-"]
     if repo:
         body_cmd.extend(["--repo", repo])
     return artifact_cmd, body_cmd
@@ -93,7 +95,6 @@ def main():
             file=sys.stderr,
         )
         return 1
-    artifact_cmd, body_cmd = publish_argv(args.pr, url, args.body, args.artifact, args.name, args.repo)
     try:
         body_path = cli_safety.safe_path(args.body, cli_safety.allowed_roots(SKILL_ROOT), "body", must_exist=True, want_file=True)
         body_text = body_path.read_text(encoding="utf-8")
@@ -113,6 +114,7 @@ def main():
     if problems:
         print("error: " + "; ".join(problems), file=sys.stderr)
         return 1
+    artifact_cmd, body_cmd = publish_argv(args.pr, url, args.body, args.artifact, args.name, args.repo, bound)
     if args.dry_run:
         print(" ".join(artifact_cmd))
         print(" ".join(body_cmd))
@@ -130,13 +132,33 @@ def main():
     if artifact_result.returncode != 0:
         print("error: artifact publication failed; the PR body was not updated", file=sys.stderr)
         return 1
-    body_result = subprocess.run(body_cmd, capture_output=True, text=True)
+    try:
+        repo = args.repo or cli_safety.safe_repo("/".join(url.split("/")[3:5]))
+        stored = artifact_version(f"repos/{repo}/pulls/{number}", bound, args.name)
+        if stored.get("body") != artifact_path.read_text(encoding="utf-8"):
+            raise ValueError("stored artifact body differs from the submitted file")
+        confirmation = gh_pr_view(args.pr, args.repo, env)
+        if confirmation.returncode != 0 or json.loads(confirmation.stdout).get("headRefOid") != current:
+            raise ValueError("PR head changed or could not be verified")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        print(f"error: artifact published but readback failed; body was not updated: {exc}", file=sys.stderr)
+        return 1
+    body_text = pr_body.preserve_changelog_reason(body_text, json.loads(confirmation.stdout).get("body"))
+    body_result = subprocess.run(body_cmd, input=body_text, capture_output=True, text=True)
     if body_result.stdout:
         print(body_result.stdout, end="")
     if body_result.stderr:
         print(body_result.stderr, end="", file=sys.stderr)
     if body_result.returncode != 0:
         print("error: artifact published but the PR body update failed", file=sys.stderr)
+        return 1
+    try:
+        confirmation = gh_pr_view(args.pr, args.repo, env)
+        updated = json.loads(confirmation.stdout) if confirmation.returncode == 0 else {}
+        if updated.get("headRefOid") != current or (updated.get("body") or "").rstrip("\n") != body_text.rstrip("\n"):
+            raise ValueError("PR head or saved body differs from the expected update")
+    except (ValueError, TypeError) as exc:
+        print(f"error: artifact and body were written but final readback failed: {exc}", file=sys.stderr)
         return 1
     print(f"published artifact {args.name} and updated PR {number}")
     return 0
