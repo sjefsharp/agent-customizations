@@ -54,8 +54,9 @@ jobs:
           endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
           event_file=$(mktemp "$RUNNER_TEMP/quality-live-XXXXXX.json")
           trap 'rm -f -- "$event_file"' EXIT
-          gh api "$endpoint" --jq '{pull_request:.}' > "$event_file"
-          snapshot=$(jq -ce '.pull_request | {title, state, draft, base:.base.ref, head:.head.sha, auto_merge, body}' "$event_file")
+          snapshot_fields='{title, state, draft, base:.base.ref, base_sha:.base.sha, head:.head.sha, head_ref:.head.ref, auto_merge, body}'
+          gh api "$endpoint" | jq -e '{pull_request:.}' > "$event_file"
+          snapshot=$(jq -ce ".pull_request | $snapshot_fields" "$event_file")
           if ! jq -e --arg head "$HEAD" \
             '.state == "open" and (.draft | not) and .base == "main" and .head == $head and .auto_merge == null' \
             <<< "$snapshot" >/dev/null; then
@@ -74,7 +75,7 @@ jobs:
           fi
           GITHUB_EVENT_PATH="$event_file" node tools/pr-conventions.mjs --live
           python3 -B skills/pr-risk-artifact/scripts/verify_pr_evidence.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD"
-          current=$(gh api "$endpoint" --jq '{title, state, draft, base:.base.ref, head:.head.sha, auto_merge, body}')
+          current=$(gh api "$endpoint" | jq -ce "$snapshot_fields")
           if [ "$snapshot" != "$current" ]; then
             echo "The PR changed after verification; run the live gate again." >&2
             exit 1
