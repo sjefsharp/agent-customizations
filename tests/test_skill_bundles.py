@@ -43,14 +43,14 @@ class SkillBundleValidationTests(unittest.TestCase):
         source.write_text("skills: [archi]\n", encoding="utf-8")
         profile = self.repository / "profile"
         profile.mkdir()
-        INSTALLER.install_bundles(self.bundles, profile)
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
         local = profile / "skill-bundles/domain-design.yaml"
         source.write_text("skills: [discoverable]\n", encoding="utf-8")
-        INSTALLER.install_bundles(self.bundles, profile)
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
         self.assertEqual(local.read_bytes(), source.read_bytes())
         local.write_text("skills: [archi, discoverable]\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "locally managed"):
-            INSTALLER.install_bundles(self.bundles, profile)
+            INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
         self.assertEqual(local.read_text(encoding="utf-8"), "skills: [archi, discoverable]\n")
         self.assertEqual(source.read_text(encoding="utf-8"), "skills: [discoverable]\n")
 
@@ -60,6 +60,46 @@ class SkillBundleValidationTests(unittest.TestCase):
         self.assertEqual(INSTALLER.bundle_alias(source), {
             "type": "alias", "target": "/archi /discoverable Verify the recorded decision.",
         })
+
+    def test_retired_bundle_is_removed_and_local_slash_collision_is_reported(self):
+        source = self.bundles / "domain-design.yaml"
+        source.write_text("skills: [archi]\n", encoding="utf-8")
+        profile = self.repository / "profile"
+        profile.mkdir()
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+        installed = profile / "skill-bundles"
+        (installed / "aaa.yaml").write_text("name: Domain_Design\nskills: [archi]\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "uses a managed slash name"):
+            INSTALLER.bundle_plan(self.bundles, profile)
+        source.unlink()
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+        self.assertFalse((installed / "domain-design.yaml").exists())
+        self.assertTrue((installed / "aaa.yaml").is_file())
+
+    def test_alias_plan_preserves_unrelated_commands_and_retires_owned_alias(self):
+        profile = self.repository / "profile"
+        bundles = profile / "skill-bundles"
+        bundles.mkdir(parents=True)
+        existing = {"type": "alias", "target": "/archi"}
+        INSTALLER.write_manifest(bundles / INSTALLER.ALIASES, {"old-bundle": existing})
+        (profile / "config.yaml").write_text(
+            "quick_commands:\n  report: {type: exec, command: '${REPORT_ENDPOINT}'}\n"
+            "  old-bundle: {type: alias, target: /archi}\n", encoding="utf-8",
+        )
+        self.assertEqual(INSTALLER.alias_plan(profile, {"domain-design": existing}), {
+            "domain-design": (None, existing), "old-bundle": (existing, None),
+        })
+        (profile / "config.yaml").write_text("quick_commands:\n  domain_design: {type: exec}\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "uses a managed slash name"):
+            INSTALLER.alias_plan(profile, {"domain-design": existing})
+
+    def test_blank_instruction_and_unrepresentable_gateway_skills(self):
+        source = self.bundles / "domain-design.yaml"
+        source.write_text("skills: [archi]\ninstruction:\n", encoding="utf-8")
+        self.assertEqual(INSTALLER.bundle_alias(source), {"type": "alias", "target": "/archi"})
+        source.write_text("skills: [architecture/archi]\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "bare skill names"):
+            INSTALLER.bundle_alias(source)
 
     def test_duplicates_in_yaml_are_rejected(self):
         issues = self.check_bundle("architecture-work", "skills: [archi]\nskills: [discoverable]\n")
