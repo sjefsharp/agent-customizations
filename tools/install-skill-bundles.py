@@ -23,14 +23,24 @@ def digest(content):
     return hashlib.sha256(content).hexdigest()
 
 
-def atomic_write(path, content):
-    with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-        temporary = Path(handle.name)
-        handle.write(content)
-        handle.flush()
-        os.fsync(handle.fileno())
+def sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def atomic_write(path, content):
+    handle = NamedTemporaryFile(dir=path.parent, delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
         temporary.replace(path)
+        sync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -122,7 +132,9 @@ def apply_bundle_plan(profile, plan):
     current, changes = plan
     destination = profile / "skill-bundles"
     destination.mkdir(exist_ok=True)
+    sync_directory(profile)
     manifest_path = destination / MANIFEST
+
     def lookup(name):
         return bundle_digest(destination, name)
 
@@ -134,6 +146,7 @@ def apply_bundle_plan(profile, plan):
         write_manifest(manifest_path, {**owned, PENDING: [path.name, before, current.get(path.name)]})
         if content is None:
             path.unlink(missing_ok=True)
+            sync_directory(destination)
         else:
             atomic_write(path, content)
         owned = ownership(manifest_path, lookup, settle=True)
@@ -185,12 +198,14 @@ def alias_plan(profile, aliases):
     return changes
 
 
-def apply_alias_plan(profile, aliases, changes):
+def apply_alias_plan(profile, aliases, changes, lock_fd=None):
     manifest_path = profile / "skill-bundles" / ALIASES
     if not aliases and not changes and not manifest_path.exists():
         return
     selector = profile.name if profile.parent.name == "profiles" else "default"
     environment = {**os.environ, "HERMES_HOME": str(profile)}
+    inherited_locks = () if lock_fd is None else (lock_fd,)
+
     def lookup(name):
         return quick_commands(profile, (name,)).get(name)
 
@@ -202,8 +217,10 @@ def apply_alias_plan(profile, aliases, changes):
         action = ["set", key, json.dumps(target)] if target is not None else ["unset", key]
         write_manifest(manifest_path, {**owned, PENDING: [name, existing, target]})
         try:
-            subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment, timeout=30)
+            subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment,
+                           timeout=30, pass_fds=inherited_locks)
         finally:
+            sync_directory(profile)
             owned = ownership(manifest_path, lookup, settle=True)
         if lookup(name) != target:
             raise ValueError(f"Hermes did not update quick command /{name} in {profile}.")
@@ -231,10 +248,10 @@ def main():
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError as exc:
                     raise ValueError(f"A bundle installation is already running in {profile}.") from exc
-                plans.append((profile, bundle_plan(source, profile), alias_plan(profile, aliases)))
-            for profile, bundles, alias_changes in plans:
+                plans.append((profile, descriptor, bundle_plan(source, profile), alias_plan(profile, aliases)))
+            for profile, descriptor, bundles, alias_changes in plans:
                 count = apply_bundle_plan(profile, bundles)
-                apply_alias_plan(profile, aliases, alias_changes)
+                apply_alias_plan(profile, aliases, alias_changes, descriptor)
                 print(f"Installed {count} versioned Hermes bundles in {profile / 'skill-bundles'}.")
     except (OSError, ValueError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         print(f"Cannot install skill bundles: {exc}", file=sys.stderr)

@@ -138,6 +138,7 @@ class SkillBundleValidationTests(unittest.TestCase):
         config = profile / "config.yaml"
 
         def native_update(command, **options):
+            self.assertEqual(options["pass_fds"], (23,))
             if command[-2] == "quick_commands.domain-design":
                 config.write_text(yaml.safe_dump({"quick_commands": {"domain-design": aliases["domain-design"]}}))
                 return
@@ -145,7 +146,7 @@ class SkillBundleValidationTests(unittest.TestCase):
 
         with patch.object(INSTALLER.subprocess, "run", side_effect=native_update):
             with self.assertRaises(subprocess.TimeoutExpired):
-                INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases))
+                INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases), lock_fd=23)
         self.assertEqual(INSTALLER.read_manifest(installed / INSTALLER.ALIASES), {"domain-design": aliases["domain-design"]})
         self.assertEqual(INSTALLER.alias_plan(profile, {}), {"domain-design": (aliases["domain-design"], None)})
 
