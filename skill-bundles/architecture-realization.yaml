@@ -1,0 +1,9 @@
+name: architecture-realization
+description: Realize and verify an ArchiMate model in Archi.
+skills:
+  - archi
+  - archimate
+instruction: >-
+  Use Archi for native model operations and ArchiMate for semantic validation.
+  Use the agreed model decisions as input and verify the saved artifact against
+  them. Load ubiquitous-language when new terms or names need review.

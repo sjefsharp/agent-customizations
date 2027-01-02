@@ -26,6 +26,8 @@ jobs:
           while IFS= read -r -d '' manifest; do
             skills-ref validate "$(dirname "$manifest")"
           done < <(find skills -name SKILL.md -print0)
+      - name: Validate Hermes skill bundles
+        run: python -B tools/validate-skill-bundles.py
       - name: Run repository tests
         run: |
           python -B -m unittest discover -s tests
