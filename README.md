@@ -22,7 +22,17 @@ The YAML files in `skill-bundles/` define slash commands for recurring tasks:
 
 DDD and Ubiquitous Language remain individual skill packages. CUE validates structured vocabulary and contracts where configured. Vale checks the terminology in prose against the project's vocabulary. Bundle instructions load the relevant skills for a task. The workflow and project checks control sequencing, validation and approvals.
 
-Link `skill-bundles/` from the primary checkout to `skill-bundles` in each consuming Hermes profile. Keep the YAML files in Git and review changes through the usual worktree and PR flow. Run `python -B tools/validate-skill-bundles.py` before pushing so a missing skill fails CI. Use `/bundles` in the profile to inspect the installed commands. [Hermes skill bundles](https://hermesagent.com/docs/user-guide/features/skills#skill-bundles)
+Keep the YAML files in Git and review changes through the usual worktree and PR flow. Install the version from the primary checkout into each consuming Hermes profile:
+
+```sh
+python -B tools/install-skill-bundles.py \
+  --profile-dir "$HOME/.hermes" \
+  --profile-dir "$HOME/.hermes/profiles/architect"
+```
+
+The installer copies the tracked bundle YAML into each profile and records which files it manages. Run it after updating the primary checkout to deploy bundle changes. Profile-local bundle commands then operate on the profile copies. If a local file differs from the last installed copy, the installer reports the conflict for review. Use `/bundles` in the profile to inspect the installed commands.
+
+Run `python -B tools/validate-skill-bundles.py` before pushing. Its reserved command list in `tools/hermes-reserved-commands.txt` includes the built-in names, aliases and retired commands from the installed Hermes Agent release. Refresh the list from the new release's slash command catalog when upgrading Hermes. [Hermes skill bundles](https://hermesagent.com/docs/user-guide/features/skills#skill-bundles)
 
 ## Authoring
 
