@@ -23,13 +23,14 @@ concurrency:
 jobs:
   verify:
     name: Read published PR evidence
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.repository == 'sjefsharp/agent-customizations' && github.ref_name == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          repository: sjefsharp/agent-customizations
+          ref: refs/heads/main
       - name: Verify the current published report
         env:
           GH_TOKEN: ${{ github.token }}

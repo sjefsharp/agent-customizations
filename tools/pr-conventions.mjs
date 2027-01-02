@@ -9,7 +9,7 @@ const categories = new Set(["Added", "Changed", "Deprecated", "Removed", "Fixed"
 const sha = /^[0-9a-f]{40}$/;
 
 function git(args) {
-  return execFileSync("git", args, { cwd: project, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+  return execFileSync("/usr/bin/git", args, { cwd: project, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
 }
 
 function run(binary, args, input) {

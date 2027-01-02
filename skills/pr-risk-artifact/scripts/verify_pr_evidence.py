@@ -14,6 +14,10 @@ import pr_body
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "pr-risk-artifact"
+API_ENDPOINT = re.compile(
+    r"repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pulls/[1-9][0-9]*"
+    r"(?:/artifacts\?commit_oid=[0-9a-f]{40}&per_page=100)?"
+)
 BODY_SECTIONS = tuple(
     line for line in (ROOT / "assets/pr-body-template.md").read_text(encoding="utf-8").splitlines()
     if line.startswith("## ")
@@ -21,11 +25,13 @@ BODY_SECTIONS = tuple(
 
 
 def github_api(endpoint):
+    if not API_ENDPOINT.fullmatch(endpoint):
+        raise ValueError("Invalid GitHub PR evidence endpoint")
     paginated = "/artifacts?" in endpoint
     flags = ["--paginate", "--slurp"] if paginated else []
     result = subprocess.run(
         ["gh", "api", "--hostname", "github.com", "-H", "Accept: application/vnd.github+json",
-         *flags, endpoint], capture_output=True, text=True, timeout=30,
+         *flags, "--", endpoint], capture_output=True, text=True, timeout=30,
     )
     if result.returncode:
         raise ValueError(f"GitHub could not read {endpoint}")

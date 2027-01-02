@@ -47,7 +47,7 @@ jobs:
         run: |
           git diff --check "$(git merge-base "$BASE" "$HEAD")" "$HEAD"
           archive="$RUNNER_TEMP/actionlint_1.7.12_linux_amd64.tar.gz"
-          curl --fail --silent --show-error --location \
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
             --output "$archive"
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
@@ -119,13 +119,11 @@ jobs:
 
       - name: Report pre-existing skill structure findings
         run: |
-          found=0
           while IFS= read -r -d '' manifest; do
             skill="$(dirname "$manifest")"
             result=0
             python -B skills/skill-quality-assurance/scripts/validate_skill_md.py --skill "$skill" --self-test >/tmp/skill-structure.out 2>&1 || result=$?
             if [ "$result" -ne 0 ]; then
-              found=1
               echo "STRUCTURE_FINDING exit=$result skill=$skill"
               sed -n '1,60p' /tmp/skill-structure.out
             fi
