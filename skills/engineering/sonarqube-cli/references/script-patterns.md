@@ -8,12 +8,19 @@ sonar analyze secrets <paths>          # fails on findings, passes otherwise
 
 Distinguish "no findings" from "command broke":
 
+Under `bash -e` (the GitHub Actions default) a bare failing command would end the step before the handler runs, so capture the status through an `if`:
+
 ```bash
-sonar analyze --staged
-case $? in
+if sonar analyze --staged; then
+  rc=0
+else
+  rc=$?
+fi
+
+case $rc in
   0)   echo "Clean, no new issues." ;;
   51)  echo "Issues found, but analysis succeeded." ;;
-  *)   echo "Analysis failed (exit $?)." ; exit 1 ;;
+  *)   echo "Analysis failed (exit $rc)." ; exit 1 ;;
 esac
 ```
 
@@ -28,8 +35,12 @@ Omit `--branch`/`--pull-request` and the command auto-detects a PR when exactly 
 Tolerate `Ctrl+C` cleanly and avoid retrying:
 
 ```bash
-sonar analyze
-rc=$?
+if sonar analyze; then
+  rc=0
+else
+  rc=$?
+fi
+
 if [ "$rc" -eq 130 ]; then
   echo "Cancelled."; exit 130
 fi

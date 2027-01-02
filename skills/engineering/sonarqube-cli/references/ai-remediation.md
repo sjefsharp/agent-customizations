@@ -30,11 +30,15 @@ sonar remediate --project <YourProjectKey> --issues key-1,key-2,key-3
 
 Get keys from `sonar list issues`:
 
+`sonar remediate` accepts at most 20 keys per call, so batch the result set:
+
 ```bash
-sonar list issues --project my-org_my-app --severities BLOCKER --format json \
-  | jq -r '.issues[].key' \
-  | paste -sd, \
-  | xargs -I {} sonar remediate --project my-org_my-app --issues {}
+mapfile -t keys < <(sonar list issues --project my-org_my-app --severities BLOCKER --format json | jq -r '.issues[].key')
+
+for ((i = 0; i < ${#keys[@]}; i += 20)); do
+  batch=$(printf '%s,' "${keys[@]:i:20}")
+  sonar remediate --project my-org_my-app --issues "${batch%,}"
+done
 ```
 
 ## Submission failures
