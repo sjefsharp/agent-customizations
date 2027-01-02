@@ -1,0 +1,2 @@
+quality_python="${QUALITY_PYTHON:-.quality-venv/bin/python}"
+"$quality_python" -B tools/check_branch.py --pre-push

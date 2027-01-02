@@ -61,6 +61,12 @@ class GuardTests(unittest.TestCase):
             with self.assertRaises(guard.Block):
                 guard.inspect(payload(cmd))
 
+    def test_live_evidence_merge_cannot_be_queued(self):
+        with patch.object(guard, "verify", return_value=guard.LIVE_EVIDENCE_CHECKED):
+            self.assertIsNone(guard.inspect(payload(COMMAND)))
+            with self.assertRaisesRegex(guard.Block, "remove --auto"):
+                guard.inspect(payload(COMMAND + " --auto"))
+
     def test_auto_merge_already_enabled_is_allowed(self):
         self.verify_with(auto=True)
         with patch.object(guard, "verify", return_value={"enabled": True}) as verify:

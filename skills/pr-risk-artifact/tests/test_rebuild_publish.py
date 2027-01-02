@@ -42,6 +42,7 @@ class RebuildPublishTests(unittest.TestCase):
 import json
 import os
 import sys
+from pathlib import Path
 
 log = os.environ.get("GH_LOG", "")
 
@@ -60,17 +61,32 @@ if sys.argv[1:3] == ["extension", "list"]:
     print("gh-pr-artifact 1.0.0")
     sys.exit(0)
 if sys.argv[1:3] == ["pr", "view"]:
+    body = Path(log + ".body")
     print(json.dumps({
         "number": 418,
         "url": "https://github.com/o/r/pull/418",
         "headRefOid": os.environ.get("FAKE_HEAD", "old"),
+        "body": body.read_text(encoding="utf-8") if body.exists() else "",
     }))
     sys.exit(0)
 if sys.argv[1:3] == ["pr-artifact", "publish"]:
     record(sys.argv)
+    args = sys.argv
+    artifact = {
+        "name": args[args.index("--name") + 1],
+        "type": "embedded_html",
+        "commit_oid": args[args.index("--commit") + 1],
+        "body": Path(args[-1]).read_text(encoding="utf-8"),
+    }
+    Path(log + ".artifact").write_text(json.dumps([[artifact]]), encoding="utf-8")
+    sys.exit(0)
+if sys.argv[1] == "api" and "/artifacts?" in sys.argv[-1]:
+    print(Path(log + ".artifact").read_text(encoding="utf-8"))
     sys.exit(0)
 if sys.argv[1:2] == ["pr"] and "edit" in sys.argv:
     record(sys.argv)
+    source = sys.argv[sys.argv.index("--body-file") + 1]
+    Path(log + ".body").write_text(Path(source).read_text(encoding="utf-8"), encoding="utf-8")
     sys.exit(0)
 sys.exit(1)
 """,

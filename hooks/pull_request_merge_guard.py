@@ -4,7 +4,11 @@ import re
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import quote
+
+
+LIVE_EVIDENCE_CHECKED = object()
 
 
 class Block(Exception):
@@ -38,9 +42,33 @@ def pages(path):
     return data
 
 
+def verify_local_policy(repo, number, expected, title, required):
+    if repo != "sjefsharp/agent-customizations":
+        return False
+    root = Path(__file__).resolve().parents[1]
+    if "PR conventions" in required:
+        checker = root / "node_modules/@commitlint/cli/cli.js"
+        result = subprocess.run(
+            ["node", str(checker), "--strict"], cwd=root, input=title + "\n",
+            text=True, capture_output=True, timeout=30,
+        )
+        if result.returncode:
+            raise Block("Live PR title failed commit lint; validate the title and install the pinned Node dependencies")
+    if "PR evidence" not in required:
+        return False
+    result = subprocess.run(
+        [sys.executable, "-B", str(root / "skills/pr-risk-artifact/scripts/verify_pr_evidence.py"),
+         "--repo", repo, "--pr", str(number), "--head", expected],
+        cwd=root, text=True, capture_output=True, timeout=90,
+    )
+    if result.returncode:
+        raise Block(result.stderr.strip()[:500] or "Live PR evidence could not be verified")
+    return True
+
+
 def verify(repo, number, expected):
     owner, name = repo.split("/")
-    fields = "state,isDraft,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest"
+    fields = "state,isDraft,title,headRefOid,baseRefName,mergeStateStatus,mergeable,reviewDecision,autoMergeRequest"
 
     def view():
         return gh("pr", "view", str(number), "--repo", repo, "--json", fields)
@@ -128,6 +156,10 @@ def verify(repo, number, expected):
         cursor = info["endCursor"]
     if view() != pr:
         raise Block("PR state changed during verification; recheck")
+    if verify_local_policy(repo, number, expected, pr.get("title", ""), required):
+        if pr.get("autoMergeRequest"):
+            raise Block("Disable existing auto-merge before requesting a live evidence merge")
+        return LIVE_EVIDENCE_CHECKED
     return pr.get("autoMergeRequest")
 
 
@@ -196,6 +228,10 @@ def inspect(payload):
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise Block("A literal full verified head SHA is required")
     auto_merge_request = verify(repo.lower(), int(number), sha)
+    if auto_merge_request is LIVE_EVIDENCE_CHECKED:
+        if auto:
+            raise Block("Live evidence was checked for an immediate merge; remove --auto")
+        return None
     if not auto and not auto_merge_request:
         return {"action": "modify", "args": {"command": shlex.join([*words, "--auto"])}}
 
