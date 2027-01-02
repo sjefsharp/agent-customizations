@@ -149,6 +149,39 @@ class SkillBundleValidationTests(unittest.TestCase):
         self.assertEqual(INSTALLER.read_manifest(installed / INSTALLER.ALIASES), {"domain-design": aliases["domain-design"]})
         self.assertEqual(INSTALLER.alias_plan(profile, {}), {"domain-design": (aliases["domain-design"], None)})
 
+    def test_receipt_write_failure_recovers_pending_bundle_and_alias(self):
+        source = self.bundles / "domain-design.yaml"
+        source.write_text("skills: [archi]\n", encoding="utf-8")
+        profile = self.repository / "profile"
+        profile.mkdir()
+        installed = profile / "skill-bundles"
+        aliases = {"domain-design": INSTALLER.bundle_alias(source)}
+        write_manifest = INSTALLER.write_manifest
+
+        def fail_receipt(path, entries):
+            if INSTALLER.PENDING not in entries and entries:
+                raise OSError("receipt storage unavailable")
+            write_manifest(path, entries)
+
+        with patch.object(INSTALLER, "write_manifest", side_effect=fail_receipt):
+            with self.assertRaisesRegex(OSError, "receipt storage unavailable"):
+                INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+
+        def native_update(command, **options):
+            (profile / "config.yaml").write_text(yaml.safe_dump({"quick_commands": aliases}), encoding="utf-8")
+
+        with patch.object(INSTALLER.subprocess, "run", side_effect=native_update):
+            with patch.object(INSTALLER, "write_manifest", side_effect=fail_receipt):
+                with self.assertRaisesRegex(OSError, "receipt storage unavailable"):
+                    INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases))
+
+        self.assertIn(INSTALLER.PENDING, INSTALLER.read_manifest(installed / INSTALLER.MANIFEST))
+        self.assertIn(INSTALLER.PENDING, INSTALLER.read_manifest(installed / INSTALLER.ALIASES))
+        source.unlink()
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+        self.assertFalse((installed / "domain-design.yaml").exists())
+        self.assertEqual(INSTALLER.alias_plan(profile, {}), {"domain-design": (aliases["domain-design"], None)})
+
     def test_blank_instruction_and_unrepresentable_gateway_skills(self):
         source = self.bundles / "domain-design.yaml"
         source.write_text("skills: [archi]\ninstruction:\n", encoding="utf-8")

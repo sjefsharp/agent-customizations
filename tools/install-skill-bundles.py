@@ -1,10 +1,12 @@
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -13,6 +15,7 @@ import yaml
 
 MANIFEST = ".agent-customizations.json"
 ALIASES = ".agent-customizations-aliases.json"
+PENDING = "$pending"
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -49,6 +52,30 @@ def read_manifest(path):
     return json.loads(content) if content else {}
 
 
+def ownership(path, lookup, *, settle=False):
+    entries = read_manifest(path)
+    if pending := entries.pop(PENDING, None):
+        name, before, after = pending
+        actual = lookup(name)
+        if actual == after:
+            if after is None:
+                entries.pop(name, None)
+            else:
+                entries[name] = after
+        elif actual != before:
+            raise ValueError(f"Profile artifact {name} changed during a previous installation in {path.parent}.")
+        if settle:
+            write_manifest(path, entries)
+    return entries
+
+
+def bundle_digest(directory, name):
+    if Path(name).name != name or Path(name).suffix not in {".yaml", ".yml"}:
+        raise ValueError(f"Invalid managed bundle filename in {directory}.")
+    content = installed_content(directory / name)
+    return digest(content) if content is not None else None
+
+
 def bundle_files(directory):
     return sorted(path for path in directory.iterdir() if path.suffix in {".yaml", ".yml"})
 
@@ -62,7 +89,7 @@ def bundle_plan(source, profile):
     destination = profile / "skill-bundles"
     if not profile.is_dir() or destination.is_symlink():
         raise ValueError(f"Expected a Hermes profile and a profile-owned bundle directory at {destination}.")
-    previous = read_manifest(destination / MANIFEST)
+    previous = ownership(destination / MANIFEST, lambda name: bundle_digest(destination, name))
     files = {path.name: path.read_bytes() for path in bundle_files(source)}
     current = {name: digest(content) for name, content in files.items()}
     managed_slugs = {Path(name).stem for name in current}
@@ -96,17 +123,20 @@ def apply_bundle_plan(profile, plan):
     destination = profile / "skill-bundles"
     destination.mkdir(exist_ok=True)
     manifest_path = destination / MANIFEST
-    owned = read_manifest(manifest_path)
+    def lookup(name):
+        return bundle_digest(destination, name)
+
+    owned = ownership(manifest_path, lookup, settle=True)
     for path, (existing, content) in changes.items():
         if installed_content(path) != existing:
             raise ValueError(f"Profile bundle changed during installation at {path}.")
+        before = digest(existing) if existing is not None else None
+        write_manifest(manifest_path, {**owned, PENDING: [path.name, before, current.get(path.name)]})
         if content is None:
             path.unlink(missing_ok=True)
-            owned.pop(path.name, None)
         else:
             atomic_write(path, content)
-            owned[path.name] = current[path.name]
-        write_manifest(manifest_path, owned)
+        owned = ownership(manifest_path, lookup, settle=True)
     write_manifest(manifest_path, {name: checksum for name, checksum in owned.items() if name in current})
     return len(current)
 
@@ -136,7 +166,7 @@ def quick_commands(profile, protected=()):
 
 
 def alias_plan(profile, aliases):
-    previous = read_manifest(profile / "skill-bundles" / ALIASES)
+    previous = ownership(profile / "skill-bundles" / ALIASES, lambda name: quick_commands(profile, (name,)).get(name))
     names = aliases.keys() | previous.keys()
     if not names:
         return {}
@@ -161,23 +191,21 @@ def apply_alias_plan(profile, aliases, changes):
         return
     selector = profile.name if profile.parent.name == "profiles" else "default"
     environment = {**os.environ, "HERMES_HOME": str(profile)}
-    owned = read_manifest(manifest_path)
+    def lookup(name):
+        return quick_commands(profile, (name,)).get(name)
+
+    owned = ownership(manifest_path, lookup, settle=True)
     for name, (existing, target) in changes.items():
-        if quick_commands(profile, (name,)).get(name) != existing:
+        if lookup(name) != existing:
             raise ValueError(f"Profile quick command /{name} changed during installation in {profile}.")
         key = f"quick_commands.{name}"
         action = ["set", key, json.dumps(target)] if target is not None else ["unset", key]
+        write_manifest(manifest_path, {**owned, PENDING: [name, existing, target]})
         try:
             subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment, timeout=30)
         finally:
-            updated = quick_commands(profile).get(name) == target
-            if updated:
-                if target is None:
-                    owned.pop(name, None)
-                else:
-                    owned[name] = target
-                write_manifest(manifest_path, owned)
-        if not updated:
+            owned = ownership(manifest_path, lookup, settle=True)
+        if lookup(name) != target:
             raise ValueError(f"Hermes did not update quick command /{name} in {profile}.")
     write_manifest(manifest_path, {name: entry for name, entry in owned.items() if name in aliases})
 
@@ -191,15 +219,23 @@ def main():
     try:
         aliases = {path.stem: bundle_alias(path) for path in bundle_files(source)} if args.gateway_aliases else {}
         profiles = dict.fromkeys(path.expanduser().resolve(strict=True) for path in args.profile_dir)
-        plans = []
-        for profile in profiles:
-            if profile.parent.name == "profiles" and (profile.name != profile.name.lower() or profile.name == "default"):
-                raise ValueError(f"Expected a canonical named Hermes profile at {profile}.")
-            plans.append((profile, bundle_plan(source, profile), alias_plan(profile, aliases)))
-        for profile, bundles, alias_changes in plans:
-            count = apply_bundle_plan(profile, bundles)
-            apply_alias_plan(profile, aliases, alias_changes)
-            print(f"Installed {count} versioned Hermes bundles in {profile / 'skill-bundles'}.")
+        with ExitStack() as locks:
+            plans = []
+            for profile in profiles:
+                if profile.parent.name == "profiles" and (profile.name != profile.name.lower() or profile.name == "default"):
+                    raise ValueError(f"Expected a canonical named Hermes profile at {profile}.")
+                lock_path = profile / ".agent-customizations-bundles.lock"
+                descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+                lock = locks.enter_context(os.fdopen(descriptor, "r+"))
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise ValueError(f"A bundle installation is already running in {profile}.") from exc
+                plans.append((profile, bundle_plan(source, profile), alias_plan(profile, aliases)))
+            for profile, bundles, alias_changes in plans:
+                count = apply_bundle_plan(profile, bundles)
+                apply_alias_plan(profile, aliases, alias_changes)
+                print(f"Installed {count} versioned Hermes bundles in {profile / 'skill-bundles'}.")
     except (OSError, ValueError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         print(f"Cannot install skill bundles: {exc}", file=sys.stderr)
         return 1
