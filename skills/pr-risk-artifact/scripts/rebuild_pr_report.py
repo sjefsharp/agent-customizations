@@ -161,13 +161,17 @@ def main():
             criteria_path = tmp_path / "criteria.json"
             criteria_path.write_text(json.dumps({"criteria": manifest.get("acceptance_criteria", [])}), encoding="utf-8")
         diagram_path = cli_safety.safe_path(args.diagram, allowed, "diagram", must_exist=True, want_file=True) if args.diagram else None
+        diagram = json.loads(diagram_path.read_text(encoding="utf-8")) if diagram_path else risk.get("diagram")
+        if not isinstance(diagram, dict) or not diagram.get("nodes"):
+            print("error: provide --diagram or a risk with a diagram", file=sys.stderr)
+            return 2
         if diagram_path is None:
-            diagram = risk.get("diagram") or {}
-            if not diagram.get("nodes"):
-                print("error: provide --diagram or a risk with a diagram", file=sys.stderr)
-                return 2
             diagram_path = tmp_path / "diagram.json"
             diagram_path.write_text(json.dumps(diagram), encoding="utf-8")
+        if diagram != risk.get("diagram") or (risk.get("change") or {}).get("diagram_type") != diagram.get("type"):
+            risk = {**risk, "diagram": diagram, "change": {**(risk.get("change") or {}), "diagram_type": diagram.get("type")}}
+            risk_path = tmp_path / "render-risk.json"
+            risk_path.write_text(json.dumps(risk), encoding="utf-8")
         head = (risk.get("pr") or {}).get("head_sha")
         current = args.current_head_sha or observed_head
         if head:

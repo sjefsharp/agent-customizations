@@ -137,6 +137,23 @@ sys.exit(1)
             [("AC-01", "passed"), ("AC-02", "passed"), ("AC-03", "manual")],
         )
 
+    def test_explicit_diagram_updates_both_report_formats(self):
+        context = json.loads(self.context.read_text(encoding="utf-8"))
+        context.pop("diagram", None)
+        self.context.write_text(json.dumps(context), encoding="utf-8")
+        diagram = self.dir / "explicit-diagram.json"
+        diagram.write_text(json.dumps({
+            "type": "sequence", "title": "Evidence flow", "nodes": [
+                {"id": "author", "label": "Author", "change": "unchanged"},
+                {"id": "review", "label": "Review", "change": "modified"},
+            ],
+            "edges": [{"from": "author", "to": "review", "label": "Verify", "change": "modified"}],
+        }), encoding="utf-8")
+        result = self.rebuild("--diagram", str(diagram))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"diagram_type": "sequence"', self.body.read_text(encoding="utf-8"))
+        self.assertIn('"type": "sequence"', self.artifact.read_text(encoding="utf-8"))
+
     def test_rebuild_check_only_does_not_write(self):
         result = self.rebuild(check_only=True)
         self.assertEqual(result.returncode, 0, result.stderr)
