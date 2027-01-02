@@ -9,6 +9,32 @@ The repository publishes reusable packages from `skills/`. Each directory contai
 - **Hermes profiles.** Configure `skills.external_dirs` with the checkout's `skills/` directory. Hermes supports category directories for filesystem discovery. A GitHub tap scans the immediate children of its configured path, so a tap at `skills/` only lists direct packages. Configure an architecture tap at `skills/architecture/` or install an individual package by path if distributing through taps. [Hermes skill discovery and taps](https://hermesagent.com/docs/user-guide/features/skills)
 - **Codex projects.** Install a selected package directory with its supporting files under the consuming project's `.agents/skills/` or the user's `~/.agents/skills/`. [Codex skill discovery](https://developers.openai.com/codex/skills)
 
+## Hermes skill bundles
+
+The YAML files in `skill-bundles/` define slash commands for recurring tasks:
+
+| Command | Use |
+| --- | --- |
+| `/architecture-discovery` | Stakeholder motivation, domain boundaries and vocabulary. |
+| `/architecture-modeling` | ArchiMate modeling and terminology. |
+| `/architecture-realization` | Native Archi operations and ArchiMate verification. |
+| `/domain-design` | Reuse DDD and Ubiquitous Language in any domain-design task. |
+
+DDD and Ubiquitous Language remain individual skill packages. CUE validates structured vocabulary and contracts where configured. Vale checks the terminology in prose against the project's vocabulary. Bundle instructions load the relevant skills for a task. The workflow and project checks control sequencing, validation and approvals.
+
+Keep the YAML files in Git and review changes through the usual worktree and PR flow. Install the version from the primary checkout into each consuming Hermes profile:
+
+```sh
+python -B tools/install-skill-bundles.py \
+  --profile-dir "$HOME/.hermes" \
+  --profile-dir "$HOME/.hermes/profiles/architect" \
+  --gateway-aliases
+```
+
+The installer copies the tracked YAML into each profile. Run it after updating the primary checkout to deploy bundle changes and remove retired bundles. The installer preserves independently configured files and commands, including identical copies, and reports conflicts with profile-local edits. Use `/bundles` in the profile to inspect the installed commands. The `--gateway-aliases` option uses documented Hermes quick commands for gateway versions that reject a bundle name at dispatch. Those aliases support up to five bare skill names per bundle. After upgrading to native bundle dispatch, run the installer without `--gateway-aliases` to retire the previously managed aliases. After alias changes, verify the commands through each profile's gateway. Restart a gateway serving a messaging adapter if it still uses the previous quick command configuration. Run the installer in the QA Python environment, which includes PyYAML.
+
+Run `python -B tools/validate-skill-bundles.py` before pushing. Its reserved command list in `tools/hermes-reserved-commands.txt` includes the built-in names, aliases and retired commands from the installed Hermes Agent release. Refresh the list from the new release's slash command catalog when upgrading Hermes. [Hermes skill bundles](https://hermesagent.com/docs/user-guide/features/skills#skill-bundles)
+
 ## Authoring
 
 Use the task's existing linked worktree, branch and pull request. For new work, fetch the remote and start one worktree from `origin/main`. Independent sessions can work in separate checkouts at the same time. Start an Architect session in the repository or linked worktree where its task belongs. A workflow job can use its own `workdir`. [Hermes worktrees](https://hermesagent.com/docs/user-guide/git-worktrees) · [Hermes scheduled jobs](https://hermesagent.com/docs/user-guide/features/cron)
