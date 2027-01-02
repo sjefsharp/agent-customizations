@@ -1,7 +1,11 @@
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import yaml
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -102,6 +106,48 @@ class SkillBundleValidationTests(unittest.TestCase):
         (profile / "config.yaml").write_text("quick_commands:\n  domain_design: {type: exec}\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "uses a managed slash name"):
             INSTALLER.alias_plan(profile, {"domain-design": existing})
+
+    def test_existing_identical_files_and_commands_do_not_become_installer_owned(self):
+        source = self.bundles / "domain-design.yaml"
+        source.write_text("skills: [archi]\n", encoding="utf-8")
+        profile = self.repository / "profile"
+        installed = profile / "skill-bundles"
+        installed.mkdir(parents=True)
+        local = installed / "domain-design.yaml"
+        local.write_bytes(source.read_bytes())
+        config = profile / "config.yaml"
+        config.write_text("quick_commands:\n  domain-design: {type: alias, target: /archi}\n", encoding="utf-8")
+        aliases = {"domain-design": INSTALLER.bundle_alias(source)}
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+        INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases))
+        self.assertEqual(INSTALLER.read_manifest(installed / INSTALLER.MANIFEST), {})
+        self.assertEqual(INSTALLER.read_manifest(installed / INSTALLER.ALIASES), {})
+        source.unlink()
+        INSTALLER.apply_bundle_plan(profile, INSTALLER.bundle_plan(self.bundles, profile))
+        self.assertTrue(local.exists())
+        self.assertEqual(INSTALLER.alias_plan(profile, {}), {})
+
+    def test_partial_alias_failure_preserves_ownership_of_successful_writes(self):
+        profile = self.repository / "profile"
+        installed = profile / "skill-bundles"
+        installed.mkdir(parents=True)
+        aliases = {
+            "domain-design": {"type": "alias", "target": "/archi"},
+            "other-bundle": {"type": "alias", "target": "/discoverable"},
+        }
+        config = profile / "config.yaml"
+
+        def native_update(command, **options):
+            if command[-2] == "quick_commands.domain-design":
+                config.write_text(yaml.safe_dump({"quick_commands": {"domain-design": aliases["domain-design"]}}))
+                return
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+
+        with patch.object(INSTALLER.subprocess, "run", side_effect=native_update):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases))
+        self.assertEqual(INSTALLER.read_manifest(installed / INSTALLER.ALIASES), {"domain-design": aliases["domain-design"]})
+        self.assertEqual(INSTALLER.alias_plan(profile, {}), {"domain-design": (aliases["domain-design"], None)})
 
     def test_blank_instruction_and_unrepresentable_gateway_skills(self):
         source = self.bundles / "domain-design.yaml"

@@ -95,14 +95,19 @@ def apply_bundle_plan(profile, plan):
     current, changes = plan
     destination = profile / "skill-bundles"
     destination.mkdir(exist_ok=True)
+    manifest_path = destination / MANIFEST
+    owned = read_manifest(manifest_path)
     for path, (existing, content) in changes.items():
         if installed_content(path) != existing:
             raise ValueError(f"Profile bundle changed during installation at {path}.")
         if content is None:
             path.unlink(missing_ok=True)
+            owned.pop(path.name, None)
         else:
             atomic_write(path, content)
-    write_manifest(destination / MANIFEST, current)
+            owned[path.name] = current[path.name]
+        write_manifest(manifest_path, owned)
+    write_manifest(manifest_path, {name: checksum for name, checksum in owned.items() if name in current})
     return len(current)
 
 
@@ -156,15 +161,25 @@ def apply_alias_plan(profile, aliases, changes):
         return
     selector = profile.name if profile.parent.name == "profiles" else "default"
     environment = {**os.environ, "HERMES_HOME": str(profile)}
+    owned = read_manifest(manifest_path)
     for name, (existing, target) in changes.items():
         if quick_commands(profile, (name,)).get(name) != existing:
             raise ValueError(f"Profile quick command /{name} changed during installation in {profile}.")
         key = f"quick_commands.{name}"
         action = ["set", key, json.dumps(target)] if target is not None else ["unset", key]
-        subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment, timeout=30)
-        if quick_commands(profile).get(name) != target:
+        try:
+            subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment, timeout=30)
+        finally:
+            updated = quick_commands(profile).get(name) == target
+            if updated:
+                if target is None:
+                    owned.pop(name, None)
+                else:
+                    owned[name] = target
+                write_manifest(manifest_path, owned)
+        if not updated:
             raise ValueError(f"Hermes did not update quick command /{name} in {profile}.")
-    write_manifest(manifest_path, aliases)
+    write_manifest(manifest_path, {name: entry for name, entry in owned.items() if name in aliases})
 
 
 def main():
