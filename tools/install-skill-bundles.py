@@ -220,7 +220,7 @@ def apply_alias_plan(profile, aliases, changes, lock_fd=None):
             subprocess.run(["hermes", "-p", selector, "config", *action], check=True, env=environment,
                            timeout=30, pass_fds=inherited_locks)
         finally:
-            sync_directory(profile)
+            sync_directory((profile / "config.yaml").resolve().parent)
             owned = ownership(manifest_path, lookup, settle=True)
         if lookup(name) != target:
             raise ValueError(f"Hermes did not update quick command /{name} in {profile}.")

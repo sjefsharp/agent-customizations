@@ -136,6 +136,9 @@ class SkillBundleValidationTests(unittest.TestCase):
             "other-bundle": {"type": "alias", "target": "/discoverable"},
         }
         config = profile / "config.yaml"
+        config_root = self.repository / "central-config"
+        config_root.mkdir()
+        config.symlink_to(config_root / "config.yaml")
 
         def native_update(command, **options):
             self.assertEqual(options["pass_fds"], (23,))
@@ -145,8 +148,10 @@ class SkillBundleValidationTests(unittest.TestCase):
             raise subprocess.TimeoutExpired(command, options["timeout"])
 
         with patch.object(INSTALLER.subprocess, "run", side_effect=native_update):
-            with self.assertRaises(subprocess.TimeoutExpired):
-                INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases), lock_fd=23)
+            with patch.object(INSTALLER, "sync_directory", wraps=INSTALLER.sync_directory) as sync:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    INSTALLER.apply_alias_plan(profile, aliases, INSTALLER.alias_plan(profile, aliases), lock_fd=23)
+                sync.assert_any_call(config_root)
         self.assertEqual(INSTALLER.read_manifest(installed / INSTALLER.ALIASES), {"domain-design": aliases["domain-design"]})
         self.assertEqual(INSTALLER.alias_plan(profile, {}), {"domain-design": (aliases["domain-design"], None)})
 
