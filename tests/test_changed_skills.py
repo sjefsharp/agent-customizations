@@ -23,6 +23,12 @@ class ChangedSkillTests(unittest.TestCase):
         new = {**old, "evidence": "checked=3 unresolved=['references/old.md', 'references/new.md']"}
         self.assertNotEqual(MODULE.finding_key(old), MODULE.finding_key(new))
 
+    def test_finding_keys_keep_only_the_remaining_inherited_target(self):
+        old = {"rule": "S04", "severity": "MAJOR", "location": "SKILL.md",
+               "evidence": "checked=2 unresolved=['old-one.md', 'old-two.md']"}
+        partially_fixed = {**old, "evidence": "checked=1 unresolved=['old-two.md']"}
+        self.assertTrue(set(MODULE.finding_keys(partially_fixed)) < set(MODULE.finding_keys(old)))
+
     def test_partial_removal_leaves_an_invalid_package(self):
         package = Path("skills/example")
         manifest = package / "SKILL.md"

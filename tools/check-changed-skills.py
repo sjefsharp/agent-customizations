@@ -1,4 +1,5 @@
 import argparse
+import ast
 import collections
 import io
 import json
@@ -70,6 +71,17 @@ def finding_key(finding):
     return rule, finding["severity"], location, evidence
 
 
+def finding_keys(finding):
+    key = finding_key(finding)
+    if finding["rule"] == "S04":
+        targets = re.fullmatch(r"checked=\d+ (?:unresolved|blockers)=(\[.*\])", finding["evidence"])
+        if targets:
+            for target in dict.fromkeys(ast.literal_eval(targets[1])):
+                yield (*key[:3], target)
+            return
+    yield key
+
+
 def qa_findings(package):
     result = subprocess.run(
         [sys.executable, "-B", str(VALIDATOR), "--skill", str(package), "--format", "json", "--fail-on", "major"],
@@ -81,7 +93,8 @@ def qa_findings(package):
     selected = collections.defaultdict(list)
     for finding in report["results"]:
         if finding["severity"] in BLOCKING and finding["status"] in {"fail", "error"}:
-            selected[finding_key(finding)].append(finding["evidence"])
+            for key in finding_keys(finding):
+                selected[key].append(finding["evidence"])
     return selected
 
 

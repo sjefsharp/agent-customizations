@@ -47,7 +47,7 @@ npm run hooks:install
 npm run test:conventions
 ```
 
-Husky checks staged whitespace and the source comment policy before a commit, uses Commitlint for the message file, and checks outgoing branch names before a push. Install the hook files in each worktree that uses them. GitHub CI checks the PR independently of local hook installation.
+Husky checks staged whitespace and the source comment policy before a commit, uses Commitlint for the message file, and checks outgoing branch names before a push. Install the hooks in each worktree that opts in. Registration uses worktree-specific Git configuration. GitHub CI checks the PR independently of local hook installation.
 
 Use a branch such as `hermes/quality-gates` or `fix/validate-reports`. Use a commit subject and PR title such as `🐛 fix(hooks): validate pushes`. A catalog emoji starts the header. Put breaking-change markers after the type and scope. List or search the Gitmoji catalog with `gitmoji -l` or `gitmoji -s QUERY`. Keep the Husky hook stack as the only local formatter gate.
 
@@ -59,7 +59,7 @@ Publish the reports through `pr-risk-artifact`. Inspect the current remote pair 
 python3 -B skills/pr-risk-artifact/scripts/verify_pr_evidence.py --repo OWNER/REPO --pr NUMBER --head HEAD_SHA
 ```
 
-To recheck artifact-only changes in advisory mode, run the **Published PR evidence** workflow for the PR number. This reads the published body and artifact. The rollout uses the `PR_CONVENTIONS_ENFORCE` and `PR_EVIDENCE_ENFORCE` GitHub variables after piloting and verifying each check source. They affect CI enforcement independently of the ruleset.
+To recheck artifact-only changes in advisory mode, run the **Published PR evidence** workflow for the PR number. This reads the published body and artifact. Before requiring PR conventions, run `npm ci --ignore-scripts` in the primary shared checkout, and check that the installed Commitlint CLI accepts a valid PR title there. Hermes runs the merge guard from that checkout. The rollout uses the `PR_CONVENTIONS_ENFORCE` and `PR_EVIDENCE_ENFORCE` GitHub variables after piloting and verifying each check source. They affect CI enforcement independently of the ruleset.
 
 To make the live evidence recheck mandatory for every merge, run **Controlled quality merge** from the default branch with the PR number and the exact reviewed head. Its job must use a dedicated GitHub App installed only on this repository. Grant Contents write and Pull requests read. Configure the app client ID as `QUALITY_MERGE_APP_CLIENT_ID` and keep its private key in the `quality-merge` environment as `QUALITY_MERGE_APP_PRIVATE_KEY`. Restrict that environment to the default branch.
 

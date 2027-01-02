@@ -48,6 +48,8 @@ def verify_local_policy(repo, number, expected, title, required):
     root = Path(__file__).resolve().parents[1]
     if "PR conventions" in required:
         checker = root / "node_modules/@commitlint/cli/cli.js"
+        if not checker.is_file():
+            raise Block("Install pinned Commitlint dependencies in the shared checkout before requiring PR conventions")
         result = subprocess.run(
             ["node", str(checker), "--strict"], cwd=root, input=title + "\n",
             text=True, capture_output=True, timeout=30,

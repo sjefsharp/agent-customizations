@@ -77,6 +77,11 @@ class PublishedEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "visible acceptance summary"):
             verify_pr_evidence.verify_reports(self.pull, self.body, altered)
 
+    def test_duplicate_acceptance_ids_fail_schema_validation(self):
+        criteria = pr_body.extract_manifest(self.body)["acceptance_criteria"]
+        with self.assertRaisesRegex(ValueError, "duplicate criterion id"):
+            verify_pr_evidence.validate_criteria([criteria[0], criteria[0]])
+
     def test_head_or_report_identity_mismatch_fails(self):
         with self.assertRaisesRegex(ValueError, "identity or revision"):
             verify_pr_evidence.verify_reports({**self.pull, "number": self.pull["number"] + 1}, self.body, self.html)

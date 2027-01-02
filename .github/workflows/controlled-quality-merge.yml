@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
         with:
@@ -51,7 +52,10 @@ jobs:
             exit 1
           fi
           endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
-          snapshot=$(gh api "$endpoint" --jq '{title, state, draft, base:.base.ref, head:.head.sha, auto_merge}')
+          event_file=$(mktemp "$RUNNER_TEMP/quality-live-XXXXXX.json")
+          trap 'rm -f -- "$event_file"' EXIT
+          gh api "$endpoint" --jq '{pull_request:.}' > "$event_file"
+          snapshot=$(jq -ce '.pull_request | {title, state, draft, base:.base.ref, head:.head.sha, auto_merge, body}' "$event_file")
           if ! jq -e --arg head "$HEAD" \
             '.state == "open" and (.draft | not) and .base == "main" and .head == $head and .auto_merge == null' \
             <<< "$snapshot" >/dev/null; then
@@ -63,9 +67,14 @@ jobs:
             echo "The squash subject must be one line." >&2
             exit 1
           fi
-          printf '%s\n' "$title" | node node_modules/@commitlint/cli/cli.js --strict
+          /usr/bin/git fetch --no-tags origin "refs/pull/$PR/head"
+          if [ "$(/usr/bin/git rev-parse --verify FETCH_HEAD)" != "$HEAD" ]; then
+            echo "The PR head changed before its diff could be checked." >&2
+            exit 1
+          fi
+          GITHUB_EVENT_PATH="$event_file" node tools/pr-conventions.mjs --live
           python3 -B skills/pr-risk-artifact/scripts/verify_pr_evidence.py --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD"
-          current=$(gh api "$endpoint" --jq '{title, state, draft, base:.base.ref, head:.head.sha, auto_merge}')
+          current=$(gh api "$endpoint" --jq '{title, state, draft, base:.base.ref, head:.head.sha, auto_merge, body}')
           if [ "$snapshot" != "$current" ]; then
             echo "The PR changed after verification; run the live gate again." >&2
             exit 1

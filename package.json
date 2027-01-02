@@ -3,7 +3,7 @@
   "private": true,
   "engines": { "node": ">=22.12.0" },
   "scripts": {
-    "hooks:install": "husky",
+    "hooks:install": "node tools/install-git-hooks.mjs",
     "test:conventions": "node --test tests/conventions.test.mjs"
   },
   "devDependencies": {

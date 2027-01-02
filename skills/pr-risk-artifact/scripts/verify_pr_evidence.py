@@ -70,6 +70,29 @@ def snapshot(pull):
     }
 
 
+def validate_criteria(items):
+    normalized = pr_body.normalize_criteria(items)
+    if json.dumps(items, sort_keys=True) != json.dumps(normalized, sort_keys=True):
+        raise ValueError("Acceptance criteria must match the published schema and canonical order")
+    fields = {"command": "command", "file_exists": "path", "git_contains": "needle", "manual": "note"}
+    for item in normalized:
+        if not re.fullmatch(r"AC-[0-9]{2}", item["id"]) or any(character in item["statement"] for character in "\r\n"):
+            raise ValueError("Invalid acceptance criterion ID or statement")
+        if item["status"] not in pr_body.STATUSES:
+            raise ValueError("Invalid acceptance criterion status")
+        config = item["verification"]
+        field = fields.get(config["type"])
+        if not field or not isinstance(config.get(field), str) or not config[field].strip():
+            raise ValueError("Invalid acceptance criterion verification")
+        for key in ("evidence", "verified_at", "commit"):
+            if item[key] is not None and not isinstance(item[key], str):
+                raise ValueError("Invalid acceptance criterion evidence metadata")
+        if item["commit"] is not None:
+            cli_safety.safe_sha(item["commit"], "criterion commit")
+        if item["verified_at"] is not None:
+            cli_safety.safe_now(item["verified_at"], "criterion timestamp")
+
+
 def verify_reports(pull, body, html):
     if not isinstance(body, str) or not body.strip():
         raise ValueError("Missing PR body; rebuild and publish the PR report")
@@ -97,6 +120,8 @@ def verify_reports(pull, body, html):
     headings = [line for line in body.splitlines() if line in BODY_SECTIONS]
     if tuple(headings) != BODY_SECTIONS or body.splitlines()[0] != f"# {expected['title']}":
         raise ValueError("PR body managed template sections or title do not match")
+    validate_criteria(body_manifest["acceptance_criteria"])
+    validate_criteria(artifact_manifest["acceptance_criteria"])
     problems = pr_body.consistency_problems(body, body_manifest)
     problems += pr_body.evidence_problems(body_manifest, expected_head=head)
     if problems or pr_body.required_open(body_manifest) or not body_manifest["acceptance_criteria"]:
