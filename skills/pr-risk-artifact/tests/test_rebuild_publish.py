@@ -86,7 +86,7 @@ if sys.argv[1] == "api" and "/artifacts?" in sys.argv[-1]:
 if sys.argv[1:2] == ["pr"] and "edit" in sys.argv:
     record(sys.argv)
     source = sys.argv[sys.argv.index("--body-file") + 1]
-    Path(log + ".body").write_text(Path(source).read_text(encoding="utf-8"), encoding="utf-8")
+    Path(log + ".body").write_text(sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8"), encoding="utf-8")
     sys.exit(0)
 sys.exit(1)
 """,
@@ -168,6 +168,26 @@ sys.exit(1)
         result = self.rebuild("--criteria", str(criteria_path), check_only=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(criteria_path.read_text(encoding="utf-8"), original)
+
+    def test_rebuild_keeps_the_existing_changelog_reason(self):
+        reason = "Changelog: not-needed - test-only fixture updates"
+        self.body.write_text(reason + "\n", encoding="utf-8")
+        result = self.rebuild()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(reason, self.body.read_text(encoding="utf-8"))
+
+    def test_publish_keeps_the_existing_github_changelog_reason(self):
+        reason = "Changelog: not-needed - test-only fixture updates"
+        Path(str(self.log) + ".body").write_text(reason + "\n", encoding="utf-8")
+        self.assertEqual(self.rebuild().returncode, 0)
+        result = self.run_script(
+            "publish_pr_report.py",
+            ["--pr", "418", "--body", str(self.body), "--artifact", str(self.artifact),
+             "--repo", "o/r", "--confirm-publish"],
+            {"FAKE_HEAD": self.head},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(reason, Path(str(self.log) + ".body").read_text(encoding="utf-8"))
 
     def test_rebuild_rejects_stale_manual_evidence_commit(self):
         criteria = json.loads(self.criteria.read_text(encoding="utf-8"))

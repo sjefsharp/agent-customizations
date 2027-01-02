@@ -34,14 +34,14 @@ def publish_argv(pr, url, body, artifact, name, repo, bound):
     pr = cli_safety.safe_pr(pr, "pull request")
     name = cli_safety.safe_name(name, "artifact name")
     allowed = cli_safety.allowed_roots(SKILL_ROOT)
-    body_path = cli_safety.safe_path(body, allowed, "body", must_exist=True, want_file=True)
+    cli_safety.safe_path(body, allowed, "body", must_exist=True, want_file=True)
     artifact_path = cli_safety.safe_path(artifact, allowed, "artifact", must_exist=True, want_file=True)
     if repo:
         repo = cli_safety.safe_repo(repo, "repository")
     url = cli_safety.safe_url(url, "pull request URL")
     commit_oid = cli_safety.safe_sha(bound, "artifact revision")
     artifact_cmd = ["gh", "pr-artifact", "publish", url, "--name", name, "--commit", commit_oid, str(artifact_path)]
-    body_cmd = ["gh", "pr", "edit", str(pr), "--body-file", str(body_path)]
+    body_cmd = ["gh", "pr", "edit", str(pr), "--body-file", "-"]
     if repo:
         body_cmd.extend(["--repo", repo])
     return artifact_cmd, body_cmd
@@ -143,7 +143,8 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(f"error: artifact published but readback failed; body was not updated: {exc}", file=sys.stderr)
         return 1
-    body_result = subprocess.run(body_cmd, capture_output=True, text=True)
+    body_text = pr_body.preserve_changelog_reason(body_text, json.loads(confirmation.stdout).get("body"))
+    body_result = subprocess.run(body_cmd, input=body_text, capture_output=True, text=True)
     if body_result.stdout:
         print(body_result.stdout, end="")
     if body_result.stderr:

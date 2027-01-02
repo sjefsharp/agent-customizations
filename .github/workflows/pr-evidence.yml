@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
           EVENT_HEAD: ${{ github.event.workflow_run.head_sha }}
-          ENFORCE: ${{ vars.PR_EVIDENCE_ENFORCE }}
+          ENFORCE: ${{ vars.PR_EVIDENCE_ENFORCE == 'true' && vars.QUALITY_MERGE_APP_CLIENT_ID != '' }}
         run: |
           root="repos/$GITHUB_REPOSITORY"
           if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
@@ -68,8 +68,12 @@ jobs:
             echo "The requested PR no longer has the selected head." >&2
             exit 1
           fi
+          context='PR evidence advisory'
+          if [ "$ENFORCE" = true ]; then
+            context='PR evidence'
+          fi
           checks="repos/$GITHUB_REPOSITORY/check-runs"
-          id=$(gh api --method POST "$checks" -f name='PR evidence' -f status=in_progress \
+          id=$(gh api --method POST "$checks" -f name="$context" -f status=in_progress \
             -f head_sha="$head" -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .id)
           passed=true
           for current_pr in "${current_prs[@]}"; do

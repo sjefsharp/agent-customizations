@@ -61,6 +61,10 @@ python3 -B skills/pr-risk-artifact/scripts/verify_pr_evidence.py --repo OWNER/RE
 
 To recheck artifact-only changes in advisory mode, run the **Published PR evidence** workflow for the PR number. This reads the published body and artifact. The rollout uses the `PR_CONVENTIONS_ENFORCE` and `PR_EVIDENCE_ENFORCE` GitHub variables after piloting and verifying each check source. They affect CI enforcement independently of the ruleset.
 
+To make the live evidence recheck mandatory for every merge, run **Controlled quality merge** from the default branch with the PR number and the exact reviewed head. Its job must use a dedicated GitHub App installed only on this repository. Grant Contents write and Pull requests read. Configure the app client ID as `QUALITY_MERGE_APP_CLIENT_ID` and keep its private key in the `quality-merge` environment as `QUALITY_MERGE_APP_PRIVATE_KEY`. Restrict that environment to the default branch.
+
+Test branch-update restriction separately. The merge app can be the sole pull-request-only bypass actor for a dedicated update restriction. Keep `main-protection` and its review and required checks separately in force for the app. Verify that ordinary UI, direct API, and auto-merge routes cannot update the protected branch while a verified app request can. Enable `PR_EVIDENCE_ENFORCE` and require `PR evidence` only after that pilot. The advisory workflow reports `PR evidence advisory` before activation. The merge request binds the exact head, and the verifier rereads mutable reports immediately before it. GitHub does not provide an atomic condition on the artifact revision.
+
 ## Authoring
 
 Use the task's existing linked worktree, branch and pull request. For new work, fetch the remote and start one worktree from `origin/main`. Independent sessions can work in separate checkouts at the same time. Start an Architect session in the repository or linked worktree where its task belongs. A workflow job can use its own `workdir`. [Hermes worktrees](https://hermesagent.com/docs/user-guide/git-worktrees) · [Hermes scheduled jobs](https://hermesagent.com/docs/user-guide/features/cron)

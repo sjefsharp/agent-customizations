@@ -71,6 +71,12 @@ class PublishedEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "freshness banner"):
             verify_pr_evidence.verify_reports(self.pull, self.body, self.html.replace("verdict fresh", "verdict stale", 1))
 
+    def test_changed_visible_acceptance_summary_fails(self):
+        altered = self.html.replace("Required: 2/2 satisfied.", "Required: 0/2 satisfied.", 1)
+        self.assertNotEqual(altered, self.html)
+        with self.assertRaisesRegex(ValueError, "visible acceptance summary"):
+            verify_pr_evidence.verify_reports(self.pull, self.body, altered)
+
     def test_head_or_report_identity_mismatch_fails(self):
         with self.assertRaisesRegex(ValueError, "identity or revision"):
             verify_pr_evidence.verify_reports({**self.pull, "number": self.pull["number"] + 1}, self.body, self.html)

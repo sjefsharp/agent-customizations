@@ -1,6 +1,5 @@
 import argparse
 import re
-import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -25,15 +24,13 @@ def check(name):
     if not name or any(character.isspace() for character in name):
         raise ValueError("Branch name must be a non-empty Git ref name without whitespace")
     with POLICY.open("rb") as policy_file:
-        policy = tomllib.load(policy_file)
-    adjacent = Path(sys.executable).with_name("commit-check")
-    executable = str(adjacent) if adjacent.is_file() else "commit-check"
-    command = [
-        executable, "--branch", "--conventional-branch", "true",
-        "--require-description-grammar", "true",
-        "--allow-branch-types", ",".join(policy["branch"]["types"]),
-    ]
-    return subprocess.run(command, input=name + "\n", text=True, timeout=15).returncode
+        policy = tomllib.load(policy_file)["branch"]
+    allowed = "|".join(re.escape(prefix) for prefix in policy["types"])
+    trunk = "|".join(re.escape(trunk) for trunk in policy["trunk"])
+    if re.fullmatch(rf"(?:{trunk}|(?:{allowed})/{policy['description_pattern']})", name):
+        return 0
+    print(f"Branch {name!r} does not match Conventional Branch {policy['spec_version']} or the hermes/ extension.", file=sys.stderr)
+    return 1
 
 
 def main():
@@ -45,8 +42,8 @@ def main():
     try:
         names = list(pushed_branches(sys.stdin)) if args.pre_push else [args.branch]
         return max((check(name) for name in dict.fromkeys(names)), default=0)
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
-        print(f"Branch policy could not run: {error}. Install the pinned quality dependencies.", file=sys.stderr)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Branch policy could not run: {error}.", file=sys.stderr)
         return 2
 
 

@@ -6,7 +6,7 @@ import test from "node:test";
 import { changedUnreleasedEntry } from "../tools/pr-conventions.mjs";
 
 test("the shared Commitlint preset parses Gitmoji, Conventional Commits and breaking headers", () => {
-  for (const header of ["🐛 fix(hooks): validate pushes", "✨ feat(hooks)!: require signed reports"]) {
+  for (const header of ["🐛 fix(hooks): validate pushes", "✨ feat(hooks)!: require signed reports", "🔒 fix(quality): verify evidence", "🔒️ fix(quality): verify evidence"]) {
     const result = spawnSync(process.execPath, ["node_modules/@commitlint/cli/cli.js", "--strict"], { input: header + "\n", encoding: "utf8" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
   }

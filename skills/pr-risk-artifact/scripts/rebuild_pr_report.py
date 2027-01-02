@@ -184,12 +184,15 @@ def main():
         else:
             body_out = cli_safety.safe_path(args.body, allowed, "body output", must_exist=not bool(args.criteria))
             artifact_out = cli_safety.safe_path(args.artifact, allowed, "artifact output", must_exist=False)
+        previous = body_out.read_text(encoding="utf-8") if body_out.is_file() else ""
         result = subprocess.run(body_create_argv(risk_path, criteria_path, body_out, now, artifact_out, workdir), capture_output=True, text=True)
         require(result, "pr_body.py create")
         result = subprocess.run(body_test_argv(body_out, workdir, now), capture_output=True, text=True)
         require(result, "pr_body.py test")
-        from pr_body import extract_manifest
-        updated_manifest = extract_manifest(body_out.read_text(encoding="utf-8"))
+        from pr_body import extract_manifest, preserve_changelog_reason, write_body
+        rendered = preserve_changelog_reason(body_out.read_text(encoding="utf-8"), previous)
+        write_body(body_out, rendered)
+        updated_manifest = extract_manifest(rendered)
         updated_criteria_path = tmp_path / "criteria.updated.json"
         updated_criteria_path.write_text(json.dumps({"criteria": updated_manifest.get("acceptance_criteria", [])}), encoding="utf-8")
         result = subprocess.run(artifact_create_argv(risk_path, diagram_path, artifact_out, now, updated_criteria_path, head, current, workdir), capture_output=True, text=True)

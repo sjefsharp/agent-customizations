@@ -247,9 +247,8 @@ def validate_worktree_creation(command):
         raise ValueError("Supply a valid feature branch name.")
     checker = REPO / "tools/check_branch.py"
     if checker.is_file():
-        python = REPO / ".quality-venv/bin/python"
         result = subprocess.run(
-            [str(python) if python.is_file() else sys.executable, "-B", str(checker), "--branch", branch],
+            [sys.executable, "-B", str(checker), "--branch", branch],
             cwd=REPO, capture_output=True, text=True, timeout=20,
         )
         if result.returncode:

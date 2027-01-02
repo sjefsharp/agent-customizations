@@ -110,6 +110,9 @@ def verify_reports(pull, body, html):
     display = re.search(r'<div id="pr-risk-freshness" class="verdict fresh">([^<]+)</div>', html)
     if not display or display.group(1).strip() != f"FRESH · {head[:7]}":
         raise ValueError("PR artifact visible freshness banner differs from the current head")
+    rendered = re.findall(r'<div id="pr-risk-acceptance">([\s\S]*?)</div>', html)
+    if rendered != [pr_artifact.acceptance_summary(artifact_manifest["acceptance_criteria"])]:
+        raise ValueError("PR artifact visible acceptance summary differs from the verified manifest")
     with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
         invalid = pr_artifact.test_artifact(html, artifact_manifest, head_sha=head, require_fresh=True)
     if invalid:

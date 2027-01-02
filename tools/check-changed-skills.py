@@ -44,10 +44,30 @@ def skills_affected(changed, packages):
     }
 
 
+def missing_skill_manifests(head, base_packages, head_packages, changed):
+    return {
+        package for package in base_packages - head_packages
+        if (head / package).is_dir() and package / "SKILL.md" in changed
+    }
+
+
 def extract_skills(revision, destination):
     payload = git("archive", "--format=tar", revision, "skills")
     with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
         archive.extractall(destination, filter="data")
+
+
+def finding_key(finding):
+    rule = finding["rule"]
+    location = re.sub(r":\d+$", "", finding["location"])
+    evidence = finding["evidence"]
+    if rule == "S02":
+        evidence = re.sub(r"\b(?:physical_lines|estimated_tokens)=\d+", "measurement", evidence)
+    elif rule == "S03":
+        evidence = re.sub(r"\b(?:lines|toc_start|entries)=\d+", "measurement", evidence)
+    elif rule == "S04":
+        evidence = re.sub(r"^checked=\d+ ", "", evidence)
+    return rule, finding["severity"], location, evidence
 
 
 def qa_findings(package):
@@ -58,11 +78,11 @@ def qa_findings(package):
     report = json.loads(result.stdout)
     if result.returncode not in {0, 1, 3} or "results" not in report:
         raise ValueError(f"{package.name}: skill QA did not complete")
-    return collections.Counter(
-        (finding["rule"], re.sub(r":\d+$", "", finding["location"]), finding["evidence"])
-        for finding in report["results"]
-        if finding["severity"] in BLOCKING and finding["status"] in {"fail", "error"}
-    )
+    selected = collections.defaultdict(list)
+    for finding in report["results"]:
+        if finding["severity"] in BLOCKING and finding["status"] in {"fail", "error"}:
+            selected[finding_key(finding)].append(finding["evidence"])
+    return selected
 
 
 def main():
@@ -72,8 +92,9 @@ def main():
     args = parser.parse_args()
     if not SHA.fullmatch(args.base) or not SHA.fullmatch(args.head):
         parser.error("base and head must be full commit SHAs")
+    merge_base = git("merge-base", args.base, args.head).decode().strip()
     changed = {
-        Path(path) for path in git("diff", "--no-renames", "--name-only", "-z", args.base, args.head, "--").decode().split("\0")
+        Path(path) for path in git("diff", "--no-renames", "--name-only", "-z", merge_base, args.head, "--").decode().split("\0")
         if path
     }
     if not any(path.is_relative_to(SKILLS) or path == Path("tools/check-changed-skills.py") for path in changed):
@@ -85,7 +106,7 @@ def main():
         head = Path(directory) / "head"
         base.mkdir()
         head.mkdir()
-        extract_skills(args.base, base)
+        extract_skills(merge_base, base)
         extract_skills(args.head, head)
         head_packages = catalog(head)
         base_packages = catalog(base)
@@ -95,12 +116,18 @@ def main():
         if validator_package in affected or Path("tools/check-changed-skills.py") in changed:
             affected = head_packages
             fixture_packages = head_packages & SUITES.keys()
+        missing_manifests = missing_skill_manifests(head, base_packages, head_packages, changed)
+        for package in sorted(missing_manifests):
+            print(f"{package}: package contents remain after removing SKILL.md", file=sys.stderr)
+            failed = True
         for package in sorted(affected):
             current = qa_findings(head / package)
-            inherited = qa_findings(base / package) if package in base_packages else collections.Counter()
-            for rule, location, evidence in sorted(current - inherited):
-                print(f"{package}/{location}: {rule} {evidence[:250]}", file=sys.stderr)
-                failed = True
+            inherited = qa_findings(base / package) if package in base_packages else {}
+            for key, evidence in sorted(current.items()):
+                rule, _, location, _ = key
+                for new_evidence in evidence[len(inherited.get(key, [])):]:
+                    print(f"{package}/{location}: {rule} {new_evidence[:250]}", file=sys.stderr)
+                    failed = True
         for package in sorted(fixture_packages):
             for command, expected in SUITES[package]:
                 result = subprocess.run([sys.executable, "-B", *command], cwd=head / package, timeout=180)

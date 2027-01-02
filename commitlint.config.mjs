@@ -1,8 +1,8 @@
 import conventional from "conventional-changelog-conventionalcommits";
 import { gitmojis } from "gitmojis";
 
-const escapedEmoji = gitmojis
-  .map(({ emoji }) => emoji)
+const catalogForms = new Set(gitmojis.flatMap(({ emoji }) => [emoji, emoji.replaceAll("\uFE0F", "")]));
+const escapedEmoji = [...catalogForms]
   .sort((left, right) => right.length - left.length)
   .map((emoji) => emoji.replace(/[.*+?^\$\{\}()|[\]\\]/g, "\\$&"))
   .join("|");
