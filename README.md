@@ -27,10 +27,11 @@ Keep the YAML files in Git and review changes through the usual worktree and PR 
 ```sh
 python -B tools/install-skill-bundles.py \
   --profile-dir "$HOME/.hermes" \
-  --profile-dir "$HOME/.hermes/profiles/architect"
+  --profile-dir "$HOME/.hermes/profiles/architect" \
+  --gateway-aliases
 ```
 
-The installer copies the tracked bundle YAML into each profile and records which files it manages. Run it after updating the primary checkout to deploy bundle changes. Profile-local bundle commands then operate on the profile copies. If a local file differs from the last installed copy, the installer reports the conflict for review. Use `/bundles` in the profile to inspect the installed commands.
+The installer copies the tracked bundle YAML into each profile and records which files it manages. Run it after updating the primary checkout to deploy bundle changes. Profile-local bundle commands then operate on the profile copies. If a local file differs from the last installed copy, the installer reports the conflict for review. Use `/bundles` in the profile to inspect the installed commands. The `--gateway-aliases` option uses documented Hermes quick commands for gateway versions that reject a bundle name at dispatch. The installer derives the stacked skill names and instructions from the same Git-tracked YAML. Run the installer in the QA Python environment, which includes PyYAML.
 
 Run `python -B tools/validate-skill-bundles.py` before pushing. Its reserved command list in `tools/hermes-reserved-commands.txt` includes the built-in names, aliases and retired commands from the installed Hermes Agent release. Refresh the list from the new release's slash command catalog when upgrading Hermes. [Hermes skill bundles](https://hermesagent.com/docs/user-guide/features/skills#skill-bundles)
 

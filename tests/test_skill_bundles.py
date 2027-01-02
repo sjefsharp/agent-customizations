@@ -54,6 +54,13 @@ class SkillBundleValidationTests(unittest.TestCase):
         self.assertEqual(local.read_text(encoding="utf-8"), "skills: [archi, discoverable]\n")
         self.assertEqual(source.read_text(encoding="utf-8"), "skills: [discoverable]\n")
 
+    def test_gateway_alias_carries_the_skills_and_instructions(self):
+        source = self.bundles / "domain-design.yaml"
+        source.write_text("skills: [archi, discoverable]\ninstruction: Verify the recorded decision.\n", encoding="utf-8")
+        self.assertEqual(INSTALLER.bundle_alias(source), {
+            "type": "alias", "target": "/archi /discoverable Verify the recorded decision.",
+        })
+
     def test_duplicates_in_yaml_are_rejected(self):
         issues = self.check_bundle("architecture-work", "skills: [archi]\nskills: [discoverable]\n")
         self.assertIn("duplicate bundle key 'skills'", issues[0])
